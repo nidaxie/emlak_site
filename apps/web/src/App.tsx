@@ -16,6 +16,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { DATA_MODE } from '@/lib/data-mode';
 import { YuvaLogo } from '@/components/yuva-logo';
+import { AdminEarthquakeSync } from '@/components/admin/admin-earthquake-sync';
+import { AdminEarthquakeAnalysis } from '@/components/admin/admin-earthquake-analysis';
 
 const AdminUsersPanel = lazy(() =>
   import('@/components/admin/admin-users-panel').then((module) => ({
@@ -1975,7 +1977,9 @@ function AdminHome() {
   const pendingApps=useAdminApps({page:1,limit:1,status:'PENDING'},!isMock);
   const agents=useAdminAgents({page:1,limit:1},!isMock);
   const properties=useAdminProperties({page:1,limit:1,deleted:'false'},!isMock);
-  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Yönetim panelini kullanmak için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
+  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Yönetim panelini kullanmak için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/>
+    
+  </AdminLayout>;
   return <AdminLayout>
     <div className="surface p-8"><p className="text-xs font-bold uppercase tracking-widest text-primary">Yönetim alanı</p><h2 className="mt-2 font-display text-3xl font-extrabold">Merhaba</h2><p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Kullanıcıları, emlakçı başvurularını ve ilan moderasyonunu buradan yönetin. Yalnızca gerçek liste toplamları gösterilir; tahmini metrik üretilmez.</p></div>
     <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1987,6 +1991,8 @@ function AdminHome() {
     <div className="mt-5 grid gap-3 sm:grid-cols-2">
       {[['/admin/kullanicilar','Kullanıcıları incele','Hesap rolü ve aktiflik durumlarını görüntüleyin.'],['/admin/basvurular','Başvuruları incele','Yeni emlakçı başvurularını değerlendirin.'],['/admin/emlakcilar','Emlakçı kayıtları','Hesap ve profil durumlarını ayrı ayrı yönetin.'],['/admin/ilanlar','İlan moderasyonu','İlanları gözden geçirin ve gerektiğinde müdahale edin.'],['/admin/audit-logs','Audit kayıtları','Yönetim değişikliklerini salt okunur görüntüleyin.']].map(([href,label,text])=><Link key={href} href={href} className="surface p-5 transition hover:-translate-y-0.5 hover:border-primary"><h3 className="font-bold">{label} <ArrowRight className="inline" size={15}/></h3><p className="mt-2 text-sm text-muted-foreground">{text}</p></Link>)}
     </div>
+  <AdminEarthquakeSync />
+  <AdminEarthquakeAnalysis />
   </AdminLayout>;
 }
 function AdminUsersPage() {
