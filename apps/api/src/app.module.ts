@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { validateEnv } from './config/env.validation';
 import { PrismaModule } from './database/prisma/prisma.module';
 import { HealthModule } from './health/health.module';
+import { HazardsModule } from './modules/hazards/hazards.module';
 import { AgentApplicationsModule } from './modules/agent-applications/agent-applications.module';
 import { AgentsModule } from './modules/agents/agents.module';
 import { AuditModule } from './modules/audit/audit.module';
@@ -26,6 +27,7 @@ import { UsersModule } from './modules/users/users.module';
     }),
     PrismaModule,
     HealthModule,
+    HazardsModule,
     AuthModule,
     UsersModule,
     AuditModule,
