@@ -4,10 +4,12 @@ import type {
   AdminProperty,
   AdminPropertyDetail,
   AdminPropertyListQuery,
+  AdminPropertyModerationResult,
+  AdminPropertySummary,
+  AdminPropertySummaryQuery,
   DeletePropertyResponse,
   DeletedPropertyImageResponse,
   PaginatedResponse,
-  PropertyRecord,
 } from '@/types/api';
 
 function assertApiModeForAdminProperties() {
@@ -43,9 +45,47 @@ export const adminPropertiesService = {
     );
   },
 
-  deactivateProperty: (id: string, reason: string): Promise<PropertyRecord> => {
+  getSummary: (
+    query: AdminPropertySummaryQuery,
+  ): Promise<AdminPropertySummary> => {
     assertApiModeForAdminProperties();
-    return request<PropertyRecord>(
+    return request<AdminPropertySummary>(
+      `/admin/properties/summary${queryString(query)}`,
+      {},
+      { auth: true },
+    );
+  },
+
+  getFile: (propertyId: string, fileId: string): Promise<Blob> => {
+    assertApiModeForAdminProperties();
+    return request<Blob>(
+      `/admin/properties/${propertyId}/files/${fileId}`,
+      {},
+      { auth: true },
+    );
+  },
+
+  moderateProperty: (
+    id: string,
+    body: { moderationStatus: 'ALLOWED' | 'BLOCKED'; reason: string },
+  ): Promise<AdminPropertyModerationResult> => {
+    assertApiModeForAdminProperties();
+    return request<AdminPropertyModerationResult>(
+      `/admin/properties/${id}/moderation`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          moderationStatus: body.moderationStatus,
+          reason: body.reason.trim(),
+        }),
+      },
+      { auth: true },
+    );
+  },
+
+  deactivateProperty: (id: string, reason: string): Promise<AdminPropertyModerationResult> => {
+    assertApiModeForAdminProperties();
+    return request<AdminPropertyModerationResult>(
       `/admin/properties/${id}/deactivate`,
       {
         method: 'PATCH',

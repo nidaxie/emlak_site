@@ -983,6 +983,8 @@ Private logo yalnız bu profilin güncel `logoFileId` değeridir. Başka profil,
 
 Durum gövdesi `{ "isActive": false, "reason": "..." }` olur. `reason` trim edilir, 3–500 karakterdir ve boş olamaz. Geçersiz gerekçe, durum zaten aynı olsa bile 400 döner. Geçerli gerekçeyle aynı durum tekrar gönderilirse audit yazılmaz, ilan durumları, kullanıcı, rol ve `tokenVersion` değişmez. Yanıt `{ "id", "isActive" }` olur. Gerçek değişiklikte yalnız `AgentProfile.isActive` değişir. Kullanıcı, rol, başvuru, ilan durumları ve dosyalar durur. `tokenVersion` artmaz ve oturumlar kapatılmaz. Audit ile durum aynı transaction içindedir. Audit yazılamazsa durum geri alınır. Kayıt `AGENT_PROFILE_DEACTIVATED` veya `AGENT_PROFILE_ACTIVATED` olur. Metadata `{ previousIsActive, nextIsActive, reason }` taşır. Transaction profil satırını `FOR UPDATE` ile kilitler, ardından aktörün `users` satırını `FOR SHARE` ile kilitleyip hâlâ aktif `ADMIN` olduğunu doğrular; değilse 403 döner ve durum değişmez. Emlakçı yazma kapısı (`lockActiveAgent`) ise önce `users` satırını `FOR SHARE`, ardından `agent_profiles` satırını `FOR UPDATE` ile kilitler; böylece hesap pasife alma işlemi devam eden emlakçı yazma işlemiyle çakışmadan sıralanır.
 
+FAZ 3.4.2 ekranları bu sözleşmeyi değiştirmez. Liste `AdminAgentsPanel`, detay `AdminAgentDetailPanel` içindedir. Admin görseli yalnız `logo.fileId` ile private blob ister. Decode `naturalWidth` sıfırsa placeholder gösterilir. Zaman serisi `createdFrom`, `createdTo` ve `bucket` üçlüsünü birlikte gönderir. Liste tarih filtresi ters aralıkta istek atmaz. Dialog kapanınca focus, durumu açan butona döner. Başarısız PATCH dialogu kapatmaz ve gerekçeyi silmez. İzole test veritabanı ve E2E koruması `docs/isolated-test-environment.md` dosyasındadır. Audit URL filtresinin ilk istekte uygulanmaması FAZ 3.6 borcu olarak durur.
+
 `GET /admin/agents/summary` platformdaki bütün profilleri sayar. Liste filtresi ve zaman serisi bu sayaçları değiştirmez. Aralık yoksa `created` `null` olur. `createdFrom`, `createdTo` ve `bucket` (`day` veya `month`) birlikte zorunludur. Günlük en fazla 366, aylık en fazla 36 kovadır. Boş kova `0` döner. Seri `AgentProfile.createdAt` üzerindedir; başvuru veya onay sayısı değildir.
 
 ```json
@@ -1023,10 +1025,15 @@ Durum gövdesi `{ "isActive": false, "reason": "..." }` olur. `reason` trim edil
 
 ```text
 GET    /admin/properties
+GET    /admin/properties/summary
 GET    /admin/properties/:id
+GET    /admin/properties/:id/files/:fileId
+PATCH  /admin/properties/:id/moderation
 PATCH  /admin/properties/:id/deactivate
 DELETE /admin/properties/:id/images/:imageId
 DELETE /admin/properties/:id
+
+`deactivate` mevcut ekranın çağrısıdır ve FAZ 3.5.1'den sonra ilanın `status` alanını değiştirmez. Gerekçe zorunludur ve işlem `moderationStatus=BLOCKED` yazar. Yeni ekran `PATCH /admin/properties/:id/moderation` kullanmalıdır. Sözleşme `docs/admin-property-management-contract.md` dosyasındadır. Mevcut galeri `images.url` public adresini kullanmaya devam eder. `coverImage.url` ve `images.adminUrl` admin oturumuyla alınır; düz `img` etiketi Authorization göndermez.
 ```
 
 Liste query'si `status`, `listingType`, `city` (adın tam eşleşmesi), `deleted` (`"true"` / `"false"`, varsayılan silinmemişler), `ownerUserId`, `agentUserId`, `page`, `limit`. `ownerUserId` bireysel sahip, `agentUserId` emlakçı hesabıdır. İkisi birlikte verilirse iki koşul AND olur.
@@ -1127,3 +1134,15 @@ district
 ```
 
 Bunlar Next.js `generateMetadata` içinde kullanılabilir. Canonical URL frontend'in sorumluluğundadır. Backend slug'ı yalnız emlakçı profilinde vardır. İlanın public slug'ı yoktur. İlan URL'si ilan `id` değeriyle kurulur.
+
+# 17. Admin ilan yönetimi ekranı
+
+`/admin/ilanlar` ve `/admin/ilanlar/:id` gerçek admin API'sini kullanır. Global kartlar ve grafikler `GET /admin/properties/summary` sonucudur. Liste filtreleri ve zaman aralığı bu kart sorgusuna eklenmez. Zaman grafiği aynı endpoint'e `createdFrom`, `createdTo` ve `bucket` ile ayrı sorgu atar. Eksik veya ters özel aralıkta bu sorgu gönderilmez.
+
+Liste `GET /admin/properties` kullanır. `ownerUserId`, `agentUserId` ve `agentProfileId` adres parametreleri ilk istekte gider. Sıralama yalnız `newest` değeridir. Sayfa boyutu 20, 50 veya 100 olabilir. Kapak görseli `coverImage.fileId` ile `GET /admin/properties/:propertyId/files/:fileId` üzerinden blob olarak yüklenir. Public dosya adresine düşülmez. Token sorguya yazılmaz.
+
+Detay galerisi `images[].adminUrl` yerine `images[].fileId` ile aynı private ucu kullanır. Galeride seçim kapak fotoğrafını değiştirmez. Moderasyon `PATCH /admin/properties/:id/moderation` ve silme `DELETE /admin/properties/:id` gerekçe dialoguyla çağrılır. Gerekçe trim sonrası 3–500 karakterdir. Başarı metni `publiclyVisible` true değilse ilanı yeniden yayına alındı diye anlatmaz. Görsel silme ekranı eklenmedi: mevcut delete ucu gerekçe almaz ve dosyayı depodan kaldırır.
+
+İlan durumu, moderasyon ve public görünürlük ayrı etiketlerdir. `ACTIVE` tek başına yayında anlamına gelmez. `visibilityReasons` backend kodlarından okunur. Audit bağlantısı `/admin/audit-logs?entityType=PROPERTY&entityId=` şeklindedir. Bu ekranın ilk istekte URL filtresini uygulamaması FAZ 3.6 borcudur.
+
+Cache temizliği `queryClient.clear()` kullanmaz. Moderasyon ve silme `admin-properties`, `admin-property-summary`, `admin-property`, kullanıcı, emlakçı, public ilan, favori, owner ve audit anahtarlarını yeniler.

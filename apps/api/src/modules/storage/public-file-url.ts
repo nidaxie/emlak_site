@@ -10,6 +10,10 @@ export function agentOwnedLogoUrl(fileId: string | null | undefined) {
   return fileId ? `/api/v1/agents/me/files/${fileId}` : null;
 }
 
+export function adminPropertyFileUrl(propertyId: string, fileId: string) {
+  return `/api/v1/admin/properties/${propertyId}/files/${fileId}`;
+}
+
 export function adminAgentLogoUrl(
   profileId: string,
   fileId: string | null | undefined,

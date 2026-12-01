@@ -23,6 +23,7 @@ import type {
   AdminAgentListQuery,
   AdminAgentSummaryQuery,
   AdminPropertyListQuery,
+  AdminPropertySummaryQuery,
   AdminUserListQuery,
   AdminUserSummaryQuery,
   AgentProfileStatusRequest,
@@ -73,7 +74,11 @@ export const keys = {
     ['admin-agent-logo', id, fileId] as const,
   adminProperties: (q: AdminPropertyListQuery) =>
     ['admin-properties', q] as const,
+  adminPropertySummary: (q: AdminPropertySummaryQuery) =>
+    ['admin-property-summary', q] as const,
   adminProperty: (id: string) => ['admin-property', id] as const,
+  adminPropertyFile: (propertyId: string, fileId: string) =>
+    ['admin-property-file', propertyId, fileId] as const,
   adminAuditLogs: (q: AuditLogListQuery) => ['admin-audit-logs', q] as const,
 };
 
@@ -442,11 +447,15 @@ export const useUpdateAdminAgentStatus = (id: string, slug?: string) => {
       void qc.invalidateQueries({ queryKey: ['admin-users'] });
       void qc.invalidateQueries({ queryKey: ['admin-user'] });
       void qc.invalidateQueries({ queryKey: ['admin-user-summary'] });
+      void qc.invalidateQueries({ queryKey: ['admin-properties'] });
+      void qc.invalidateQueries({ queryKey: ['admin-property'] });
+      void qc.invalidateQueries({ queryKey: ['admin-audit-logs'] });
       if (slug) void qc.invalidateQueries({ queryKey: keys.agent(slug) });
       void qc.invalidateQueries({ queryKey: ['agent-properties'] });
       void qc.invalidateQueries({ queryKey: ['properties'] });
       void qc.invalidateQueries({ queryKey: ['property'] });
-      void qc.invalidateQueries({ queryKey: ['admin-audit-logs'] });
+      void qc.invalidateQueries({ queryKey: ['favorites'] });
+      void qc.invalidateQueries({ queryKey: ['my-properties'] });
     },
   });
 };
@@ -498,6 +507,56 @@ export const useAdminProperty = (id: string, enabled = true) =>
     queryFn: () => adminPropertiesApi.getProperty(id),
     enabled: enabled && !!id,
   });
+
+export const useAdminPropertySummary = (
+  q: AdminPropertySummaryQuery,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: keys.adminPropertySummary(q),
+    queryFn: () => adminPropertiesApi.getSummary(q),
+    enabled,
+    placeholderData: (previous) => previous,
+  });
+
+export const useAdminPropertyFile = (
+  propertyId: string,
+  fileId: string | null | undefined,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: keys.adminPropertyFile(propertyId, fileId ?? ''),
+    queryFn: () => adminPropertiesApi.getFile(propertyId, fileId!),
+    enabled: enabled && !!propertyId && !!fileId,
+  });
+
+export function invalidateAdminPropertySurfaces(
+  qc: ReturnType<typeof useQueryClient>,
+  propertyId?: string,
+) {
+  void qc.invalidateQueries({ queryKey: ['admin-properties'] });
+  void qc.invalidateQueries({ queryKey: ['admin-property-summary'] });
+  void qc.invalidateQueries({ queryKey: ['admin-users'] });
+  void qc.invalidateQueries({ queryKey: ['admin-user'] });
+  void qc.invalidateQueries({ queryKey: ['admin-user-summary'] });
+  void qc.invalidateQueries({ queryKey: ['admin-agents'] });
+  void qc.invalidateQueries({ queryKey: ['admin-agent'] });
+  void qc.invalidateQueries({ queryKey: ['admin-agent-summary'] });
+  void qc.invalidateQueries({ queryKey: ['admin-audit-logs'] });
+  void qc.invalidateQueries({ queryKey: ['properties'] });
+  void qc.invalidateQueries({ queryKey: ['property'] });
+  void qc.invalidateQueries({ queryKey: ['agent-properties'] });
+  void qc.invalidateQueries({ queryKey: ['favorites'] });
+  void qc.invalidateQueries({ queryKey: ['my-properties'] });
+  void qc.invalidateQueries({ queryKey: ['my-property'] });
+  void qc.invalidateQueries({ queryKey: ['user-properties'] });
+  void qc.invalidateQueries({ queryKey: ['user-property'] });
+  if (propertyId) {
+    void qc.invalidateQueries({ queryKey: keys.adminProperty(propertyId) });
+  } else {
+    void qc.invalidateQueries({ queryKey: ['admin-property'] });
+  }
+}
 
 export const useAdminAudit = (q: AuditLogListQuery, enabled = true) =>
   useQuery({

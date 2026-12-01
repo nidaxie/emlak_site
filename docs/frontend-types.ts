@@ -41,6 +41,8 @@ export type AuditAction =
   | 'AGENT_PROFILE_DEACTIVATED'
   | 'PROPERTY_DEACTIVATED_BY_ADMIN'
   | 'PROPERTY_DELETED_BY_ADMIN'
+  | 'PROPERTY_MODERATION_BLOCKED'
+  | 'PROPERTY_MODERATION_ALLOWED'
   | 'AGENT_DOCUMENT_UPLOADED'
   | 'AGENT_DOCUMENT_REPLACED'
   | 'PROPERTY_IMAGE_DELETED_BY_ADMIN';
@@ -823,12 +825,26 @@ export interface AdminPropertyOwnerDetail extends AdminPropertyOwnerSummary {
 export interface AdminProperty extends PropertyRecord {
   agent: AdminPropertyListAgent | null;
   owner: AdminPropertyOwnerSummary | null;
+  moderationStatus?: 'ALLOWED' | 'BLOCKED';
+  publiclyVisible?: boolean;
+  coverImage?: { fileId: string; url: string } | null;
+  imageCount?: number;
+}
+
+export interface AdminPropertyImage extends PropertyImage {
+  fileId: string;
+  adminUrl: string;
 }
 
 export interface AdminPropertyDetail extends PropertyRecord {
   agent: AdminPropertyDetailAgent | null;
   owner: AdminPropertyOwnerDetail | null;
-  images: PropertyImage[];
+  images: AdminPropertyImage[];
+  moderationStatus?: 'ALLOWED' | 'BLOCKED';
+  publiclyVisible?: boolean;
+  visibilityReasons?: string[];
+  coverImage?: { fileId: string; url: string } | null;
+  imageCount?: number;
 }
 
 export interface AdminPropertyListQuery extends PageQuery {

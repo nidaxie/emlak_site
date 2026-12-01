@@ -4,8 +4,8 @@ import { Route, Switch, Link, useLocation, useRoute, useSearch, Router as Wouter
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useForm, type RegisterOptions } from 'react-hook-form';
 import { AuthProvider, useAuth } from '@/hooks/auth-context';
-import { keys, useAgent, useAgentProperties, useApplication, useApplicationDocs, useApiCities, useApiDistricts, useApiNeighborhoods, useCities, useDistricts, useFavorites, useInvalidateMarketplace, useInvalidateUserProperties, useMineProperties, useMineProperty, useMyAgentProfile, useMyUserProperties, useMyUserProperty, useNeighborhoods, useProperties, useProperty, useToggleFavorite, useAdminUsers, useAdminAgents, useAdminAgent, useAdminApps, useAdminProperties, useAdminProperty, useAdminAudit, useMe } from '@/hooks/use-api';
-import { adminAgentsApi, adminPropertiesApi, agentsApi, applicationsApi, propertiesApi, propertyImagesApi, userPropertiesApi, usersApi } from '@/services/api';
+import { keys, useAgent, useAgentProperties, useApplication, useApplicationDocs, useApiCities, useApiDistricts, useApiNeighborhoods, useCities, useDistricts, useFavorites, useInvalidateMarketplace, useInvalidateUserProperties, useMineProperties, useMineProperty, useMyAgentProfile, useMyUserProperties, useMyUserProperty, useNeighborhoods, useProperties, useProperty, useToggleFavorite, useAdminUsers, useAdminAgents, useAdminApps, useAdminProperties, useAdminAudit, useMe } from '@/hooks/use-api';
+import { agentsApi, applicationsApi, propertiesApi, propertyImagesApi, userPropertiesApi, usersApi } from '@/services/api';
 import { ApiRequestError, fileUrl, request } from '@/lib/api-client';
 import { EmptyState, ErrorState, labels, money, area, Pagination, PropertyCardView, SectionTitle, SkeletonGrid, inputClass } from '@/components/market-ui';
 import { ArrowLeft, ArrowRight, BadgeCheck, Building2, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Heart, Home, MapPin, Menu, Phone, Search, ShieldCheck, SlidersHorizontal, UserRound, X } from 'lucide-react';
@@ -37,6 +37,26 @@ const AdminApplicationsPanel = lazy(() =>
 const AdminApplicationDetailPanel = lazy(() =>
   import('@/components/admin/admin-application-detail-panel').then((module) => ({
     default: module.AdminApplicationDetailPanel,
+  })),
+);
+const AdminAgentsPanel = lazy(() =>
+  import('@/components/admin/admin-agents-panel').then((module) => ({
+    default: module.AdminAgentsPanel,
+  })),
+);
+const AdminAgentDetailPanel = lazy(() =>
+  import('@/components/admin/admin-agent-detail-panel').then((module) => ({
+    default: module.AdminAgentDetailPanel,
+  })),
+);
+const AdminPropertiesPanel = lazy(() =>
+  import('@/components/admin/admin-properties-panel').then((module) => ({
+    default: module.AdminPropertiesPanel,
+  })),
+);
+const AdminPropertyDetailPanel = lazy(() =>
+  import('@/components/admin/admin-property-detail-panel').then((module) => ({
+    default: module.AdminPropertyDetailPanel,
   })),
 );
 
@@ -856,7 +876,7 @@ function AgentHome() {
           <div className="flex min-w-0 flex-1 gap-3">
           <ListingCover url={property.coverImageUrl} title={property.title} compact className="h-16 w-20 shrink-0 rounded-lg"/>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><h4 className="font-bold [overflow-wrap:anywhere]">{property.title}</h4><span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-primary">{labels[property.status]}</span></div>
+            <div className="flex flex-wrap items-center gap-2"><h4 className="font-bold [overflow-wrap:anywhere]">{property.title}</h4><span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-primary">{property.moderationStatus==='BLOCKED'&&property.status==='ACTIVE'?'Aktif':labels[property.status]}</span>{property.moderationStatus==='BLOCKED'&&<span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">Yayın engeli</span>}</div>
             <p className="mt-1 font-extrabold text-primary">{money(property.price)}</p>
             <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{[property.neighborhood, property.district, property.city].filter(Boolean).join(', ')} · {new Date(property.createdAt).toLocaleDateString('tr-TR')}</p>
           </div>
@@ -879,34 +899,6 @@ function ownerImagePath(url: string | null | undefined, individual: boolean) {
   const fileId = url.match(/\/files\/([0-9a-f-]{36})(?:$|[/?#])/i)?.[1];
   if (!fileId) return url;
   return individual ? `/api/v1/user-properties/me/files/${fileId}` : `/api/v1/properties/me/files/${fileId}`;
-}
-function usePrivateFile(path: string | null | undefined) {
-  const [src, setSrc] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!path) {
-      setSrc(null);
-      setFailed(false);
-      return;
-    }
-    let objectUrl = '';
-    let cancelled = false;
-    setSrc(null);
-    setFailed(false);
-    const requestPath = path.startsWith('/api/v1') ? path.slice('/api/v1'.length) : path;
-    request<Blob>(requestPath, {}, { auth: true }).then(blob => {
-      if (cancelled) return;
-      objectUrl = URL.createObjectURL(blob);
-      setSrc(objectUrl);
-    }).catch(() => {
-      if (!cancelled) setFailed(true);
-    });
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [path]);
-  return { src, failed };
 }
 function useOwnedImage(path: string | null | undefined) {
   const [src, setSrc] = useState<string | null>(null);
@@ -1024,7 +1016,7 @@ function AgentPropertiesPage() {
           <div className="flex min-w-0 flex-1 flex-col gap-4 md:flex-row md:items-start">
             <ListingCover url={p.coverImageUrl} title={p.title} className="aspect-video w-full rounded-xl md:aspect-auto md:h-[100px] md:w-[140px] md:shrink-0"/>
             <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-3"><h3 className="font-bold [overflow-wrap:anywhere]">{p.title}</h3><span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-primary" data-testid={`badge-status-${p.id}`}>{labels[p.status]}</span></div>
+              <div className="flex items-start justify-between gap-3"><h3 className="font-bold [overflow-wrap:anywhere]">{p.title}</h3><span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-primary" data-testid={`badge-status-${p.id}`}>{p.moderationStatus==='BLOCKED'&&p.status==='ACTIVE'?'Aktif':labels[p.status]}</span>{p.moderationStatus==='BLOCKED'&&<span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">Yayın engeli</span>}</div>
               <p className="mt-2 text-lg font-extrabold text-primary">{money(p.price)}</p>
               <p className="mt-1 text-sm text-muted-foreground">{listingFacts(p)}</p>
               <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{[p.neighborhood, p.district, p.city].filter(Boolean).join(', ')}</p>
@@ -2000,7 +1992,6 @@ function AdminUsersPage() {
   if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Kullanıcıları yönetmek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
   return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminUsersPanel/></Suspense></AdminLayout>;
 }
-function StatusPill({active}:{active:boolean}) { return <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${active?'bg-emerald-100 text-emerald-800':'bg-rose-100 text-rose-800'}`}>{active?'Aktif':'Pasif'}</span>; }
 function AdminUserDetailPage() {
   const isMock=DATA_MODE==='mock';
   const [match]=useRoute('/admin/kullanicilar/:id');
@@ -2008,8 +1999,6 @@ function AdminUserDetailPage() {
   if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Kullanıcı detayını görüntülemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
   return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminUserDetailPanel/></Suspense></AdminLayout>;
 }
-function Info({label,value}:{label:string;value:string}) { return <div><small className="text-xs text-muted-foreground">{label}</small><p className="mt-1 font-semibold">{value}</p></div>; }
-
 function AdminApplicationsPage() {
   const isMock=DATA_MODE==='mock';
   if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Emlakçı başvurularını incelemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
@@ -2024,271 +2013,27 @@ function AdminApplicationDetailPage() {
 }
 function AdminAgentsPage() {
   const isMock=DATA_MODE==='mock';
-  const [companyName,setCompanyName]=useState(''),[city,setCity]=useState(''),[district,setDistrict]=useState(''),[active,setActive]=useState(''),[page,setPage]=useState(1);
-  const data=useAdminAgents({
-    page,
-    limit:20,
-    ...(companyName.trim()?{companyName:companyName.trim()}:{}),
-    ...(city.trim()?{city:city.trim()}:{}),
-    ...(district.trim()?{district:district.trim()}:{}),
-    ...(active?{isActive:active as 'true'|'false'}:{}),
-  },!isMock);
   if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Emlakçıları yönetmek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
-  return <AdminLayout>
-    <SectionTitle eyebrow="Emlakçı yönetimi" title="Emlakçılar" description="Emlakçı profili ve bağlı kullanıcı hesabı farklı durumlara sahiptir."/>
-    <div className="surface mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-      <input className={inputClass} placeholder="Firma adında ara" data-testid="input-admin-agents-company" value={companyName} onChange={e=>{setCompanyName(e.target.value);setPage(1);}}/>
-      <input className={inputClass} placeholder="Şehirde ara" data-testid="input-admin-agents-city" value={city} onChange={e=>{setCity(e.target.value);setPage(1);}}/>
-      <input className={inputClass} placeholder="İlçede ara" data-testid="input-admin-agents-district" value={district} onChange={e=>{setDistrict(e.target.value);setPage(1);}}/>
-      <select className={inputClass} aria-label="Profil durumu filtresi" data-testid="select-admin-agents-active" value={active} onChange={e=>{setActive(e.target.value);setPage(1);}}>
-        <option value="">Tüm profil durumları</option>
-        <option value="true">Profil aktif</option>
-        <option value="false">Profil pasif</option>
-      </select>
-    </div>
-    {data.isLoading?<div className="surface p-6"><div className="skeleton h-48"/></div>:data.error?<ErrorState retry={()=>data.refetch()} message={showError(data.error)}/>:data.data?.items.length?<>
-      <div className="surface overflow-x-auto">
-        <table className="data-table">
-          <thead><tr><th>Firma</th><th>Konum</th><th>Hesap durumu</th><th>Emlakçı profil durumu</th><th></th></tr></thead>
-          <tbody>{data.data.items.map(a=><tr key={a.id} data-testid={`row-admin-agent-${a.id}`}><td><b>{a.companyName}</b><small>{a.user.email} · /emlakci/{a.slug}</small></td><td>{a.city}, {a.district}</td><td><StatusPill active={a.user.isActive}/></td><td><StatusPill active={a.isActive}/></td><td><Link href={`/admin/emlakcilar/${a.id}`} className="text-sm font-bold text-primary" data-testid={`link-admin-agent-${a.id}`}>Detay</Link></td></tr>)}</tbody>
-        </table>
-      </div>
-      <Pagination page={data.data.page} limit={data.data.limit} total={data.data.total} onChange={setPage}/>
-    </>:<EmptyState title="Emlakçı kaydı bulunamadı" text="Sonuçlar filtreyle eşleşmiyor."/>}
-  </AdminLayout>;
+  return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminAgentsPanel/></Suspense></AdminLayout>;
 }
 function AdminAgentDetailPage() {
   const isMock=DATA_MODE==='mock';
-  const [match,params]=useRoute('/admin/emlakcilar/:id'); const id=params?.id||'';
-  const {toast}=useToast();
-  const q=useAdminAgent(id,!isMock); const qc=useQueryClient();
-  const [reason,setReason]=useState(''); const [message,setMessage]=useState(''); const [errorMsg,setErrorMsg]=useState('');
-  const logo=usePrivateFile(q.data?.logo?.url ?? null);
-  const mutation=useMutation({
-    mutationFn:(body:{isActive:boolean;reason:string})=>adminAgentsApi.updateAgentStatus(id,body),
-    onSuccess:()=>{
-      void qc.invalidateQueries({queryKey:keys.adminAgent(id)});
-      void qc.invalidateQueries({queryKey:['admin-agents']});
-      void qc.invalidateQueries({queryKey:['admin-agent-summary']});
-      void qc.invalidateQueries({queryKey:['admin-users']});
-      void qc.invalidateQueries({queryKey:['admin-user']});
-      void qc.invalidateQueries({queryKey:['admin-user-summary']});
-      if(q.data?.slug)void qc.invalidateQueries({queryKey:keys.agent(q.data.slug)});
-      void qc.invalidateQueries({queryKey:['agent-properties']});
-      void qc.invalidateQueries({queryKey:['properties']});
-      void qc.invalidateQueries({queryKey:['property']});
-      void qc.invalidateQueries({queryKey:['admin-audit-logs']});
-      setReason('');
-      setErrorMsg('');
-      setMessage('Emlakçı profil durumu güncellendi.');
-      toast({title:'Emlakçı profil durumu güncellendi.'});
-    },
-    onError:(err)=>{setMessage('');setErrorMsg(showError(err));},
-  });
+  const [match]=useRoute('/admin/emlakcilar/:id');
   if(!match)return null;
   if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Emlakçı detayını görüntülemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
-  const toggleAgentStatus=()=>{
-    if(!q.data)return;
-    const nextReason=reason.trim();
-    if(nextReason.length<3||nextReason.length>500){
-      setMessage('');
-      setErrorMsg('Gerekçe 3 ile 500 karakter arasında olmalıdır.');
-      return;
-    }
-    if(q.data.isActive&&!window.confirm('Emlakçı profilini pasife almak istediğinize emin misiniz? Pasif profilin public sayfası ve ilanları gizlenir.'))return;
-    setMessage('');setErrorMsg('');
-    mutation.mutate({isActive:!q.data.isActive,reason:nextReason});
-  };
-  return <AdminLayout>
-    <Link href="/admin/emlakcilar" className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft size={15}/> Emlakçılar</Link>
-    {q.isLoading?<div className="surface p-8"><div className="skeleton h-48"/></div>:q.error?<ErrorState retry={()=>q.refetch()} message={showError(q.error)}/>:q.data&&<div className="surface p-7">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-muted text-primary">
-            {logo.src&&!logo.failed?<img src={logo.src} alt={`${q.data.companyName} logosu`} data-testid="img-admin-agent-logo" className="h-full w-full object-cover"/>:<Building2 size={28}/>}
-          </div>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-primary">Emlakçı profili</p>
-            <h2 className="mt-1 font-display text-2xl font-extrabold">{q.data.companyName}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{q.data.city}, {q.data.district} · /emlakci/{q.data.slug}</p>
-          </div>
-        </div>
-        <div className="grid w-full max-w-sm gap-2">
-          <textarea className={inputClass} rows={3} placeholder="Yönetim gerekçesi" aria-label="Yönetim gerekçesi" data-testid="input-admin-agent-reason" value={reason} onChange={e=>setReason(e.target.value)}/>
-          <button type="button" disabled={mutation.isPending} data-testid="button-toggle-agent-status" onClick={toggleAgentStatus} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{mutation.isPending?'Güncelleniyor…':q.data.isActive?'Profili pasife al':'Profili aktifleştir'}</button>
-        </div>
-      </div>
-      <div className="mt-6 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-        <Info label="Hesap durumu (User.isActive)" value={q.data.user.isActive?'Aktif':'Pasif'}/>
-        <Info label="Emlakçı profil durumu (AgentProfile.isActive)" value={q.data.isActive?'Aktif':'Pasif'}/>
-        <Info label="Kullanıcı hesabı" value={q.data.user.email}/>
-        <Info label="Telefon" value={q.data.phone}/>
-        <Info label="Firma e-postası" value={q.data.email}/>
-        <Info label="Adres" value={q.data.address}/>
-        <Info label="Vergi numarası" value={q.data.taxNumber}/>
-        <Info label="Kayıt tarihi" value={new Date(q.data.createdAt).toLocaleString('tr-TR')}/>
-      </div>
-      {q.data.description&&<p className="mt-5 rounded-xl bg-muted p-4 text-sm">{q.data.description}</p>}
-      {message&&<p role="status" className="mt-4 text-sm text-primary" data-testid="text-admin-agent-message">{message}</p>}
-      {errorMsg&&<p role="alert" className="mt-3 text-sm text-destructive" data-testid="text-admin-agent-error">{errorMsg}</p>}
-    </div>}
-  </AdminLayout>;
+  return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminAgentDetailPanel/></Suspense></AdminLayout>;
 }
 function AdminPropertiesPage() {
   const isMock=DATA_MODE==='mock';
-  const search=useSearch();
-  const params=new URLSearchParams(search);
-  const ownerUserId=params.get('ownerUserId')??'';
-  const agentUserId=params.get('agentUserId')??'';
-  const conflictingOwners=Boolean(ownerUserId&&agentUserId);
-  const [status,setStatus]=useState(''),[listingType,setListingType]=useState(''),[city,setCity]=useState(''),[deleted,setDeleted]=useState('false'),[page,setPage]=useState(1);
-  const data=useAdminProperties({
-    page,
-    limit:20,
-    ...(status?{status:status as PropertyStatus}:{}),
-    ...(listingType?{listingType:listingType as 'SALE'|'RENT'}:{}),
-    ...(city.trim()?{city:city.trim()}:{}),
-    deleted:deleted as 'true'|'false',
-    ...(!conflictingOwners&&ownerUserId?{ownerUserId}:{}),
-    ...(!conflictingOwners&&agentUserId?{agentUserId}:{}),
-  },!isMock);
-  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="İlan moderasyonunu kullanmak için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
-  return <AdminLayout>
-    <SectionTitle eyebrow="İçerik denetimi" title="İlanlar" description="İlan durumlarını ve emlakçı kayıtlarını gözden geçirin."/>
-    {conflictingOwners&&<p role="alert" className="mb-3 text-sm text-destructive">Bireysel ve emlakçı sahiplik filtreleri birlikte gönderilmedi.</p>}
-    {(ownerUserId||agentUserId)&&!conflictingOwners&&<p className="mb-3 text-sm text-muted-foreground">{ownerUserId?'Bireysel ilan filtresi açık.':'Emlakçı ilan filtresi açık.'} <Link href="/admin/ilanlar" className="font-semibold text-primary">Filtreyi kaldır</Link></p>}
-    <div className="surface mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-      <select className={inputClass} aria-label="Durum filtresi" data-testid="select-admin-props-status" value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}>
-        <option value="">Tüm durumlar</option>
-        {['ACTIVE','INACTIVE','SOLD','RENTED'].map(s=><option key={s} value={s}>{labels[s]}</option>)}
-      </select>
-      <select className={inputClass} aria-label="İlan türü filtresi" data-testid="select-admin-props-listingType" value={listingType} onChange={e=>{setListingType(e.target.value);setPage(1);}}>
-        <option value="">Satılık ve kiralık</option>
-        <option value="SALE">Satılık</option>
-        <option value="RENT">Kiralık</option>
-      </select>
-      <input className={inputClass} placeholder="Şehir adı (tam eşleşme)" data-testid="input-admin-props-city" value={city} onChange={e=>{setCity(e.target.value);setPage(1);}}/>
-      <select className={inputClass} aria-label="Silinme durumu" data-testid="select-admin-props-deleted" value={deleted} onChange={e=>{setDeleted(e.target.value);setPage(1);}}>
-        <option value="false">Silinmemiş ilanlar</option>
-        <option value="true">Silinmiş ilanlar</option>
-      </select>
-    </div>
-    {data.isLoading?<div className="surface p-6"><div className="skeleton h-48"/></div>:data.error?<ErrorState retry={()=>data.refetch()} message={showError(data.error)}/>:data.data?.items.length?<>
-      <div className="surface overflow-x-auto">
-        <table className="data-table">
-          <thead><tr><th>İlan</th><th>Konum</th><th>Durum</th><th>Emlakçı</th><th>Tarih</th><th></th></tr></thead>
-          <tbody>{data.data.items.map(p=><tr key={p.id} data-testid={`row-admin-prop-${p.id}`}><td><b>{p.title}</b><small>{money(p.price)} · {labels[p.listingType]} · {labels[p.propertyType]}</small></td><td>{p.city}, {p.district}</td><td>{labels[p.status]}{p.deletedAt?' (Silinmiş)':''}</td><td>{p.agent?<>{p.agent.companyName}<small>{p.agent.isActive?'Profil aktif':'Profil pasif'} · {p.agent.user.isActive?'Hesap aktif':'Hesap pasif'}</small></>:<>Bireysel<small>{p.owner?.isActive?'Hesap aktif':'Hesap pasif'}</small></>}</td><td>{new Date(p.createdAt).toLocaleDateString('tr-TR')}</td><td><Link href={`/admin/ilanlar/${p.id}`} className="text-sm font-bold text-primary" data-testid={`link-admin-prop-${p.id}`}>Detay</Link></td></tr>)}</tbody>
-        </table>
-      </div>
-      <Pagination page={data.data.page} limit={data.data.limit} total={data.data.total} onChange={setPage}/>
-    </>:<EmptyState title="İlan bulunamadı" text="Seçilen filtrelerle eşleşen ilan bulunmuyor."/>}
-  </AdminLayout>;
+  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="İlan yönetimini kullanmak için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
+  return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminPropertiesPanel/></Suspense></AdminLayout>;
 }
 function AdminPropertyDetailPage() {
   const isMock=DATA_MODE==='mock';
-  const [match,params]=useRoute('/admin/ilanlar/:id'); const id=params?.id||'';
-  const {toast}=useToast(); const invalidate=useInvalidateMarketplace();
-  const q=useAdminProperty(id,!isMock); const qc=useQueryClient();
-  const [reason,setReason]=useState(''),[message,setMessage]=useState(''),[errorMsg,setErrorMsg]=useState('');
-
-  const deactivate=useMutation({
-    mutationFn:()=>adminPropertiesApi.deactivateProperty(id,reason.trim()),
-    onSuccess:()=>{
-      void qc.invalidateQueries({queryKey:keys.adminProperty(id)});
-      void qc.invalidateQueries({queryKey:['admin-properties']});
-      void qc.invalidateQueries({queryKey:['admin-audit-logs']});
-      invalidate(id);
-      setErrorMsg('');
-      setMessage('İlan pasife alındı.');
-      toast({title:'İlan pasife alındı.'});
-    },
-    onError:(err)=>{setMessage('');setErrorMsg(showError(err));},
-  });
-
-  const remove=useMutation({
-    mutationFn:()=>adminPropertiesApi.deleteProperty(id,reason.trim()),
-    onSuccess:()=>{
-      void qc.invalidateQueries({queryKey:keys.adminProperty(id)});
-      void qc.invalidateQueries({queryKey:['admin-properties']});
-      void qc.invalidateQueries({queryKey:['admin-audit-logs']});
-      invalidate(id);
-      setErrorMsg('');
-      setMessage('İlan silindi (soft delete).');
-      toast({title:'İlan silindi.'});
-    },
-    onError:(err)=>{setMessage('');setErrorMsg(showError(err));},
-  });
-
-  const removeImage=useMutation({
-    mutationFn:(imageId:string)=>adminPropertiesApi.deletePropertyImage(id,imageId),
-    onSuccess:()=>{
-      void qc.invalidateQueries({queryKey:keys.adminProperty(id)});
-      void qc.invalidateQueries({queryKey:['admin-audit-logs']});
-      invalidate(id);
-      setErrorMsg('');
-      setMessage('İlan fotoğrafı silindi.');
-      toast({title:'İlan fotoğrafı silindi.'});
-    },
-    onError:(err)=>{setMessage('');setErrorMsg(showError(err));},
-  });
-
+  const [match]=useRoute('/admin/ilanlar/:id');
   if(!match)return null;
-  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="İlan moderasyon detayını görüntülemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
-
-  const trimmedReason=reason.trim();
-  const validReason=trimmedReason.length>=3&&trimmedReason.length<=500;
-
-  return <AdminLayout>
-    <Link href="/admin/ilanlar" className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft size={15}/> İlanlar</Link>
-    {q.isLoading?<div className="surface p-8"><div className="skeleton h-48"/></div>:q.error?<ErrorState retry={()=>q.refetch()} message={showError(q.error)}/>:q.data&&<div className="grid gap-5 lg:grid-cols-[1fr_330px]">
-      <article className="surface p-6">
-        <p className="text-xs font-bold uppercase tracking-widest text-primary">İlan ayrıntısı</p>
-        <h2 className="mt-2 font-display text-2xl font-extrabold">{q.data.title}</h2>
-        <p className="mt-2 text-2xl font-extrabold text-primary">{money(q.data.price)}</p>
-        <div className="mt-5 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-          <Info label="Durum" value={`${labels[q.data.status]}${q.data.deletedAt?' · Silinmiş':''}`}/>
-          <Info label="İlan türü" value={labels[q.data.listingType]}/>
-          <Info label="Emlak türü" value={labels[q.data.propertyType]}/>
-          <Info label="Oda / Alan" value={`${q.data.rooms}+${q.data.livingRooms} · Brüt ${area(q.data.grossAreaM2)} m²${q.data.netAreaM2?` · Net ${area(q.data.netAreaM2)} m²`:''}`}/>
-          <Info label="Konum" value={`${q.data.neighborhood}, ${q.data.district}, ${q.data.city}`}/>
-          <Info label="Koordinatlar" value={q.data.latitude && q.data.longitude ? `${q.data.latitude}, ${q.data.longitude}` : '—'}/>
-          {q.data.agent?<>
-          <Info label="Emlakçı" value={`${q.data.agent.companyName} (${q.data.agent.phone})`}/>
-          <Info label="Emlakçı e-postası" value={`${q.data.agent.email} · Hesap: ${q.data.agent.user.email}`}/>
-          <Info label="Hesap durumu" value={q.data.agent.user.isActive?'Aktif':'Pasif'}/>
-          <Info label="Profil durumu" value={q.data.agent.isActive?'Aktif':'Pasif'}/>
-          </>:<>
-          <Info label="Satıcı" value={q.data.sellerType==='INDIVIDUAL'?'Bireysel':'—'}/>
-          <Info label="Hesap" value={q.data.owner?.email??'—'}/>
-          <Info label="Hesap durumu" value={q.data.owner?.isActive?'Aktif':'Pasif'}/>
-          </>}
-          <Info label="Adres" value={q.data.address}/>
-          {q.data.deletedAt&&<Info label="Silinme tarihi" value={new Date(q.data.deletedAt).toLocaleString('tr-TR')}/>}
-        </div>
-        <p className="mt-5 whitespace-pre-line leading-6 text-muted-foreground">{q.data.description}</p>
-        <div className="mt-6 border-t border-border pt-5" data-testid="section-admin-property-images">
-          <h3 className="font-bold">İlan fotoğrafları ({q.data.images?.length||0})</h3>
-          {q.data.images?.length?<div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {q.data.images.map(image=><div key={image.id} className="overflow-hidden rounded-xl border border-border" data-testid={`card-admin-image-${image.id}`}>
-              <img src={fileUrl(image.url)||''} alt="İlan fotoğrafı" className="aspect-square w-full object-cover"/>
-              <div className="flex items-center justify-between p-2 text-xs">
-                <span className="font-semibold text-muted-foreground">{image.isCover?'Kapak':`Sıra #${image.sortOrder+1}`}</span>
-                <button type="button" disabled={removeImage.isPending} data-testid={`button-admin-delete-image-${image.id}`} onClick={()=>{if(window.confirm('Bu ilan fotoğrafını silmek istediğinize emin misiniz?')){setMessage('');setErrorMsg('');removeImage.mutate(image.id);}}} className="font-semibold text-destructive disabled:opacity-50">Sil</button>
-              </div>
-            </div>)}
-          </div>:<p className="mt-2 text-xs text-muted-foreground">Bu ilana ait canlı fotoğraf bulunmuyor.</p>}
-        </div>
-      </article>
-      <aside className="surface h-fit p-5">
-        <h3 className="font-display text-xl font-bold">Moderasyon</h3>
-        <label className="mt-4 grid gap-2 text-sm font-semibold">İşlem nedeni (3–500 karakter)<textarea className={`${inputClass} h-28 py-3`} data-testid="textarea-moderation-reason" maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Gerekli moderasyon açıklaması"/></label>
-        <button type="button" data-testid="button-admin-deactivate-property" disabled={!validReason||deactivate.isPending||remove.isPending||q.data.status!=='ACTIVE'||q.data.deletedAt!==null} onClick={()=>{if(window.confirm('İlanı pasife almak istediğinize emin misiniz?')){setMessage('');setErrorMsg('');deactivate.mutate();}}} className="mt-4 h-11 w-full rounded-xl bg-primary font-bold text-white disabled:opacity-40">{deactivate.isPending?'İşleniyor…':'İlanı pasife al'}</button>
-        <button type="button" data-testid="button-admin-delete-property" disabled={!validReason||remove.isPending||deactivate.isPending||q.data.deletedAt!==null} onClick={()=>{if(window.confirm('İlanı soft delete yapmak istediğinize emin misiniz?')){setMessage('');setErrorMsg('');remove.mutate();}}} className="mt-3 h-11 w-full rounded-xl border border-destructive/40 font-bold text-destructive disabled:opacity-40">{remove.isPending?'Siliniyor…':'İlanı sil'}</button>
-        {message&&<p role="status" className="mt-3 text-sm text-primary" data-testid="text-admin-prop-message">{message}</p>}
-        {errorMsg&&<p role="alert" className="mt-3 text-sm text-destructive" data-testid="text-admin-prop-error">{errorMsg}</p>}
-      </aside>
-    </div>}
-  </AdminLayout>;
+  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="İlan detayını görüntülemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
+  return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminPropertyDetailPanel/></Suspense></AdminLayout>;
 }
 function AdminAuditPage() {
   const isMock=DATA_MODE==='mock';

@@ -148,9 +148,12 @@ Auth sütunu:
 
 | Method | Path                                    | Auth   | Role    | Request                   | Response                           | Purpose            |
 | ------ | --------------------------------------- | ------ | ------- | ------------------------- | ---------------------------------- | ------------------ |
-| GET    | `/admin/properties`                     | Bearer | `ADMIN` | `AdminPropertyListQuery` (`ownerUserId`, `agentUserId`) | `PaginatedResponse<AdminProperty>` | Moderasyon listesi |
-| GET    | `/admin/properties/:id`                 | Bearer | `ADMIN` | —                         | `AdminPropertyDetail`              | Moderasyon detayı  |
-| PATCH  | `/admin/properties/:id/deactivate`      | Bearer | `ADMIN` | `ModerationReasonRequest` | `PropertyRecord`                   | İlanı pasife alır  |
+| GET    | `/admin/properties`                     | Bearer | `ADMIN` | `AdminPropertyListQuery` | `PaginatedResponse<AdminProperty>` | Yönetim listesi. Ayrıntı `docs/admin-property-management-contract.md` |
+| GET    | `/admin/properties/summary`             | Bearer | `ADMIN` | `createdFrom`, `createdTo`, `bucket` | Global ilan özeti | Sayfa toplamından bağımsız |
+| GET    | `/admin/properties/:id`                 | Bearer | `ADMIN` | —                         | `AdminPropertyDetail`              | Yönetim detayı |
+| GET    | `/admin/properties/:id/files/:fileId`   | Bearer | `ADMIN` | —                         | binary image                       | Silinmemiş ilanın kendi görseli |
+| PATCH  | `/admin/properties/:id/moderation`      | Bearer | `ADMIN` | `moderationStatus`, `reason` | `{ id, status, moderationStatus, publiclyVisible }` | Yayın engeli. `status` değişmez |
+| PATCH  | `/admin/properties/:id/deactivate`      | Bearer | `ADMIN` | `ModerationReasonRequest` | aynı moderasyon yanıtı | Eski çağrı. `INACTIVE` yazmaz, `BLOCKED` uygular |
 | DELETE | `/admin/properties/:id/images/:imageId` | Bearer | `ADMIN` | —                         | `DeletedPropertyImageResponse`     | Fotoğraf siler     |
 | DELETE | `/admin/properties/:id`                 | Bearer | `ADMIN` | `ModerationReasonRequest` | `DeletePropertyResponse`           | Soft delete        |
 

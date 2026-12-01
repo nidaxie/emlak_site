@@ -631,11 +631,12 @@ describe('Properties (e2e)', () => {
       storedUser.passwordHash,
     );
     expect(deactivated.status).toBe(200);
-    expect(responseData(deactivated).status).toBe('INACTIVE');
+    expect(responseData(deactivated).status).toBe('ACTIVE');
+    expect(responseData(deactivated).moderationStatus).toBe('BLOCKED');
     expect(
       idsOf(await http().get('/api/v1/properties').query({ city })),
     ).not.toContain(id);
-    expect(again.status).toBe(409);
+    expect(again.status).toBe(200);
     expect(removed.status).toBe(200);
     expect(idsOf(deletedList)).toEqual([id]);
     expect((await http().get(`/api/v1/properties/${id}`)).status).toBe(404);

@@ -262,19 +262,65 @@ export function StatusDonut({ slices }: { slices: Slice[] }) {
 
 type ActivityRow = { label: string; active: number; inactive: number };
 
-export function ActivityBarChart({ rows }: { rows: ActivityRow[] }) {
+export function ActivityBarChart({
+  rows,
+  activeName = 'Aktif',
+  inactiveName = 'Pasif',
+  yWidth = 118,
+}: {
+  rows: ActivityRow[];
+  activeName?: string;
+  inactiveName?: string;
+  yWidth?: number;
+}) {
   return (
-    <div className="h-56">
+    <div className="h-56 min-w-0">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} layout="vertical" margin={{ left: 8, right: 8 }}>
           <CartesianGrid horizontal={false} stroke="#E5E7EB" />
           <XAxis type="number" allowDecimals={false} tick={{ fill: adminPalette.neutralText, fontSize: 12 }} />
-          <YAxis type="category" dataKey="label" width={118} tick={{ fill: adminPalette.ink, fontSize: 12 }} />
+          <YAxis type="category" dataKey="label" width={yWidth} tick={{ fill: adminPalette.ink, fontSize: 12 }} />
           <Tooltip />
-          <Bar dataKey="active" name="Aktif" stackId="account" fill={adminPalette.positive} radius={[0, 0, 0, 0]} />
-          <Bar dataKey="inactive" name="Pasif" stackId="account" fill={adminPalette.neutral} />
+          <Bar dataKey="active" name={activeName} stackId="account" fill={adminPalette.positive} />
+          <Bar dataKey="inactive" name={inactiveName} stackId="account" fill={adminPalette.neutral} />
         </BarChart>
       </ResponsiveContainer>
+    </div>
+  );
+}
+
+export function CountBarChart({
+  rows,
+  seriesName,
+  color,
+  yWidth = 168,
+}: {
+  rows: Array<{ label: string; count: number }>;
+  seriesName: string;
+  color: string;
+  yWidth?: number;
+}) {
+  const height = Math.max(168, rows.length * 36);
+
+  return (
+    <div className="min-w-0 overflow-x-auto">
+      <div style={{ height, minWidth: 420 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={rows} layout="vertical" margin={{ left: 4, right: 16, top: 4, bottom: 4 }}>
+            <CartesianGrid horizontal={false} stroke="#E5E7EB" />
+            <XAxis type="number" allowDecimals={false} tick={{ fill: adminPalette.neutralText, fontSize: 12 }} />
+            <YAxis
+              type="category"
+              dataKey="label"
+              width={yWidth}
+              tick={{ fill: adminPalette.ink, fontSize: 12 }}
+              interval={0}
+            />
+            <Tooltip formatter={(value) => [typeof value === 'number' ? value : 0, seriesName]} />
+            <Bar dataKey="count" name={seriesName} fill={color} radius={[0, 4, 4, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
     </div>
   );
 }

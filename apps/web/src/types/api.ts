@@ -41,6 +41,8 @@ export type AuditAction =
   | 'AGENT_PROFILE_DEACTIVATED'
   | 'PROPERTY_DEACTIVATED_BY_ADMIN'
   | 'PROPERTY_DELETED_BY_ADMIN'
+  | 'PROPERTY_MODERATION_BLOCKED'
+  | 'PROPERTY_MODERATION_ALLOWED'
   | 'AGENT_DOCUMENT_UPLOADED'
   | 'AGENT_DOCUMENT_REPLACED'
   | 'PROPERTY_IMAGE_DELETED_BY_ADMIN';
@@ -254,6 +256,9 @@ export interface PropertyRecord {
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
+  moderationStatus?: 'ALLOWED' | 'BLOCKED';
+  moderationReason?: string | null;
+  moderatedAt?: string | null;
   images?: PropertyImage[];
 }
 
@@ -789,6 +794,8 @@ export interface AdminPropertyListAgent {
     id: string;
     role: Role;
     isActive: boolean;
+    firstName?: string | null;
+    lastName?: string | null;
   };
 }
 
@@ -806,6 +813,8 @@ export interface AdminPropertyDetailAgent {
     email: string;
     role: Role;
     isActive: boolean;
+    firstName?: string | null;
+    lastName?: string | null;
   };
 }
 
@@ -813,30 +822,132 @@ export interface AdminPropertyOwnerSummary {
   id: string;
   role: Role;
   isActive: boolean;
+  firstName?: string | null;
+  lastName?: string | null;
 }
 
 export interface AdminPropertyOwnerDetail extends AdminPropertyOwnerSummary {
   email: string;
 }
 
+export type PropertyVisibilityReason =
+  | 'PROPERTY_DELETED'
+  | 'PROPERTY_INACTIVE'
+  | 'PROPERTY_SOLD'
+  | 'PROPERTY_RENTED'
+  | 'MODERATION_BLOCKED'
+  | 'OWNER_ACCOUNT_INACTIVE'
+  | 'AGENT_PROFILE_SUSPENDED'
+  | 'AGENT_ACCOUNT_INACTIVE';
+
 export interface AdminProperty extends PropertyRecord {
   agent: AdminPropertyListAgent | null;
   owner: AdminPropertyOwnerSummary | null;
+  moderationStatus?: 'ALLOWED' | 'BLOCKED';
+  publiclyVisible?: boolean;
+  visibilityReasons?: PropertyVisibilityReason[];
+  coverImage?: { fileId: string; url: string } | null;
+  imageCount?: number;
+}
+
+export interface AdminPropertyImage extends PropertyImage {
+  fileId: string;
+  adminUrl: string;
+}
+
+export interface AdminPropertyManagementEvent {
+  id: string;
+  actorUserId: string | null;
+  action: string;
+  entityType: string;
+  entityId: string;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
 }
 
 export interface AdminPropertyDetail extends PropertyRecord {
   agent: AdminPropertyDetailAgent | null;
   owner: AdminPropertyOwnerDetail | null;
-  images: PropertyImage[];
+  images: AdminPropertyImage[];
+  moderationStatus?: 'ALLOWED' | 'BLOCKED';
+  moderationReason?: string | null;
+  moderatedAt?: string | null;
+  moderatedById?: string | null;
+  publiclyVisible?: boolean;
+  visibilityReasons?: PropertyVisibilityReason[];
+  coverImage?: { fileId: string; url: string } | null;
+  imageCount?: number;
+  favoriteCount?: number;
+  managementEvents?: {
+    items: AdminPropertyManagementEvent[];
+    page: number;
+    limit: number;
+    total: number;
+  };
 }
 
 export interface AdminPropertyListQuery extends PageQuery {
+  search?: string;
+  sellerType?: PropertySellerType;
   status?: PropertyStatus;
+  moderationStatus?: 'ALLOWED' | 'BLOCKED';
+  publiclyVisible?: 'true' | 'false';
   listingType?: ListingType;
+  propertyType?: PropertyType;
   city?: string;
+  cityId?: string;
+  districtId?: string;
+  neighborhoodId?: string;
   deleted?: 'true' | 'false';
   ownerUserId?: string;
   agentUserId?: string;
+  agentProfileId?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  sort?: 'newest';
+}
+
+export interface AdminPropertySummary {
+  total: number;
+  publiclyVisible: number;
+  deleted: number;
+  statuses: Record<PropertyStatus, number>;
+  moderation: Record<'ALLOWED' | 'BLOCKED', number>;
+  sellerTypes: Record<PropertySellerType, number>;
+  listingTypes: Record<ListingType, number>;
+  propertyTypes: Record<PropertyType, number>;
+  statusModeration: Record<
+    PropertyStatus,
+    { allowed: number; blocked: number }
+  >;
+  cities: {
+    items: Array<{ id: string; name: string; count: number }>;
+    otherCount: number;
+    blankCount: number;
+    distinctCount: number;
+  };
+  created: {
+    from: string;
+    to: string;
+    bucket: 'day' | 'month';
+    total: number;
+    points: Array<{ bucketStart: string; count: number }>;
+  } | null;
+}
+
+export interface AdminPropertyModerationResult {
+  id: string;
+  status: PropertyStatus;
+  moderationStatus: 'ALLOWED' | 'BLOCKED';
+  publiclyVisible: boolean;
+}
+
+export interface AdminPropertySummaryQuery {
+  createdFrom?: string;
+  createdTo?: string;
+  bucket?: 'day' | 'month';
 }
 
 export interface AuditLog {
