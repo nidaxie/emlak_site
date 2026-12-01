@@ -1,0 +1,116 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../database/prisma/prisma.service';
+
+@Injectable()
+export class HazardsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async getPropertyHazards(propertyId: string) {
+    const properties = await this.prisma.$queryRaw<
+      Array<{ id: string; latitude: number; longitude: number }>
+    >`
+      SELECT
+        id::text,
+        latitude::float8 AS latitude,
+        longitude::float8 AS longitude
+      FROM properties
+      WHERE id = ${propertyId}::uuid
+      LIMIT 1
+    `;
+
+    const property = properties[0];
+
+    if (!property) {
+      throw new NotFoundException('İlan bulunamadı.');
+    }
+
+    if (property.latitude == null || property.longitude == null) {
+      return {
+        status: 'INSUFFICIENT_DATA',
+        message: 'İlan için koordinat bilgisi bulunmuyor.',
+        nearestFault: null,
+        nearbyEarthquakes: [],
+      };
+    }
+
+    const nearestFault = await this.prisma.$queryRaw<
+      Array<{
+        name: string | null;
+        faultType: string | null;
+        distanceKm: number;
+      }>
+    >`
+      SELECT
+        name,
+        "faultType",
+        ST_Distance(
+          geometry::geography,
+          ST_SetSRID(
+            ST_MakePoint(${property.longitude}, ${property.latitude}),
+            4326
+          )::geography
+        ) / 1000.0 AS "distanceKm"
+      FROM fault_segments
+      WHERE geometry IS NOT NULL
+      ORDER BY geometry::geography <-> ST_SetSRID(
+        ST_MakePoint(${property.longitude}, ${property.latitude}),
+        4326
+      )::geography
+      LIMIT 1
+    `;
+
+    const nearbyEarthquakes = await this.prisma.$queryRaw<
+      Array<{
+        externalId: string;
+        occurredAt: Date;
+        magnitude: number | null;
+        depthKm: number | null;
+        locationText: string | null;
+        distanceKm: number;
+      }>
+    >`
+      SELECT
+        "externalId",
+        "occurredAt",
+        magnitude::float8 AS magnitude,
+        "depthKm"::float8 AS "depthKm",
+        "locationText",
+        ST_Distance(
+          location,
+          ST_SetSRID(
+            ST_MakePoint(${property.longitude}, ${property.latitude}),
+            4326
+          )::geography
+        ) / 1000.0 AS "distanceKm"
+      FROM earthquake_events
+      WHERE location IS NOT NULL
+        AND ST_DWithin(
+          location,
+          ST_SetSRID(
+            ST_MakePoint(${property.longitude}, ${property.latitude}),
+            4326
+          )::geography,
+          25000
+        )
+      ORDER BY "occurredAt" DESC
+      LIMIT 100
+    `;
+
+    return {
+      status: nearbyEarthquakes.length > 0 ? 'AVAILABLE' : 'PARTIAL_DATA',
+      property: {
+        id: property.id,
+        latitude: property.latitude,
+        longitude: property.longitude,
+      },
+      analysisRadiusKm: 25,
+      nearestFault: nearestFault[0] ?? null,
+      nearbyEarthquakes,
+      limitations: nearbyEarthquakes.length === 0
+        ? ['AFAD tarihsel deprem kayıtları henüz yüklenmedi.']
+        : [],
+      disclaimer:
+        'Bu sonuçlar tarihsel deprem ve fay konumu bilgileridir; gelecekteki depremleri veya binanın güvenliğini tahmin etmez.',
+    };
+  }
+}
