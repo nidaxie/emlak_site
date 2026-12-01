@@ -1,0 +1,171 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../database/prisma/prisma.service';
+
+@Injectable()
+export class HazardsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async getPropertyHazards(propertyId: string) {
+    const properties = await this.prisma.$queryRaw<
+      Array<{ id: string; latitude: number; longitude: number }>
+    >`
+      SELECT
+        id::text,
+        latitude::float8 AS latitude,
+        longitude::float8 AS longitude
+      FROM properties
+      WHERE id = ${propertyId}::uuid
+      LIMIT 1
+    `;
+
+    const property = properties[0];
+
+    if (!property) {
+      throw new NotFoundException('İlan bulunamadı.');
+    }
+
+    if (property.latitude == null || property.longitude == null) {
+      return {
+        status: 'INSUFFICIENT_DATA',
+        message: 'İlan için koordinat bilgisi bulunmuyor.',
+        nearestFault: null,
+        nearbyEarthquakes: [],
+      };
+    }
+
+    const nearestFault = await this.prisma.$queryRaw<
+      Array<{
+        name: string | null;
+        faultType: string | null;
+        distanceKm: number;
+      }>
+    >`
+      SELECT
+        name,
+        "faultType",
+        ST_Distance(
+          geometry::geography,
+          ST_SetSRID(
+            ST_MakePoint(${property.longitude}, ${property.latitude}),
+            4326
+          )::geography
+        ) / 1000.0 AS "distanceKm"
+      FROM fault_segments
+      WHERE geometry IS NOT NULL
+      ORDER BY geometry::geography <-> ST_SetSRID(
+        ST_MakePoint(${property.longitude}, ${property.latitude}),
+        4326
+      )::geography
+      LIMIT 1
+    `;
+
+    const nearbyEarthquakes = await this.prisma.$queryRaw<
+      Array<{
+        externalId: string;
+        occurredAt: Date;
+        magnitude: number | null;
+        depthKm: number | null;
+        locationText: string | null;
+        distanceKm: number;
+      }>
+    >`
+      SELECT
+        "externalId",
+        "occurredAt",
+        magnitude::float8 AS magnitude,
+        "depthKm"::float8 AS "depthKm",
+        "locationText",
+        ST_Distance(
+          location,
+          ST_SetSRID(
+            ST_MakePoint(${property.longitude}, ${property.latitude}),
+            4326
+          )::geography
+        ) / 1000.0 AS "distanceKm"
+      FROM earthquake_events
+      WHERE location IS NOT NULL
+        AND ST_DWithin(
+          location,
+          ST_SetSRID(
+            ST_MakePoint(${property.longitude}, ${property.latitude}),
+            4326
+          )::geography,
+          50000
+        )
+      ORDER BY "occurredAt" DESC
+      LIMIT 100
+    `;
+
+    const earthquakeDistanceBands = await this.prisma.$queryRaw<
+      Array<{
+        distanceBand: string;
+        totalEarthquakes: number;
+        afad: number;
+        usgs: number;
+        maxMagnitude: number | null;
+        averageDepthKm: number | null;
+        nearestEarthquakeKm: number | null;
+      }>
+    >`
+      WITH property_point AS (
+        SELECT ST_SetSRID(
+          ST_MakePoint(${property.longitude}, ${property.latitude}),
+          4326
+        )::geography AS point
+      ),
+      nearby AS (
+        SELECT
+          e.provider::text AS provider,
+          e.magnitude::float8 AS magnitude,
+          e."depthKm"::float8 AS depth_km,
+          ST_Distance(e.location, p.point) AS distance_m
+        FROM earthquake_events e
+        CROSS JOIN property_point p
+        WHERE e.location IS NOT NULL
+          AND ST_DWithin(e.location, p.point, 50000)
+      ),
+      banded AS (
+        SELECT *,
+          CASE
+            WHEN distance_m <= 10000 THEN '0-10 km'
+            WHEN distance_m <= 25000 THEN '10-25 km'
+            ELSE '25-50 km'
+          END AS distance_band
+        FROM nearby
+      )
+      SELECT
+        distance_band AS "distanceBand",
+        COUNT(*)::int AS "totalEarthquakes",
+        COUNT(*) FILTER (WHERE provider = 'AFAD')::int AS afad,
+        COUNT(*) FILTER (WHERE provider = 'USGS')::int AS usgs,
+        MAX(magnitude)::float8 AS "maxMagnitude",
+        AVG(depth_km)::float8 AS "averageDepthKm",
+        (MIN(distance_m) / 1000.0)::float8 AS "nearestEarthquakeKm"
+      FROM banded
+      GROUP BY distance_band
+      ORDER BY CASE distance_band
+        WHEN '0-10 km' THEN 1
+        WHEN '10-25 km' THEN 2
+        ELSE 3
+      END
+    `;
+
+    return {
+      status: nearbyEarthquakes.length > 0 ? 'AVAILABLE' : 'PARTIAL_DATA',
+      property: {
+        id: property.id,
+        latitude: property.latitude,
+        longitude: property.longitude,
+      },
+      analysisRadiusKm: 50,
+      nearestFault: nearestFault[0] ?? null,
+      earthquakeDistanceBands,
+      nearbyEarthquakes,
+      limitations: nearbyEarthquakes.length === 0
+        ? ['AFAD tarihsel deprem kayıtları henüz yüklenmedi.']
+        : [],
+      disclaimer:
+        'Bu sonuçlar tarihsel deprem ve fay konumu bilgileridir; gelecekteki depremleri veya binanın güvenliğini tahmin etmez.',
+    };
+  }
+}
