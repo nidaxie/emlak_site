@@ -76,6 +76,41 @@ export class PropertyImagesService {
     return this.removeOwned(userId, propertyId, imageId, 'individual');
   }
 
+  async openForAdmin(propertyId: string, fileId: string) {
+    const image = await this.prisma.propertyImage.findFirst({
+      where: {
+        propertyId,
+        fileId,
+        deletedAt: null,
+        property: { deletedAt: null },
+        file: {
+          deletedAt: null,
+          category: FileCategory.PROPERTY_IMAGE,
+          mimeType: { in: ['image/jpeg', 'image/png', 'image/webp'] },
+        },
+      },
+      select: {
+        file: {
+          select: {
+            storageKey: true,
+            mimeType: true,
+            originalName: true,
+          },
+        },
+      },
+    });
+
+    if (!image) {
+      throw new NotFoundException('File not found');
+    }
+
+    return {
+      stream: await this.storage.open(image.file.storageKey),
+      mimeType: image.file.mimeType,
+      originalName: image.file.originalName,
+    };
+  }
+
   async removeForAdmin(adminId: string, propertyId: string, imageId: string) {
     const storageKey = await this.prisma.$transaction(async (tx) => {
       const property = await this.lockProperty(tx, propertyId);

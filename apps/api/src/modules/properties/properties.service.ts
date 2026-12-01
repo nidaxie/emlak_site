@@ -11,6 +11,7 @@ import { Prisma, PrismaClient } from '../../generated/prisma/client';
 import {
   AuditAction,
   Currency,
+  ModerationStatus,
   PropertySellerType,
   FileCategory,
   PropertyStatus,
@@ -24,10 +25,32 @@ import {
   lockActiveAgent,
 } from '../agents/active-agent';
 import {
+  adminPropertyFileUrl,
   agentOwnedFileUrl,
   publicFileUrl,
   userOwnedFileUrl,
 } from '../storage/public-file-url';
+import {
+  parseCreatedBound,
+  registrationPoints,
+} from '../users/admin-user-query';
+import {
+  adminPropertyWhere,
+  cityDistribution,
+  fillCounts,
+  listingTypeKeys,
+  moderationStatusKeys,
+  propertyStatusKeys,
+  propertyTypeKeys,
+  sellerTypeKeys,
+  statusModerationMatrix,
+} from './admin-property-query';
+import { PropertySummaryQueryDto } from './dto/property-summary-query.dto';
+import {
+  isPubliclyVisible,
+  publicPropertyWhere,
+  visibilityReasonsFor,
+} from './property-visibility';
 import { StorageService } from '../storage/storage.service';
 import { ListAdminPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { ListMyPropertiesQueryDto } from './dto/list-properties-query.dto';
@@ -50,6 +73,8 @@ import {
   parseMoney,
 } from './property-rules';
 
+export { publicPropertyWhere };
+
 type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
 
 const locationSelect = {
@@ -65,11 +90,16 @@ const managedSelect = {
   id: true,
   sellerType: true,
   agentProfileId: true,
+  ownerUserId: true,
   title: true,
   description: true,
   listingType: true,
   propertyType: true,
   status: true,
+  moderationStatus: true,
+  moderationReason: true,
+  moderatedAt: true,
+  moderatedById: true,
   price: true,
   currency: true,
   grossAreaM2: true,
@@ -147,7 +177,7 @@ const listCoverSelect = {
   where: { deletedAt: null },
   orderBy: [{ isCover: 'desc' as const }, { sortOrder: 'asc' as const }],
   take: 1,
-  select: { fileId: true },
+  select: { fileId: true, isCover: true },
 };
 
 const gallerySelect = {
@@ -156,23 +186,17 @@ const gallerySelect = {
   select: { id: true, sortOrder: true, isCover: true, fileId: true },
 } as const;
 
-export const publicPropertyWhere = {
-  status: PropertyStatus.ACTIVE,
-  deletedAt: null,
-  OR: [
-    {
-      sellerType: PropertySellerType.AGENT,
-      agentProfile: {
-        isActive: true,
-        user: { isActive: true },
-      },
-    },
-    {
-      sellerType: PropertySellerType.INDIVIDUAL,
-      ownerUser: { isActive: true },
-    },
-  ],
-} satisfies Prisma.PropertyWhereInput;
+const visibilitySelect = {
+  id: true,
+  status: true,
+  moderationStatus: true,
+  deletedAt: true,
+  sellerType: true,
+  ownerUser: { select: { isActive: true } },
+  agentProfile: {
+    select: { isActive: true, user: { select: { isActive: true } } },
+  },
+} as const;
 
 @Injectable()
 export class PropertiesService {
@@ -617,18 +641,7 @@ export class PropertiesService {
   async listForAdmin(query: ListAdminPropertiesQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const where = {
-      ...(query.deleted === 'true'
-        ? { deletedAt: { not: null } }
-        : { deletedAt: null }),
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.listingType ? { listingType: query.listingType } : {}),
-      ...(query.city ? { city: { name: query.city } } : {}),
-      ...(query.ownerUserId ? { ownerUserId: query.ownerUserId } : {}),
-      ...(query.agentUserId
-        ? { agentProfile: { userId: query.agentUserId } }
-        : {}),
-    };
+    const where = adminPropertyWhere(query);
     const [items, total] = await Promise.all([
       this.prisma.property.findMany({
         where,
@@ -637,17 +650,35 @@ export class PropertiesService {
         take: limit,
         select: {
           ...managedSelect,
+          images: listCoverSelect,
+          _count: {
+            select: { images: { where: { deletedAt: null } } },
+          },
           agentProfile: {
             select: {
               id: true,
               slug: true,
               companyName: true,
               isActive: true,
-              user: { select: { id: true, isActive: true, role: true } },
+              user: {
+                select: {
+                  id: true,
+                  isActive: true,
+                  role: true,
+                  firstName: true,
+                  lastName: true,
+                },
+              },
             },
           },
           ownerUser: {
-            select: { id: true, role: true, isActive: true },
+            select: {
+              id: true,
+              role: true,
+              isActive: true,
+              firstName: true,
+              lastName: true,
+            },
           },
         },
       }),
@@ -668,6 +699,12 @@ export class PropertiesService {
       select: {
         ...managedSelect,
         images: gallerySelect,
+        _count: {
+          select: {
+            images: { where: { deletedAt: null } },
+            favorites: true,
+          },
+        },
         agentProfile: {
           select: {
             id: true,
@@ -682,6 +719,8 @@ export class PropertiesService {
               select: {
                 id: true,
                 email: true,
+                firstName: true,
+                lastName: true,
                 role: true,
                 isActive: true,
               },
@@ -689,7 +728,14 @@ export class PropertiesService {
           },
         },
         ownerUser: {
-          select: { id: true, email: true, role: true, isActive: true },
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            role: true,
+            isActive: true,
+          },
         },
       },
     });
@@ -698,18 +744,145 @@ export class PropertiesService {
       throw new NotFoundException('Property not found');
     }
 
+    const managementEvents = await this.managementEvents(id);
+
     return {
       ...presentAdmin(property, true),
       images: property.images.map((image) => ({
         id: image.id,
+        fileId: image.fileId,
         url: publicFileUrl(image.fileId)!,
+        adminUrl: adminPropertyFileUrl(property.id, image.fileId),
         sortOrder: image.sortOrder,
         isCover: image.isCover,
       })),
+      favoriteCount: property._count.favorites,
+      managementEvents,
     };
   }
 
-  async deactivate(adminId: string, id: string, reason: string) {
+  async summary(query: PropertySummaryQueryDto) {
+    const created = await this.createdSeries(query);
+    const alive = { deletedAt: null };
+    const [
+      total,
+      publiclyVisible,
+      deleted,
+      statusRows,
+      moderationRows,
+      sellerRows,
+      listingRows,
+      typeRows,
+      crossRows,
+      cityRows,
+    ] = await Promise.all([
+      this.prisma.property.count({ where: alive }),
+      this.prisma.property.count({ where: publicPropertyWhere }),
+      this.prisma.property.count({ where: { deletedAt: { not: null } } }),
+      this.prisma.property.groupBy({
+        by: ['status'],
+        where: alive,
+        _count: { _all: true },
+      }),
+      this.prisma.property.groupBy({
+        by: ['moderationStatus'],
+        where: alive,
+        _count: { _all: true },
+      }),
+      this.prisma.property.groupBy({
+        by: ['sellerType'],
+        where: alive,
+        _count: { _all: true },
+      }),
+      this.prisma.property.groupBy({
+        by: ['listingType'],
+        where: alive,
+        _count: { _all: true },
+      }),
+      this.prisma.property.groupBy({
+        by: ['propertyType'],
+        where: alive,
+        _count: { _all: true },
+      }),
+      this.prisma.property.groupBy({
+        by: ['status', 'moderationStatus'],
+        where: alive,
+        _count: { _all: true },
+      }),
+      this.prisma.property.groupBy({
+        by: ['cityId'],
+        where: alive,
+        _count: { _all: true },
+      }),
+    ]);
+    const cities = await this.prisma.city.findMany({
+      where: { id: { in: cityRows.map((row) => row.cityId) } },
+      select: { id: true, name: true },
+    });
+    const cityName = new Map(cities.map((city) => [city.id, city.name]));
+
+    return {
+      total,
+      publiclyVisible,
+      deleted,
+      statuses: fillCounts(
+        propertyStatusKeys,
+        statusRows.map((row) => ({ key: row.status, count: row._count._all })),
+      ),
+      moderation: fillCounts(
+        moderationStatusKeys,
+        moderationRows.map((row) => ({
+          key: row.moderationStatus,
+          count: row._count._all,
+        })),
+      ),
+      sellerTypes: fillCounts(
+        sellerTypeKeys,
+        sellerRows.map((row) => ({
+          key: row.sellerType,
+          count: row._count._all,
+        })),
+      ),
+      listingTypes: fillCounts(
+        listingTypeKeys,
+        listingRows.map((row) => ({
+          key: row.listingType,
+          count: row._count._all,
+        })),
+      ),
+      propertyTypes: fillCounts(
+        propertyTypeKeys,
+        typeRows.map((row) => ({
+          key: row.propertyType,
+          count: row._count._all,
+        })),
+      ),
+      statusModeration: statusModerationMatrix(
+        crossRows.map((row) => ({
+          status: row.status,
+          moderationStatus: row.moderationStatus,
+          count: row._count._all,
+        })),
+      ),
+      cities: cityDistribution(
+        total,
+        cityRows.map((row) => ({
+          id: row.cityId,
+          name: cityName.get(row.cityId) ?? '',
+          count: row._count._all,
+        })),
+      ),
+      created,
+    };
+  }
+
+  async moderate(
+    adminId: string,
+    id: string,
+    moderationStatus: ModerationStatus,
+    reason: string,
+  ) {
+    const trimmedReason = reason.trim();
     const updated = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockProperty(tx, id);
 
@@ -717,29 +890,62 @@ export class PropertiesService {
         throw new NotFoundException('Property not found');
       }
 
-      if (!canTransition(current.status, PropertyStatus.INACTIVE)) {
-        throw new ConflictException('Invalid status transition');
+      await this.lockActiveAdmin(tx, adminId);
+
+      if (current.moderationStatus !== moderationStatus) {
+        await tx.property.update({
+          where: { id },
+          data: {
+            moderationStatus,
+            moderationReason: trimmedReason,
+            moderatedAt: new Date(),
+            moderatedById: adminId,
+          },
+        });
+        await this.audit.record(tx, {
+          actorUserId: adminId,
+          action:
+            moderationStatus === ModerationStatus.BLOCKED
+              ? AuditAction.PROPERTY_MODERATION_BLOCKED
+              : AuditAction.PROPERTY_MODERATION_ALLOWED,
+          entityType: 'PROPERTY',
+          entityId: id,
+          metadata: {
+            previousModerationStatus: current.moderationStatus,
+            nextModerationStatus: moderationStatus,
+            reason: trimmedReason,
+            propertyStatus: current.status,
+            sellerType: current.sellerType,
+            ...(current.ownerUserId
+              ? { ownerUserId: current.ownerUserId }
+              : {}),
+            ...(current.agentProfileId
+              ? { agentProfileId: current.agentProfileId }
+              : {}),
+          },
+        });
       }
 
-      const property = await tx.property.update({
+      return tx.property.findUniqueOrThrow({
         where: { id },
-        data: { status: PropertyStatus.INACTIVE },
-        select: managedSelect,
+        select: visibilitySelect,
       });
-      await this.audit.record(tx, {
-        actorUserId: adminId,
-        action: AuditAction.PROPERTY_DEACTIVATED_BY_ADMIN,
-        entityType: 'PROPERTY',
-        entityId: id,
-        metadata: { reason },
-      });
-
-      return property;
     });
 
-    this.logger.log(`property deactivated propertyId=${id} adminId=${adminId}`);
+    this.logger.log(
+      `property moderation propertyId=${id} adminId=${adminId} moderationStatus=${updated.moderationStatus}`,
+    );
 
-    return presentManaged(updated);
+    return {
+      id: updated.id,
+      status: updated.status,
+      moderationStatus: updated.moderationStatus,
+      publiclyVisible: isPubliclyVisible(updated),
+    };
+  }
+
+  deactivate(adminId: string, id: string, reason: string) {
+    return this.moderate(adminId, id, ModerationStatus.BLOCKED, reason);
   }
 
   async removeForAdmin(adminId: string, id: string, reason: string) {
@@ -965,19 +1171,142 @@ export class PropertiesService {
     return row;
   }
 
+  private async createdSeries(query: PropertySummaryQueryDto) {
+    if (!query.createdFrom && !query.createdTo && !query.bucket) {
+      return null;
+    }
+
+    if (!query.createdFrom || !query.createdTo || !query.bucket) {
+      throw new BadRequestException(
+        'createdFrom, createdTo, and bucket are required together',
+      );
+    }
+
+    const from = parseCreatedBound(query.createdFrom, 'start');
+    const to = parseCreatedBound(query.createdTo, 'end');
+
+    if (!from || !to) {
+      throw new BadRequestException('Invalid date');
+    }
+
+    if (from.getTime() > to.getTime()) {
+      throw new BadRequestException('createdFrom must not be after createdTo');
+    }
+
+    const bucket = query.bucket;
+    const rows = await this.prisma.$queryRaw<
+      Array<{ bucket: string; count: number }>
+    >`
+      SELECT to_char(
+               date_trunc(${bucket}::text, "createdAt"),
+               'YYYY-MM-DD"T"HH24:MI:SS"Z"'
+             ) AS bucket,
+             COUNT(*)::int AS count
+      FROM properties
+      WHERE "deletedAt" IS NULL
+        AND "createdAt" >= ${from}
+        AND "createdAt" <= ${to}
+      GROUP BY 1
+      ORDER BY 1
+    `;
+    const points = registrationPoints(from, to, bucket, rows);
+
+    if (!points) {
+      throw new BadRequestException(
+        bucket === 'day'
+          ? 'Day range cannot exceed 366 days'
+          : 'Month range cannot exceed 36 months',
+      );
+    }
+
+    return {
+      from: from.toISOString(),
+      to: to.toISOString(),
+      bucket,
+      total: points.reduce((sum, point) => sum + point.count, 0),
+      points,
+    };
+  }
+
+  private async managementEvents(propertyId: string) {
+    const where = {
+      OR: [
+        {
+          entityType: 'PROPERTY',
+          entityId: propertyId,
+          action: {
+            in: [
+              AuditAction.PROPERTY_MODERATION_BLOCKED,
+              AuditAction.PROPERTY_MODERATION_ALLOWED,
+              AuditAction.PROPERTY_DELETED_BY_ADMIN,
+              AuditAction.PROPERTY_DEACTIVATED_BY_ADMIN,
+            ],
+          },
+        },
+        {
+          entityType: 'PROPERTY_IMAGE',
+          action: AuditAction.PROPERTY_IMAGE_DELETED_BY_ADMIN,
+          metadata: {
+            path: ['propertyId'],
+            equals: propertyId,
+          },
+        },
+      ],
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 10,
+        select: {
+          id: true,
+          actorUserId: true,
+          action: true,
+          entityType: true,
+          entityId: true,
+          metadata: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+
+    return { items, page: 1, limit: 10, total };
+  }
+
+  private async lockActiveAdmin(tx: Tx, actorUserId: string) {
+    const actors = await tx.$queryRaw<
+      Array<{ id: string; role: string; isActive: boolean }>
+    >`
+      SELECT id, role::text AS role, "isActive"
+      FROM users
+      WHERE id = ${actorUserId}::uuid
+      FOR SHARE
+    `;
+    const actor = actors[0];
+
+    if (!actor || !actor.isActive || actor.role !== Role.ADMIN) {
+      throw new ForbiddenException('Forbidden');
+    }
+  }
+
   private async lockProperty(tx: Tx, id: string) {
     const rows = await tx.$queryRaw<
       Array<{
         id: string;
         status: PropertyStatus;
+        moderationStatus: ModerationStatus;
         sellerType: string;
+        ownerUserId: string | null;
         agentProfileId: string | null;
         deletedAt: Date | null;
       }>
     >`
       SELECT id,
              status::text AS status,
+             "moderationStatus"::text AS "moderationStatus",
              "sellerType"::text AS "sellerType",
+             "ownerUserId",
              "agentProfileId",
              "deletedAt"
       FROM properties
@@ -1166,6 +1495,9 @@ function presentManaged(
     listingType: string;
     propertyType: string;
     status: string;
+    moderationStatus: string;
+    moderationReason: string | null;
+    moderatedAt: Date | null;
     price: Prisma.Decimal;
     currency: string;
     grossAreaM2: Prisma.Decimal;
@@ -1193,6 +1525,9 @@ function presentManaged(
     ...presentFields(row),
     sellerType: row.sellerType,
     agentProfileId: row.agentProfileId,
+    moderationStatus: row.moderationStatus,
+    moderationReason: row.moderationReason,
+    moderatedAt: row.moderatedAt,
     updatedAt: row.updatedAt,
     deletedAt: row.deletedAt,
   };
@@ -1295,6 +1630,10 @@ function presentAdmin(
     listingType: string;
     propertyType: string;
     status: string;
+    moderationStatus: string;
+    moderationReason: string | null;
+    moderatedAt: Date | null;
+    moderatedById: string | null;
     price: Prisma.Decimal;
     currency: string;
     grossAreaM2: Prisma.Decimal;
@@ -1316,6 +1655,8 @@ function presentAdmin(
     createdAt: Date;
     updatedAt: Date;
     deletedAt: Date | null;
+    images?: Array<{ fileId: string; isCover?: boolean }>;
+    _count?: { images: number };
     agentProfile: {
       id: string;
       slug: string;
@@ -1325,27 +1666,82 @@ function presentAdmin(
       email?: string;
       city?: string;
       district?: string;
-      user?: { id: string; email?: string; role: string; isActive: boolean };
+      user?: {
+        id: string;
+        email?: string | null;
+        firstName?: string | null;
+        lastName?: string | null;
+        role: string;
+        isActive: boolean;
+      };
     } | null;
     ownerUser: {
       id: string;
       role: string;
       isActive: boolean;
-      email?: string;
+      email?: string | null;
+      firstName?: string | null;
+      lastName?: string | null;
     } | null;
   },
   detail: boolean,
 ) {
   const owner = row.ownerUser;
+  const images = row.images ?? [];
+  const cover = images.find((image) => image.isCover) ?? images[0];
+  const reasons = visibilityReasonsFor({
+    deletedAt: row.deletedAt,
+    status: row.status,
+    moderationStatus: row.moderationStatus,
+    sellerType: row.sellerType,
+    ownerUser: row.ownerUser,
+    agentProfile: row.agentProfile
+      ? {
+          isActive: row.agentProfile.isActive,
+          user: row.agentProfile.user
+            ? { isActive: row.agentProfile.user.isActive }
+            : null,
+        }
+      : null,
+  });
+  const agent = row.agentProfile;
 
   return {
     ...presentManaged(row),
-    agent: row.agentProfile,
+    moderatedById: detail ? row.moderatedById : undefined,
+    publiclyVisible: reasons.length === 0,
+    visibilityReasons: reasons,
+    coverImage: cover
+      ? {
+          fileId: cover.fileId,
+          url: adminPropertyFileUrl(row.id, cover.fileId),
+        }
+      : null,
+    imageCount: row._count?.images ?? images.length,
+    agent: agent
+      ? {
+          ...agent,
+          user: agent.user
+            ? {
+                id: agent.user.id,
+                role: agent.user.role,
+                isActive: agent.user.isActive,
+                firstName: agent.user.firstName,
+                lastName: agent.user.lastName,
+                ...(detail && agent.user.email
+                  ? { email: agent.user.email }
+                  : {}),
+              }
+            : agent.user,
+        }
+      : null,
     owner: owner
       ? {
           id: owner.id,
           role: owner.role,
           isActive: owner.isActive,
+          firstName: owner.firstName,
+          lastName: owner.lastName,
           ...(detail && owner.email ? { email: owner.email } : {}),
         }
       : null,

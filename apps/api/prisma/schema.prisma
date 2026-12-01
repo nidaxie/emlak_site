@@ -138,6 +138,11 @@ enum PropertyStatus {
   RENTED
 }
 
+enum ModerationStatus {
+  ALLOWED
+  BLOCKED
+}
+
 enum HeatingType {
   COMBI
   CENTRAL
@@ -170,8 +175,12 @@ model Property {
   description    String
   listingType    ListingType
   propertyType   PropertyType
-  status         PropertyStatus @default(ACTIVE)
-  price          Decimal        @db.Decimal(14, 2)
+  status           PropertyStatus   @default(ACTIVE)
+  moderationStatus ModerationStatus @default(ALLOWED)
+  moderationReason String?
+  moderatedAt      DateTime?
+  moderatedById    String?          @db.Uuid
+  price            Decimal          @db.Decimal(14, 2)
   currency       Currency       @default(TRY)
   grossAreaM2    Decimal        @db.Decimal(10, 2)
   netAreaM2      Decimal?       @db.Decimal(10, 2)
@@ -207,6 +216,7 @@ model Property {
   @@index([agentProfileId, createdAt])
   @@index([ownerUserId, deletedAt])
   @@index([sellerType, status, deletedAt])
+  @@index([moderationStatus, deletedAt])
   @@index([status, deletedAt, createdAt])
   @@index([status, price])
   @@index([status, cityId, districtId])
@@ -242,6 +252,8 @@ enum AuditAction {
   AGENT_PROFILE_DEACTIVATED
   PROPERTY_DEACTIVATED_BY_ADMIN
   PROPERTY_DELETED_BY_ADMIN
+  PROPERTY_MODERATION_BLOCKED
+  PROPERTY_MODERATION_ALLOWED
   AGENT_DOCUMENT_UPLOADED
   AGENT_DOCUMENT_REPLACED
   PROPERTY_IMAGE_DELETED_BY_ADMIN

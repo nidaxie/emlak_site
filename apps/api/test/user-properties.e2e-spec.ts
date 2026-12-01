@@ -581,7 +581,8 @@ describe('User properties (e2e)', () => {
     });
     expect(JSON.stringify(detail.body)).not.toContain(storedUser.passwordHash);
     expect(deactivated.status).toBe(200);
-    expect(responseData(deactivated).status).toBe('INACTIVE');
+    expect(responseData(deactivated).status).toBe('ACTIVE');
+    expect(responseData(deactivated).moderationStatus).toBe('BLOCKED');
     expect((await http().get(`/api/v1/properties/${id}`)).status).toBe(404);
     expect(removed.status).toBe(200);
     expect(

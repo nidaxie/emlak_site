@@ -1,11 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import {
-  FileCategory,
-  FileVisibility,
-  PropertySellerType,
-  PropertyStatus,
-} from '../../generated/prisma/enums';
+import { FileCategory, FileVisibility } from '../../generated/prisma/enums';
+import { publicPropertyWhere } from '../properties/property-visibility';
 import { StorageService } from './storage.service';
 
 @Injectable()
@@ -40,20 +36,7 @@ export class PublicFilesService {
         where: {
           fileId: file.id,
           deletedAt: null,
-          property: {
-            status: PropertyStatus.ACTIVE,
-            deletedAt: null,
-            OR: [
-              {
-                sellerType: PropertySellerType.INDIVIDUAL,
-                ownerUser: { isActive: true },
-              },
-              {
-                sellerType: PropertySellerType.AGENT,
-                agentProfile: { isActive: true, user: { isActive: true } },
-              },
-            ],
-          },
+          property: publicPropertyWhere,
         },
         select: { id: true },
       });

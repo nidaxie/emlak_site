@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsEnum,
   IsIn,
@@ -11,9 +11,13 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateBy,
 } from 'class-validator';
+import { parseCreatedBound } from '../../users/admin-user-query';
 import {
   ListingType,
+  ModerationStatus,
+  PropertySellerType,
   PropertyStatus,
   PropertyType,
 } from '../../../generated/prisma/enums';
@@ -118,20 +122,67 @@ export class ListMyPropertiesQueryDto {
   limit?: number;
 }
 
+function IsAdminDateBound(edge: 'start' | 'end') {
+  return ValidateBy({
+    name: 'isAdminDateBound',
+    validator: {
+      validate: (value: unknown) =>
+        typeof value === 'string' && parseCreatedBound(value, edge) !== null,
+      defaultMessage: () => 'Invalid date',
+    },
+  });
+}
+
 export class ListAdminPropertiesQueryDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
+  @IsOptional()
+  @IsEnum(PropertySellerType)
+  sellerType?: PropertySellerType;
+
   @IsOptional()
   @IsEnum(PropertyStatus)
   status?: PropertyStatus;
+
+  @IsOptional()
+  @IsEnum(ModerationStatus)
+  moderationStatus?: ModerationStatus;
+
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  publiclyVisible?: 'true' | 'false';
 
   @IsOptional()
   @IsEnum(ListingType)
   listingType?: ListingType;
 
   @IsOptional()
+  @IsEnum(PropertyType)
+  propertyType?: PropertyType;
+
+  @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(80)
   city?: string;
+
+  @IsOptional()
+  @IsUUID()
+  cityId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  districtId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  neighborhoodId?: string;
 
   @IsOptional()
   @IsIn(['true', 'false'])
@@ -144,6 +195,32 @@ export class ListAdminPropertiesQueryDto {
   @IsOptional()
   @IsUUID()
   agentUserId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  agentProfileId?: string;
+
+  @IsOptional()
+  @IsAdminDateBound('start')
+  createdFrom?: string;
+
+  @IsOptional()
+  @IsAdminDateBound('end')
+  createdTo?: string;
+
+  @IsOptional()
+  @Type(() => String)
+  @Matches(/^\d+(\.\d{1,2})?$/)
+  minPrice?: string;
+
+  @IsOptional()
+  @Type(() => String)
+  @Matches(/^\d+(\.\d{1,2})?$/)
+  maxPrice?: string;
+
+  @IsOptional()
+  @IsIn(['newest'])
+  sort?: 'newest';
 
   @IsOptional()
   @Type(() => Number)
