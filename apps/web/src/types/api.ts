@@ -13,7 +13,7 @@ export type ListingType = 'SALE' | 'RENT';
 export type PropertyType =
   'APARTMENT' | 'HOUSE' | 'VILLA' | 'LAND' | 'WORKPLACE';
 
-export type PropertyStatus = 'ACTIVE' | 'INACTIVE' | 'SOLD' | 'RENTED';
+export type PropertyStatus = 'ACTIVE' | 'INACTIVE' | 'SOLD' | 'RENTED' | 'DRAFT';
 
 export type HeatingType =
   'COMBI' | 'CENTRAL' | 'FLOOR_HEATING' | 'STOVE' | 'NONE' | 'OTHER';
@@ -325,6 +325,36 @@ export interface DeletePropertyResponse {
 
 export interface MyPropertyListQuery extends PageQuery {
   status?: PropertyStatus;
+  search?: string;
+  listingType?: ListingType;
+  propertyType?: PropertyType;
+  city?: string;
+  moderationStatus?: 'ALLOWED' | 'BLOCKED';
+  publiclyVisible?: 'true' | 'false';
+  sort?: 'newest' | 'oldest' | 'price_asc' | 'price_desc';
+}
+
+export interface AgentPortfolioQuery {
+  createdFrom?: string;
+  createdTo?: string;
+  bucket?: 'day' | 'month';
+}
+
+export interface AgentPortfolioSummary {
+  total: number;
+  publiclyVisible: number;
+  inactive: number;
+  sold: number;
+  rented: number;
+  blocked: number;
+  draft: number;
+  created: {
+    from: string;
+    to: string;
+    bucket: 'day' | 'month';
+    total: number;
+    points: Array<{ bucketStart: string; count: number }>;
+  } | null;
 }
 
 export interface UploadedPropertyImage extends PropertyImage {
@@ -472,6 +502,7 @@ export interface AdminListingCounts {
   inactive: number;
   sold: number;
   rented: number;
+  draft: number;
   publiclyVisible: number;
 }
 
@@ -833,6 +864,7 @@ export interface AdminPropertyOwnerDetail extends AdminPropertyOwnerSummary {
 
 export type PropertyVisibilityReason =
   | 'PROPERTY_DELETED'
+  | 'PROPERTY_DRAFT'
   | 'PROPERTY_INACTIVE'
   | 'PROPERTY_SOLD'
   | 'PROPERTY_RENTED'

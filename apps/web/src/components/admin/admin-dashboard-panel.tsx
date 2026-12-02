@@ -18,15 +18,15 @@ import {
 } from '@/components/admin/admin-charts';
 import { AdminPropertyImage } from '@/components/admin/admin-property-image';
 import { actorName, auditActionCopy, targetName } from '@/components/admin/audit-labels';
+import { ChartPeriodPicker, periodPhrase, type ChartPreset } from '@/components/admin/chart-period';
 import { applicationStatusColor, adminPalette } from '@/components/admin/palette';
 import {
-  customRange,
   formatUtcBucket,
   formatUtcDate,
   presetRange,
   type ChartBucket,
 } from '@/components/admin/utc-range';
-import { EmptyState, ErrorState, inputClass, money } from '@/components/market-ui';
+import { EmptyState, ErrorState, money } from '@/components/market-ui';
 import {
   useAdminAgentSummary,
   useAdminApplicationSummary,
@@ -54,7 +54,7 @@ const statusLabels: Record<ApplicationStatus, string> = {
   REJECTED: 'Reddedilen',
 };
 
-type Preset = '7' | '30' | '90' | '12' | 'custom';
+type Preset = ChartPreset;
 
 function showError(error: unknown) {
   if (error instanceof TypeError) {
@@ -204,7 +204,7 @@ function ApplicationRow({ item }: { item: AdminAgentApplicationListItem }) {
     <Link href={`/admin/basvurular/${item.id}`} className="grid min-w-0 gap-1 rounded-xl px-2 py-2 hover:bg-[#f4f3ed] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid={`row-dashboard-app-${item.id}`}>
       <span className="flex min-w-0 items-center justify-between gap-3">
         <span className="truncate font-semibold text-[#1F2933]">{item.companyName}</span>
-        <span className="shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold text-white" style={{ background: applicationStatusColor[item.status] }}>{statusLabels[item.status]}</span>
+        <span className="shrink-0 rounded-full bg-[#f4f3ed] px-2 py-1 text-[11px] font-semibold" style={{ color: item.status === 'DRAFT' ? adminPalette.neutralText : applicationStatusColor[item.status] }}>{statusLabels[item.status]}</span>
       </span>
       <span className="truncate text-xs text-[#4B5563]">{personName(item.user)} · {formatUtcDate(when)}</span>
     </Link>
@@ -254,10 +254,7 @@ export function AdminDashboardPanel() {
   const applications = useAdminApplicationSummary({});
   const properties = useAdminPropertySummary({});
   const [preset, setPreset] = useState<Preset>('30');
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
-  const custom = preset === 'custom' ? customRange(customFrom, customTo) : null;
-  const range = preset === 'custom' ? (custom?.ok ? custom.range : null) : presetRange(preset);
+  const range = useMemo(() => presetRange(preset), [preset]);
   const userSeries = useAdminUserSummary(
     range ? { createdFrom: range.from, createdTo: range.to, bucket: range.bucket } : {},
     Boolean(range),
@@ -297,57 +294,27 @@ export function AdminDashboardPanel() {
 
   return (
     <div className="grid min-w-0 gap-5">
-      <header>
-        <h2 className="font-display text-3xl font-extrabold text-[#1F2933]">Yönetim Paneli</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-[#4B5563]">YUVA platformunun genel durumunu takip edin.</p>
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h2 className="font-display text-3xl font-extrabold text-[#1F2933]">Yönetim Paneli</h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-[#4B5563]">YUVA platformunun genel durumunu takip edin.</p>
+        </div>
+        <ChartPeriodPicker preset={preset} onChange={setPreset} />
       </header>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6" aria-label="Platform sayaçları">
         <StatLink href="/admin/kullanicilar" label="Toplam Kullanıcı" value={users.data ? users.data.total : null} hint="Kayıtlı hesap" tone={adminPalette.info} icon={<Users size={18} />} testId="stat-dashboard-users" loading={users.isLoading} error={users.error} onRetry={() => void users.refetch()} />
         <StatLink href="/admin/emlakcilar" label="Emlakçı Profili" value={agents.data ? agents.data.total : null} hint="Aktif ve askıdaki profiller" tone={adminPalette.analytic} icon={<Building2 size={18} />} testId="stat-dashboard-agents" loading={agents.isLoading} error={agents.error} onRetry={() => void agents.refetch()} />
         <StatLink href="/admin/ilanlar" label="Toplam İlan" value={properties.data ? properties.data.total : null} hint="Silinmemiş ilan" tone={adminPalette.positive} icon={<Home size={18} />} testId="stat-dashboard-properties" loading={properties.isLoading} error={properties.error} onRetry={() => void properties.refetch()} />
         <StatLink href="/admin/basvurular?status=PENDING" label="Bekleyen Başvuru" value={applications.data ? applications.data.statuses.PENDING : null} hint="İnceleme bekleyen" tone={adminPalette.pending} icon={<Clock3 size={18} />} testId="stat-dashboard-pending" loading={applications.isLoading} error={applications.error} onRetry={() => void applications.refetch()} />
-        <StatLink href="/admin/ilanlar?publiclyVisible=true" label="Yayındaki İlan" value={properties.data ? properties.data.publiclyVisible : null} hint="Public görünür ilan" tone={publishedColor} icon={<Eye size={18} />} testId="stat-dashboard-visible" loading={properties.isLoading} error={properties.error} onRetry={() => void properties.refetch()} />
+        <StatLink href="/admin/ilanlar?publiclyVisible=true" label="Yayındaki İlan" value={properties.data ? properties.data.publiclyVisible : null} hint="Yayındaki ilanlar" tone={publishedColor} icon={<Eye size={18} />} testId="stat-dashboard-visible" loading={properties.isLoading} error={properties.error} onRetry={() => void properties.refetch()} />
         <StatLink href="/admin/ilanlar?moderationStatus=BLOCKED" label="Engellenen İlan" value={properties.data ? properties.data.moderation.BLOCKED : null} hint="Silinmemiş yayın engeli" tone={adminPalette.danger} icon={<ShieldOff size={18} />} testId="stat-dashboard-blocked" loading={properties.isLoading} error={properties.error} onRetry={() => void properties.refetch()} />
       </section>
       <ChartFrame
         title="Platform Gelişimi"
-        description="Seçilen UTC aralığındaki yeni kullanıcı, yeni emlakçı profili ve silinmemiş yeni ilan sayısı. Toplam kayıt değildir ve kartları değiştirmez."
+        description={`${periodPhrase(preset)} eklenen kullanıcı, emlakçı profili ve ilan. Toplam kayıt değildir.`}
         testId="chart-dashboard-trend"
       >
-        <div className="mb-3 flex flex-wrap gap-2">
-          {([
-            ['7', 'Son 7 gün'],
-            ['30', 'Son 30 gün'],
-            ['90', 'Son 90 gün'],
-            ['12', 'Son 12 ay'],
-            ['custom', 'Özel tarih aralığı'],
-          ] as const).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={preset === value}
-              className={`h-9 rounded-full px-3 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${preset === value ? 'bg-primary text-white' : 'bg-[#f4f3ed] text-[#1F2933]'}`}
-              onClick={() => setPreset(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {preset === 'custom' && (
-          <div className="mb-3 grid gap-2 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm font-semibold">
-              Grafik başlangıcı
-              <input className={inputClass} type="date" aria-label="Grafik başlangıcı" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} />
-            </label>
-            <label className="grid gap-1 text-sm font-semibold">
-              Grafik bitişi
-              <input className={inputClass} type="date" aria-label="Grafik bitişi" value={customTo} onChange={(event) => setCustomTo(event.target.value)} />
-            </label>
-          </div>
-        )}
-        {preset === 'custom' && custom && !custom.ok ? (
-          <ChartMessage title="Aralık uygulanmadı" text={custom.message} />
-        ) : seriesLoading ? (
+        {seriesLoading ? (
           <div className="skeleton h-64" data-testid="chart-dashboard-loading" />
         ) : seriesError ? (
           <ChartMessage title="Grafik yüklenemedi" text={showError(seriesError)} />
@@ -362,7 +329,7 @@ export function AdminDashboardPanel() {
         <p className="mt-1 text-sm text-[#4B5563]">Bu sayılar bilgi ve hızlı erişim içindir.</p>
         <div className="mt-3 grid gap-1 md:grid-cols-2">
           <AttentionRow href="/admin/basvurular?status=PENDING" label="Onay bekleyen emlakçı başvuruları" value={applications.data ? applications.data.statuses.PENDING : null} tone={adminPalette.pending} icon={<Clock3 size={16} />} testId="link-dashboard-pending" loading={applications.isLoading} error={applications.error} onRetry={() => void applications.refetch()} />
-          <AttentionRow href="/admin/emlakcilar?isActive=false" label="Askıya alınmış emlakçı profilleri" value={agents.data ? agents.data.suspended : null} tone={adminPalette.analytic} icon={<Building2 size={16} />} testId="link-dashboard-suspended" loading={agents.isLoading} error={agents.error} onRetry={() => void agents.refetch()} />
+          <AttentionRow href="/admin/emlakcilar?isActive=false" label="Askıya alınmış emlakçı profilleri" value={agents.data ? agents.data.suspended : null} tone={adminPalette.suspended} icon={<Building2 size={16} />} testId="link-dashboard-suspended" loading={agents.isLoading} error={agents.error} onRetry={() => void agents.refetch()} />
           <AttentionRow href="/admin/ilanlar?moderationStatus=BLOCKED" label="Yayın engeli bulunan ilanlar" value={properties.data ? properties.data.moderation.BLOCKED : null} tone={adminPalette.danger} icon={<ShieldOff size={16} />} testId="link-dashboard-blocked" loading={properties.isLoading} error={properties.error} onRetry={() => void properties.refetch()} />
           <AttentionRow href="/admin/kullanicilar?isActive=false" label="Pasif kullanıcı hesapları" value={users.data ? users.data.inactive : null} tone={adminPalette.neutralText} icon={<UserX size={16} />} testId="link-dashboard-inactive" loading={users.isLoading} error={users.error} onRetry={() => void users.refetch()} />
         </div>

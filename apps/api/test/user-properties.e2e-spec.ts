@@ -181,13 +181,48 @@ describe('User properties (e2e)', () => {
       .send({ ...propertyBody(), ...place, ...extra });
   }
 
+  async function publishOwned(token: string, id: string) {
+    const image = await http()
+      .post(`/api/v1/user-properties/${id}/images`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', jpeg, {
+        filename: 'cover.jpg',
+        contentType: 'image/jpeg',
+      });
+
+    if (image.status !== 201) return image;
+
+    return http()
+      .post(`/api/v1/user-properties/${id}/publish`)
+      .set('Authorization', `Bearer ${token}`);
+  }
+
   async function postAgentProperty(token: string, cityName: string) {
     const place = await ensurePlace(cityName);
 
-    return http()
+    const created = await http()
       .post('/api/v1/properties')
       .set('Authorization', `Bearer ${token}`)
       .send({ ...propertyBody(), ...place });
+
+    if (created.status !== 201) return created;
+
+    const id = text(responseData(created).id);
+    const image = await http()
+      .post(`/api/v1/properties/${id}/images`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', jpeg, {
+        filename: 'cover.jpg',
+        contentType: 'image/jpeg',
+      });
+
+    if (image.status !== 201) return image;
+
+    const published = await http()
+      .post(`/api/v1/properties/${id}/publish`)
+      .set('Authorization', `Bearer ${token}`);
+
+    return published.status === 200 ? created : published;
   }
 
   it('creates an individual listing for the current user only', async () => {
@@ -229,7 +264,7 @@ describe('User properties (e2e)', () => {
     expect(body).toMatchObject({
       sellerType: 'INDIVIDUAL',
       agentProfileId: null,
-      status: 'ACTIVE',
+      status: 'DRAFT',
       currency: 'TRY',
       price: '4250000.50',
       grossAreaM2: '145.00',
@@ -243,7 +278,7 @@ describe('User properties (e2e)', () => {
     expect(stored.ownerUserId).toBe(userA.userId);
     expect(stored.agentProfileId).toBeNull();
     expect(stored.currency).toBe('TRY');
-    expect(stored.status).toBe('ACTIVE');
+    expect(stored.status).toBe('DRAFT');
     expect(spoof.status).toBe(400);
     expect(agentAttempt.status).toBe(403);
     expect(adminAttempt.status).toBe(403);
@@ -294,7 +329,7 @@ describe('User properties (e2e)', () => {
       price: '10.50',
       sellerType: 'INDIVIDUAL',
       agentProfileId: null,
-      status: 'ACTIVE',
+      status: 'DRAFT',
     });
     expect(responseData(again).title).toBe('Yeni bireysel baslik');
     expect(responseData(again).price).toBe('10.50');
@@ -306,6 +341,8 @@ describe('User properties (e2e)', () => {
     const city = label('UserStatus');
     const created = await postUserProperty(user.token, city);
     const id = text(responseData(created).id);
+    const published = await publishOwned(user.token, id);
+    expect(published.status).toBe(201);
     const inactive = await http()
       .patch(`/api/v1/user-properties/${id}/status`)
       .set('Authorization', `Bearer ${user.token}`)
@@ -491,6 +528,8 @@ describe('User properties (e2e)', () => {
     const city = label('UserPublic');
     const created = await postUserProperty(user.token, city);
     const id = text(responseData(created).id);
+    const published = await publishOwned(user.token, id);
+    expect(published.status).toBe(201);
     const listed = await http().get('/api/v1/properties').query({ city });
     const detail = await http().get(`/api/v1/properties/${id}`);
     const favorite = await http()
@@ -542,6 +581,8 @@ describe('User properties (e2e)', () => {
     const city = label('UserAdmin');
     const created = await postUserProperty(user.token, city);
     const id = text(responseData(created).id);
+    const published = await publishOwned(user.token, id);
+    expect(published.status).toBe(201);
     const list = await http()
       .get('/api/v1/admin/properties')
       .query({ city, status: 'ACTIVE' })
@@ -633,6 +674,10 @@ describe('User properties (e2e)', () => {
     const publicUrl = text(responseData(uploaded).url);
     const fileId = publicUrl.split('/').pop();
     const ownedUrl = `/api/v1/user-properties/me/files/${fileId}`;
+    const published = await http()
+      .post(`/api/v1/user-properties/${id}/publish`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(published.status).toBe(201);
     const listed = await http()
       .get('/api/v1/user-properties/me')
       .set('Authorization', `Bearer ${owner.token}`);

@@ -133,15 +133,17 @@ export function ChartFrame({
   testId,
   children,
   summary,
+  className,
 }: {
   title: string;
   description: string;
   testId: string;
   children: ReactNode;
   summary?: ReactNode;
+  className?: string;
 }) {
   return (
-    <section className="surface min-w-0 p-4 sm:p-5" aria-labelledby={testId} data-testid={testId}>
+    <section className={`surface min-w-0 p-4 sm:p-5 ${className ?? ''}`} aria-labelledby={testId} data-testid={testId}>
       <h3 id={testId} className="font-display text-lg font-bold text-[#1F2933]">
         {title}
       </h3>

@@ -32,9 +32,9 @@ import {
   managementHref,
   targetName,
 } from '@/components/admin/audit-labels';
+import { ChartPeriodPicker, periodPhrase, type ChartPreset } from '@/components/admin/chart-period';
 import { adminPalette } from '@/components/admin/palette';
 import {
-  customRange,
   formatUtcBucket,
   listDateOrder,
   presetRange,
@@ -80,9 +80,7 @@ export function AdminAuditPanel() {
   const [searchInput, setSearchInput] = useState(params.get('search') ?? '');
   const [actorInput, setActorInput] = useState(params.get('actorUserId') ?? '');
   const [entityInput, setEntityInput] = useState(params.get('entityId') ?? '');
-  const [preset, setPreset] = useState<'7' | '30' | '90' | '12' | 'custom'>('30');
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
+  const [preset, setPreset] = useState<ChartPreset>('30');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const searchText = (params.get('search') ?? '').trim();
   const moduleValue = params.get('module') ?? '';
@@ -102,16 +100,7 @@ export function AdminAuditPanel() {
     && (entityType === 'PROPERTY' || entityType === 'AGENT_APPLICATION')
     && isAuditUuid(entityId);
   const cards = useAdminAuditSummary({});
-  const range = useMemo(() => {
-    if (preset === 'custom') {
-      const custom = customRange(customFrom, customTo);
-      return custom.ok ? custom.range : null;
-    }
-
-    return presetRange(preset);
-  }, [preset, customFrom, customTo]);
-  const customAttempt = preset === 'custom' ? customRange(customFrom, customTo) : null;
-  const customMessage = customAttempt && !customAttempt.ok ? customAttempt.message : '';
+  const range = useMemo(() => presetRange(preset), [preset]);
   const series = useAdminAuditSummary(
     range
       ? { createdFrom: range.from, createdTo: range.to, bucket: range.bucket }
@@ -262,25 +251,18 @@ export function AdminAuditPanel() {
 
   return (
     <div className="grid min-w-0 gap-5">
-      <header>
-        <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">İzlenebilirlik</p>
-        <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">İşlem kayıtları</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-[#4B5563]">
-          Yönetim işlemleri salt okunurdur. Kartlardaki sayılar kullanıcı veya ilan sayısı değildir.
-        </p>
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">İzlenebilirlik</p>
+          <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">İşlem kayıtları</h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-[#4B5563]">
+            Yönetim işlemleri salt okunurdur. Kartlardaki sayılar kullanıcı veya ilan sayısı değildir.
+          </p>
+        </div>
+        <ChartPeriodPicker preset={preset} onChange={setPreset} />
       </header>
       <AuditCards query={cards} />
-      <AuditChart
-        preset={preset}
-        customFrom={customFrom}
-        customTo={customTo}
-        customMessage={customMessage}
-        rangeLabel={range?.label ?? ''}
-        series={series}
-        onPreset={setPreset}
-        onCustomFrom={setCustomFrom}
-        onCustomTo={setCustomTo}
-      />
+      <AuditChart preset={preset} series={series} />
       <section className="surface grid min-w-0 gap-3 p-4" aria-label="İşlem filtreleri">
         <label className="relative grid gap-1.5 text-sm font-semibold">
           Genel arama
@@ -454,8 +436,8 @@ function AuditCards({
   const data = query.data;
   const cards: Array<{ label: string; value: number; hint: string; tone: string; icon: typeof ScrollText; testId: string }> = [
     { label: 'Toplam İşlem', value: data.total, hint: 'Tüm audit kayıtları', tone: adminPalette.brand, icon: ScrollText, testId: 'stat-audit-total' },
-    { label: 'Bugünkü İşlemler', value: data.today, hint: 'Bugünün UTC günü', tone: adminPalette.info, icon: CalendarRange, testId: 'stat-audit-today' },
-    { label: 'Son 7 Gün', value: data.last7Days, hint: 'Bugün dahil yedi UTC günü', tone: adminPalette.analytic, icon: CalendarRange, testId: 'stat-audit-week' },
+    { label: 'Bugünkü İşlemler', value: data.today, hint: 'Bugün kaydedilen işlemler', tone: adminPalette.info, icon: CalendarRange, testId: 'stat-audit-today' },
+    { label: 'Son 7 Gün', value: data.last7Days, hint: 'Bugün dahil son yedi gün', tone: adminPalette.analytic, icon: CalendarRange, testId: 'stat-audit-week' },
     { label: 'Kullanıcı İşlemleri', value: data.modules.USER, hint: 'Kullanıcı kayıtlarına ait işlem', tone: adminPalette.positive, icon: UserRound, testId: 'stat-audit-users' },
     { label: 'Emlakçı ve Başvuru İşlemleri', value: data.modules.AGENT, hint: 'Profil, başvuru ve belge işlemleri', tone: adminPalette.pending, icon: Building2, testId: 'stat-audit-agents' },
     { label: 'İlan İşlemleri', value: data.modules.PROPERTY, hint: 'İlan ve görsel işlemleri', tone: adminPalette.danger, icon: Home, testId: 'stat-audit-properties' },
@@ -484,68 +466,20 @@ function AuditCards({
 
 function AuditChart({
   preset,
-  customFrom,
-  customTo,
-  customMessage,
-  rangeLabel,
   series,
-  onPreset,
-  onCustomFrom,
-  onCustomTo,
 }: {
-  preset: '7' | '30' | '90' | '12' | 'custom';
-  customFrom: string;
-  customTo: string;
-  customMessage: string;
-  rangeLabel: string;
+  preset: ChartPreset;
   series: ReturnType<typeof useAdminAuditSummary>;
-  onPreset: (preset: '7' | '30' | '90' | '12' | 'custom') => void;
-  onCustomFrom: (value: string) => void;
-  onCustomTo: (value: string) => void;
 }) {
   const points = series.data?.created?.points ?? [];
 
   return (
     <ChartFrame
       title="İşlem yoğunluğu"
-      description="Seçilen UTC aralığındaki işlem sayısı. Kartları ve tablo filtrelerini değiştirmez."
+      description={`${periodPhrase(preset)} kaydedilen işlemler. Kartları ve listeyi değiştirmez.`}
       testId="chart-audit-activity"
-      summary={rangeLabel ? <p className="mt-2 text-xs text-[#4B5563]">{rangeLabel}</p> : undefined}
     >
-      <div className="mb-3 flex flex-wrap gap-2">
-        {([
-          ['7', 'Son 7 gün'],
-          ['30', 'Son 30 gün'],
-          ['90', 'Son 90 gün'],
-          ['12', 'Son 12 ay'],
-          ['custom', 'Özel tarih aralığı'],
-        ] as const).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={preset === value}
-            className={`h-9 rounded-full px-3 text-xs font-bold ${preset === value ? 'bg-primary text-white' : 'bg-[#f4f3ed] text-[#1F2933]'}`}
-            onClick={() => onPreset(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {preset === 'custom' && (
-        <div className="mb-3 grid gap-2 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm font-semibold">
-            Grafik başlangıcı
-            <input className={inputClass} type="date" aria-label="Grafik başlangıcı" value={customFrom} onChange={(event) => onCustomFrom(event.target.value)} />
-          </label>
-          <label className="grid gap-1 text-sm font-semibold">
-            Grafik bitişi
-            <input className={inputClass} type="date" aria-label="Grafik bitişi" value={customTo} onChange={(event) => onCustomTo(event.target.value)} />
-          </label>
-        </div>
-      )}
-      {customMessage ? (
-        <ChartMessage title="Aralık uygulanmadı" text={customMessage} />
-      ) : series.isLoading ? (
+      {series.isLoading ? (
         <div className="skeleton h-56" />
       ) : series.isError ? (
         <ChartMessage title="Grafik yüklenemedi" text={showError(series.error)} action={<button type="button" className="mt-3 text-sm font-bold text-primary" onClick={() => series.refetch()}>Tekrar dene</button>} />

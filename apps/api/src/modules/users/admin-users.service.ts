@@ -382,13 +382,15 @@ export class AdminUsersService {
     const inactive = countOf(PropertyStatus.INACTIVE);
     const sold = countOf(PropertyStatus.SOLD);
     const rented = countOf(PropertyStatus.RENTED);
+    const draft = countOf(PropertyStatus.DRAFT);
 
     return {
-      total: active + inactive + sold + rented,
+      total: active + inactive + sold + rented + draft,
       active,
       inactive,
       sold,
       rented,
+      draft,
       publiclyVisible,
     };
   }

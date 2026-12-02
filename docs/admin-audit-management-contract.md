@@ -159,5 +159,5 @@ Kartlar liste filtresinden ve summary tarih parametresinden bağımsızdır. Yal
 
 - `AuditService.record` ve iş transaction'ları değişmedi.
 - `managementEvents` seçimi ve yanıtı değişmedi. İlan detayındaki son 10 kayıt görsel silmeyi kendi sorgusuyla getirmeye devam eder.
-- Legacy `DELETE /admin/properties/:id/images/:imageId` bu fazda değiştirilmedi. Depolama `discard` FAZ 3.9 borcudur.
+- Legacy `DELETE /admin/properties/:id/images/:imageId` gerekçe ister. Audit metadata `propertyId` ve `reason` taşır. Depolama `discard` commit sonrasındadır.
 - Audit geçmişi yeniden yazılmaz.

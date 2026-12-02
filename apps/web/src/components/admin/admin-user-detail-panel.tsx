@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useRoute } from 'wouter';
+import { adminReturnHref } from '@/components/admin/admin-list-memory';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Building2, UserCheck, UserX } from 'lucide-react';
 import {
@@ -125,7 +126,7 @@ export function AdminUserDetailPanel() {
 
   return (
     <div className="grid min-w-0 gap-5 [&>*]:min-w-0">
-      <Link href="/admin/kullanicilar" className="inline-flex w-fit items-center gap-2 text-sm text-[#4B5563]">
+      <Link href={adminReturnHref('users', '/admin/kullanicilar')} className="inline-flex w-fit items-center gap-2 text-sm text-[#4B5563]">
         <ArrowLeft size={15} /> Kullanıcılar
       </Link>
       <section className="surface flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
@@ -140,7 +141,7 @@ export function AdminUserDetailPanel() {
                 Hesap: {user.isActive ? 'Aktif' : 'Pasif'}
               </span>
             </div>
-            <p className="mt-2 text-sm text-[#4B5563]">Kayıt: {formatUtcDate(user.createdAt)} UTC</p>
+            <p className="mt-2 text-sm text-[#4B5563]">Kayıt: {formatUtcDate(user.createdAt)}</p>
           </div>
         </div>
         <div className="min-w-0">
@@ -180,13 +181,13 @@ export function AdminUserDetailPanel() {
           </DialogHeader>
           {errorMsg && <p role="alert" className="text-sm text-destructive" data-testid="text-admin-user-error">{errorMsg}</p>}
           <DialogFooter className="gap-2 sm:justify-end">
-            <button type="button" disabled={status.isPending} onClick={() => setOpen(false)} className="h-10 rounded-lg border border-border px-4 text-sm font-semibold">Vazgeç</button>
+            <button type="button" disabled={status.isPending} onClick={() => setOpen(false)} className="h-10 rounded-xl border border-border px-4 text-sm font-semibold">Vazgeç</button>
             <button
               type="button"
               disabled={status.isPending}
               data-testid="button-confirm-user-status"
               onClick={() => status.mutate(nextActive)}
-              className="h-10 rounded-lg bg-primary px-4 text-sm font-bold text-white disabled:opacity-50"
+              className="h-10 rounded-xl bg-primary px-4 text-sm font-bold text-white disabled:opacity-50"
             >
               {status.isPending ? 'Güncelleniyor…' : user.isActive ? 'Hesabı Pasife Al' : 'Hesabı Aktif Et'}
             </button>
@@ -255,7 +256,7 @@ function ListingSummary({ user }: { user: AdminUserDetail }) {
       ) : (
         <article className="surface p-4 text-sm text-[#4B5563]">Emlakçı profili olmadığı için profesyonel ilan özeti yok.</article>
       )}
-      <MetricCard label="Gerçek Yayındaki İlanlar" value={String(visible)} hint="Public görünürlük. Aktif durumdan ayrıdır." tone={adminPalette.brand} icon={<UserCheck size={20} />} testId="stat-public-listings" />
+      <MetricCard label="Yayındaki İlanlar" value={String(visible)} hint="Yayındaki ilanlar. Aktif durumdan ayrıdır." tone={adminPalette.brand} icon={<UserCheck size={20} />} testId="stat-public-listings" />
       <MetricCard label="Sonuçlanan İlanlar" value={String(finished)} hint="Satıldı ve kiralandı toplamı" tone={adminPalette.analytic} icon={<UserX size={20} />} testId="stat-finished-listings" />
     </section>
   );

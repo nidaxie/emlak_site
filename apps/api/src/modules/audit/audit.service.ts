@@ -411,7 +411,7 @@ export class AuditService {
     const propertyById = new Map(
       [...properties, ...linkedProperties].map((property) => [
         property.id,
-        property,
+        { ...property, title: property.title ?? '' },
       ]),
     );
     const imageById = new Map(images.map((image) => [image.id, image]));

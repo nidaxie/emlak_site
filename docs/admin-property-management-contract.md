@@ -138,7 +138,7 @@ Profesyonel ilanda `ownerUserId` yerine `agentProfileId` bulunur. Güncelleme ve
 
 `DELETE /admin/properties/:id` gerekçe ister, `deletedAt` yazar, `status` ve `moderationStatus` alanlarını değiştirmez, görselleri diskten toplu silmez ve favorileri ayrıca silmez. Kayıt public olmaktan çıkar. İkinci silme `404` döner.
 
-`DELETE /admin/properties/:id/images/:imageId` mevcut admin işlemidir. Gerekçe gövdesi yoktur ve depolama nesnesini `discard` ile kaldırır. FAZ 3.5.2 bu yüzden yeni bir gerekçeli görsel silme ekranı eklemedi. Audit `PROPERTY_IMAGE_DELETED_BY_ADMIN` ve metadata `{ propertyId }` yazar. Kapak silinirse mevcut kapak seçimi korunur. Yayın engelinin yerine geçmez.
+`DELETE /admin/properties/:id/images/:imageId` mevcut admin işlemidir. Gövde `reason` ister; trim sonrası 3–500 karakterdir. Veritabanı ve audit aynı transaction içindedir. Fiziksel `discard` commit sonrasındadır ve hata yutulur; transaction geri alınırsa dosya silinmez. Audit `PROPERTY_IMAGE_DELETED_BY_ADMIN`, aktör, görsel `entityId`, metadata `propertyId` ve `reason` yazar. Yeni silme ekranı yoktur. Kapak silinirse mevcut kapak seçimi korunur. Yayın engelinin yerine geçmez.
 
 ## Private görsel
 

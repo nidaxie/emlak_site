@@ -651,6 +651,7 @@ Gerçek route'lar:
 ```text
 POST   /properties
 GET    /properties/me
+GET    /properties/me/summary
 GET    /properties/me/files/:fileId
 GET    /properties/me/:id
 PATCH  /properties/:id
@@ -660,7 +661,9 @@ DELETE /properties/:id
 
 Hepsi `AGENT` ve Bearer ister. Yazma işlemleri ayrıca aktif `AgentProfile` ister. Askıdaki profilde `GET /properties/me` ve `GET /properties/me/:id` çalışır; oluşturma, güncelleme, durum, silme ve fotoğraf mutation'ları 403 `Agent profile is inactive` döner. Başka emlakçının ilanı 404 `Property not found` döner. İlan `sellerType = AGENT`, `ownerUserId = null` ve oturumdaki profil kimliğiyle yazılır. Gövdede gelen `agentProfileId` kullanılmaz.
 
-`GET /properties/me` query'si `status`, `page` ve `limit` dir. `sort` yoktur. Silinmiş ilanlar gelmez. Yanıt `AgentPropertyListItem` sayfasıdır: `PropertyRecord` alanları artı `coverImageUrl`. `isFavorite` yoktur. `coverImageUrl` canlı kapak görselinin sahip dosya path'idir: `/api/v1/properties/me/files/<uuid>`. Kapak, silinmemiş `isCover = true` görseldir; kapak yoksa en düşük `sortOrder` değerine sahip canlı görsel kullanılır. Canlı görsel yoksa değer `null` olur. Galeri dönmez. `sellerType` `AGENT` olur. `agentProfileId`, `updatedAt` ve `deletedAt` vardır. Bu endpoint yalnız AGENT ilanlarını döner. Bireysel ilan ID'si verildiğinde 404 `Property not found` döner.
+`GET /properties/me` query'si `status`, `search`, `listingType`, `propertyType`, `city`, `moderationStatus`, `publiclyVisible`, `sort`, `page` ve `limit` dir. `sort` `newest` (varsayılan), `oldest`, `price_asc` veya `price_desc` olur. `search` başlıkta, kırpılmış ve büyük-küçük harf duyarsız arar; en fazla 120 karakterdir. `city` ilan şehrinin adıdır. `publiclyVisible=true` mevcut public görünürlük sözleşmesini kullanır; `ACTIVE` tek başına yetmez. `moderationStatus=BLOCKED` yayın engelini seçer ve ilan statüsünden bağımsızdır. `agentProfileId`, `ownerUserId` ve başka bir sahip kimliği kabul edilmez; kapsam her zaman oturumdaki emlakçının profilidir. Bilinmeyen alan 400 döner. Sayfalama sunucudadır; varsayılan `limit` 20, üst sınır 100'dür. Silinmiş ilanlar gelmez. Yanıt `AgentPropertyListItem` sayfasıdır: `PropertyRecord` alanları artı `coverImageUrl`. `moderationStatus`, `moderationReason` ve `moderatedAt` sahip yanıtında durur. Yönetici audit ayrıntısı eklenmez. `isFavorite` yoktur. `coverImageUrl` canlı kapak görselinin sahip dosya path'idir: `/api/v1/properties/me/files/<uuid>`. Kapak, silinmemiş `isCover = true` görseldir; kapak yoksa en düşük `sortOrder` değerine sahip canlı görsel kullanılır. Canlı görsel yoksa değer `null` olur. Galeri dönmez. `sellerType` `AGENT` olur. `agentProfileId`, `updatedAt` ve `deletedAt` vardır. Bu endpoint yalnız AGENT ilanlarını döner. Bireysel ilan ID'si verildiğinde 404 `Property not found` döner. Bireysel `GET /user-properties/me` bu yeni filtreleri almaz.
+
+`GET /properties/me/summary` yalnız oturumdaki emlakçının silinmemiş ilanlarını sayar. Alanlar `total`, `draft`, `publiclyVisible`, `inactive`, `sold`, `rented` ve `blocked` dir. `total` taslaklar dahil bütün silinmemiş ilanlardır. `draft` yalnız `DRAFT` kayıtlarıdır ve `inactive` sayısına girmez. `publiclyVisible` public görünürlük sözleşmesidir. `blocked`, `moderationStatus = BLOCKED` olanları sayar ve diğer sayaçlarla toplanmaz. Tarih parametresi yoksa `created` `null` olur. `createdFrom`, `createdTo` ve `bucket` (`day` veya `month`) birlikte verilirse `created` o aralıktaki silinmemiş ilanların UTC zaman serisidir: `from`, `to`, `bucket`, `total` ve `points[{ bucketStart, count }]`. Aralık sayaçları değiştirmez. Eksik günler sıfırdır; geçmiş uydurulmaz. `USER` bu route'a 403 alır.
 
 `GET /properties/me/files/:fileId` JSON değildir. `Content-Type` dosyanın MIME tipidir. `Content-Disposition` inline'dır. `Cache-Control: private, no-store`. Yalnız oturumdaki emlakçının kendi ilanındaki silinmemiş görseli döner. İlan `INACTIVE`, `SOLD` veya `RENTED` olsa da ve profil askıda olsa da sahip okuyabilir. Başka emlakçının dosyası, silinmiş görsel ve silinmiş ilan 404 `File not found` döner. `USER` 403 alır. Oturum yoksa 401 döner. Public `GET /files/:id` bu kuralla genişlemez.
 
@@ -670,7 +673,9 @@ Hepsi `AGENT` ve Bearer ister. Yazma işlemleri ayrıca aktif `AgentProfile` ist
 
 ## 8.1 Property create
 
-`currency` ve `agentProfileId` gönderilmez. Gönderilirse 400 döner.
+Yeni ilan `POST /properties` ve `POST /user-properties` ile doğrudan `ACTIVE` olmaz. İkisi de `DRAFT` kaydeder. Yayın `POST /properties/:id/publish` ve `POST /user-properties/:id/publish` ile yapılır ve 201 döner. Ayrıntı `docs/property-creation-and-publishing-contract.md` dosyasındadır.
+
+`currency`, `agentProfileId`, `ownerUserId`, `status` ve `sellerType` gönderilmez. Gönderilirse 400 döner.
 
 ```json
 {
@@ -1033,7 +1038,7 @@ PATCH  /admin/properties/:id/deactivate
 DELETE /admin/properties/:id/images/:imageId
 DELETE /admin/properties/:id
 
-`deactivate` mevcut ekranın çağrısıdır ve FAZ 3.5.1'den sonra ilanın `status` alanını değiştirmez. Gerekçe zorunludur ve işlem `moderationStatus=BLOCKED` yazar. Yeni ekran `PATCH /admin/properties/:id/moderation` kullanmalıdır. Sözleşme `docs/admin-property-management-contract.md` dosyasındadır. Mevcut galeri `images.url` public adresini kullanmaya devam eder. `coverImage.url` ve `images.adminUrl` admin oturumuyla alınır; düz `img` etiketi Authorization göndermez.
+`deactivate` mevcut ekranın çağrısıdır ve FAZ 3.5.1'den sonra ilanın `status` alanını değiştirmez. Gerekçe zorunludur ve işlem `moderationStatus=BLOCKED` yazar. Yeni ekran `PATCH /admin/properties/:id/moderation` kullanmalıdır. `DELETE /admin/properties/:id/images/:imageId` gövdesinde trim sonrası 3–500 karakter `reason` ister. Yeni silme ekranı yoktur. Sözleşme `docs/admin-property-management-contract.md` dosyasındadır. Mevcut galeri `images.url` public adresini kullanmaya devam eder. `coverImage.url` ve `images.adminUrl` admin oturumuyla alınır; düz `img` etiketi Authorization göndermez.
 ```
 
 Liste query'si `status`, `listingType`, `city` (adın tam eşleşmesi), `deleted` (`"true"` / `"false"`, varsayılan silinmemişler), `ownerUserId`, `agentUserId`, `page`, `limit`. `ownerUserId` bireysel sahip, `agentUserId` emlakçı hesabıdır. İkisi birlikte verilirse iki koşul AND olur.
@@ -1061,6 +1066,12 @@ Sözleşme `docs/admin-audit-management-contract.md` dosyasındadır. Liste `sea
 `/admin/audit-logs` ekranı URL filtresini ilk render'da okur ve ilk liste isteğine uygular. İlan detayı `includeRelated=true` taşır. Başvuru detayı da aynı parametreyi taşır. Kullanıcı ve emlakçı bağlantıları doğrudan hedef filtresidir. Ekranda altı işlem kartı ve tek işlem yoğunluğu bar grafiği vardır. Modül, action ve aktör dağılım grafikleri çizilmez. Detay paneli salt okunurdur. Aktör ve hedef adları güncel kayıttır. Liste, summary ve detay sorguları ayrı yüklenir. Yönetim mutation'ları `admin-audit-logs` ve `admin-audit-summary` anahtarlarını geçersiz kılar. `FAZ 3.6.2 = COMPLETE`.
 
 `/admin` yönetim paneli mevcut summary ve liste sözleşmelerini kullanır. Kartlar ve takip satırları boş summary sorgusudur. Platform gelişimi grafiği aynı üç summary endpointine yalnız `createdFrom`, `createdTo` ve `bucket` ile ayrı sorgu atar; aralık kartları ve son listeleri değiştirmez. Yeni emlakçı serisi `AgentProfile.createdAt` (`created.points`) değeridir. İlan serisi silinmemiş kayıtlardır. Son başvurular `GET /admin/agent-applications?submitted=true&page=1&limit=5` ile alınır. Son ilanlar `deleted=false&sort=newest&limit=5` ve private `AdminPropertyImage` kullanır. Son işlemler `GET /admin/audit-logs?page=1&limit=5` kullanır. Kullanıcı `isActive`, emlakçı `isActive`, ilan `moderationStatus` ve `publiclyVisible` URL değerleri ilgili panelin ilk state değeridir. Deprem bileşenleri `admin-earthquake-sync.tsx` ve `admin-earthquake-analysis.tsx` dosyalarında durur; `App.tsx` içindeki `AdminHome` bu iki bileşeni mount etmez. Geri almak için aynı layout içine bu iki bileşen yeniden eklenir. `FAZ 3.7 = COMPLETE`.
+
+FAZ 3.8 yalnız admin kabuğunu değiştirir. `AdminShell` sidebar, drawer ve navbar'ı `Guard` içinde render eder. Aktif menü `useLocation` yolundan okunur; query string menüyü değiştirmez. Kullanıcı, emlakçı, ilan ve başvuru listeleri detaya giderken `sessionStorage` kaydı yazar. Detay dönüş bağlantısı bu kaydın arama metnini kullanır. Doğrudan açılan filtreli URL, dönüş işareti yoksa ilk liste isteğinin kaynağı olmaya devam eder. Yeni backend endpoint, deprem menüsü veya public site değişikliği yoktur. `FAZ 3.8 = COMPLETE`.
+
+FAZ 3.9 `DELETE /admin/properties/:id/images/:imageId` için `reason` gövdesini zorunlu kılar. Yeni silme ekranı yoktur. Çıkış, yetkisiz oturum kapanışı ve farklı kullanıcıya refresh, bekleyen sorguları iptal eder ve `yuva-admin-list:` hafızasını siler. `FAZ 3.9 = COMPLETE`.
+
+FAZ 4.1 grafik tarih seçimini sayfa başlığına taşır ve özel aralığı arayüzden kaldırır. Emlakçı paneli `AgentShell` kullanır. AGENT favorileri `/favoriler` ortak sayfasındadır. Canlı emlakçı oturumu bu notta doğrulanmadı.
 
 # 13. API client önerisi
 

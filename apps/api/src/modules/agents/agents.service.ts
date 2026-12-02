@@ -542,14 +542,16 @@ export class AgentsService {
 
     return applyListingBreakdown(
       summary,
-      listingTypes.map((row) => ({
-        listingType: row.listingType,
-        count: row._count._all,
-      })),
-      propertyTypes.map((row) => ({
-        propertyType: row.propertyType,
-        count: row._count._all,
-      })),
+      listingTypes.flatMap((row) =>
+        row.listingType
+          ? [{ listingType: row.listingType, count: row._count._all }]
+          : [],
+      ),
+      propertyTypes.flatMap((row) =>
+        row.propertyType
+          ? [{ propertyType: row.propertyType, count: row._count._all }]
+          : [],
+      ),
     );
   }
 

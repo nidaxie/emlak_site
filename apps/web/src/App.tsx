@@ -1,21 +1,34 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Route, Switch, Link, useLocation, useRoute, useSearch, Router as WouterRouter } from 'wouter';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useForm, type RegisterOptions } from 'react-hook-form';
 import { AuthProvider, useAuth } from '@/hooks/auth-context';
-import { keys, useAgent, useAgentProperties, useApplication, useApplicationDocs, useApiCities, useApiDistricts, useApiNeighborhoods, useCities, useDistricts, useFavorites, useInvalidateMarketplace, useInvalidateUserProperties, useMineProperties, useMineProperty, useMyAgentProfile, useMyUserProperties, useMyUserProperty, useNeighborhoods, useProperties, useProperty, useToggleFavorite, useMe } from '@/hooks/use-api';
+import { keys, useAgent, useAgentProperties, useApplication, useApplicationDocs, useApiCities, useApiDistricts, useApiNeighborhoods, useCities, useDistricts, useFavorites, useInvalidateMarketplace, useInvalidateUserProperties, useMineProperty, useMyAgentProfile, useMyUserProperties, useMyUserProperty, useNeighborhoods, useProperties, useProperty, useToggleFavorite, useMe } from '@/hooks/use-api';
 import { agentsApi, applicationsApi, propertiesApi, propertyImagesApi, userPropertiesApi, usersApi } from '@/services/api';
 import { ApiRequestError, fileUrl, request } from '@/lib/api-client';
 import { EmptyState, ErrorState, labels, money, area, Pagination, PropertyCardView, SectionTitle, SkeletonGrid, inputClass } from '@/components/market-ui';
 import { ArrowLeft, ArrowRight, BadgeCheck, Building2, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Heart, Home, MapPin, Menu, Phone, Search, ShieldCheck, SlidersHorizontal, UserRound, X } from 'lucide-react';
-import type { AgentDocumentType, CreateAgentApplicationRequest, CreatePropertyRequest, MyPropertyListQuery, PropertyCard, PropertyImage, PropertyStatus, PublicPropertyListQuery, RegisterRequest, UpdateAgentProfileRequest, UpdatePropertyRequest, UserPropertyRecord } from '@/types/api';
+import type { AgentDocumentType, CreateAgentApplicationRequest, CreatePropertyRequest, MyPropertyListQuery, PropertyCard, PropertyImage, PublicPropertyListQuery, RegisterRequest, UpdateAgentProfileRequest, UpdatePropertyRequest, UserPropertyRecord } from '@/types/api';
 import { useToast } from '@/hooks/use-toast';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { DATA_MODE } from '@/lib/data-mode';
 import { YuvaLogo } from '@/components/yuva-logo';
+import { AdminShell } from '@/components/admin/admin-shell';
+import { AgentShell } from '@/components/agent/agent-shell';
+
+const AgentOverview = lazy(() =>
+  import('@/components/agent/agent-overview').then((module) => ({
+    default: module.AgentOverview,
+  })),
+);
+const AgentListings = lazy(() =>
+  import('@/components/agent/agent-listings').then((module) => ({
+    default: module.AgentListings,
+  })),
+);
 
 const AdminUsersPanel = lazy(() =>
   import('@/components/admin/admin-users-panel').then((module) => ({
@@ -703,200 +716,16 @@ function ApplicationPage() {
 function SuspendedAgentNotice() {
   return <div role="status" data-testid="text-agent-suspended" className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">Emlakçı hesabınız askıya alınmıştır. Profesyonel işlemler geçici olarak kullanılamaz.</div>;
 }
-const agentNavItems = [
-  ['/panel', 'Genel Bakış'],
-  ['/panel/ilanlar', 'İlanlarım'],
-  ['/panel/ilanlar/yeni', 'Yeni İlan'],
-  ['/panel/emlakci-profili', 'Emlakçı Profilim'],
-  ['/favoriler', 'Favoriler'],
-] as const;
-function isAgentNavActive(href: string, location: string) {
-  if (href === '/panel') return location === '/panel';
-  if (href === '/panel/ilanlar') return location === '/panel/ilanlar' || /^\/panel\/ilanlar\/[^/]+\/duzenle$/.test(location);
-  return location === href;
-}
-function AgentNavLinks({ location, mobile = false, onNavigate }: { location: string; mobile?: boolean; onNavigate?: () => void }) {
-  const profile = useMyAgentProfile(DATA_MODE !== 'mock');
-  const suspended = profile.data?.isActive === false;
-  return <>{agentNavItems.map(([href, label]) => {
-    const active = isAgentNavActive(href, location);
-    const className = `flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${active ? 'bg-secondary text-primary' : 'text-foreground hover:bg-secondary/70 hover:text-primary'}`;
-    if (href === '/panel/ilanlar/yeni' && suspended) {
-      return <button key={href} type="button" disabled aria-disabled="true" aria-current={active ? 'page' : undefined} data-testid={`${mobile ? 'link-agent-nav-mobile' : 'link-agent-nav'}-${href}`} className={`${className} cursor-not-allowed opacity-50 hover:bg-transparent hover:text-foreground`}><span aria-hidden="true" className={`h-5 w-0.5 shrink-0 rounded-full ${active ? 'bg-primary' : 'bg-transparent'}`}/>{label}</button>;
-    }
-    return <Link key={href} href={href} aria-current={active ? 'page' : undefined} data-testid={`${mobile ? 'link-agent-nav-mobile' : 'link-agent-nav'}-${href}`} onClick={onNavigate} className={className}><span aria-hidden="true" className={`h-5 w-0.5 shrink-0 rounded-full ${active ? 'bg-primary' : 'bg-transparent'}`}/>{label}</Link>;
-  })}</>;
-}
 function PanelLayout({ children }: { children: ReactNode }) {
-  const [location] = useLocation();
-  const [open, setOpen] = useState(false);
-  const menuBtnRef = useRef<HTMLButtonElement>(null);
-  const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const drawerRef = useRef<HTMLDivElement>(null);
-  const closeDrawer = useCallback(() => {
-    setOpen(false);
-    menuBtnRef.current?.focus();
-  }, []);
-  useEffect(() => { setOpen(false); }, [location]);
-  useEffect(() => {
-    const media = window.matchMedia('(min-width: 1024px)');
-    const closeOnDesktop = () => { if (media.matches) setOpen(false); };
-    media.addEventListener('change', closeOnDesktop);
-    return () => media.removeEventListener('change', closeOnDesktop);
-  }, []);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeDrawer();
-        return;
-      }
-      if (event.key !== 'Tab' || !drawerRef.current) return;
-      const focusable = [...drawerRef.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')];
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const frame = window.setTimeout(() => closeBtnRef.current?.focus(), 0);
-    return () => {
-      window.clearTimeout(frame);
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open, closeDrawer]);
-  return <Guard roles={['AGENT']}>
-    <div className="min-h-[75vh] overflow-x-hidden bg-[#f4f3ed]">
-      <div className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-5 lg:px-8 lg:py-8">
-        <header className="mb-5 flex items-start justify-between gap-3 lg:mb-8 lg:items-center">
-          <div className="flex min-w-0 flex-1 flex-col gap-1 lg:flex-row lg:items-center lg:gap-5">
-            <div className="flex min-w-0 items-center justify-between gap-3">
-              <YuvaLogo className="max-lg:[&_img]:h-9 max-lg:[&_img]:max-w-[8.75rem]"/>
-              <button ref={menuBtnRef} type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 lg:hidden" aria-label={open ? 'Menüyü kapat' : 'Menüyü aç'} aria-expanded={open} aria-controls="agent-panel-drawer" data-testid="button-agent-menu" onClick={() => { if (open) closeDrawer(); else setOpen(true); }}>{open ? <X size={18}/> : <Menu size={18}/>}</button>
-            </div>
-            <div className="hidden min-w-0 border-l border-[#d8dbd1] pl-5 lg:block">
-              <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Emlakçı çalışma alanı</p>
-              <h1 className="mt-1 truncate font-display text-3xl font-extrabold">İşinizi yönetin</h1>
-            </div>
-            <p className="truncate text-sm font-semibold text-primary lg:hidden">Emlakçı Paneli</p>
-          </div>
-          <Link href="/" className="hidden shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 lg:flex"><ArrowLeft size={16}/> Ana sayfaya dön</Link>
-        </header>
-        {open && <div className="fixed inset-0 z-50 lg:hidden">
-          <button type="button" className="absolute inset-0 bg-[#203b34]/40" aria-label="Menüyü kapat" data-testid="button-agent-overlay" onClick={closeDrawer}/>
-          <div ref={drawerRef} id="agent-panel-drawer" role="dialog" aria-modal="true" aria-label="Emlakçı paneli menüsü" className="absolute inset-y-0 left-0 flex w-[min(18.5rem,calc(100%-2.75rem))] max-w-full flex-col border-r border-border bg-card shadow-xl">
-            <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border px-4">
-              <YuvaLogo className="[&_img]:h-9 [&_img]:max-w-[8.75rem]"/>
-              <button ref={closeBtnRef} type="button" className="grid h-10 w-10 place-items-center rounded-xl border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Menüyü kapat" data-testid="button-agent-menu-close" onClick={closeDrawer}><X size={18}/></button>
-            </div>
-            <nav className="grid gap-1 overflow-y-auto p-3" aria-label="Emlakçı paneli"><AgentNavLinks location={location} mobile onNavigate={closeDrawer}/><Link href="/" onClick={closeDrawer} className="mt-2 flex min-h-11 items-center gap-2 rounded-lg border-t border-border px-3 pt-3 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><ArrowLeft size={16}/> Ana sayfaya dön</Link></nav>
-          </div>
-        </div>}
-        <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8">
-          <aside className="surface sticky top-6 hidden h-fit p-3 lg:block">
-            <nav className="grid gap-1" aria-label="Emlakçı paneli"><AgentNavLinks location={location}/></nav>
-          </aside>
-          <section className="min-w-0">{children}</section>
-        </div>
-      </div>
-    </div>
-  </Guard>;
+  return <Guard roles={['AGENT']}><AgentShell>{children}</AgentShell></Guard>;
 }
 function AgentHome() {
-  const isMock = DATA_MODE === 'mock';
-  const enabled = !isMock;
-  const recent = useMineProperties({ page: 1, limit: 5 }, enabled);
-  const active = useMineProperties({ page: 1, limit: 1, status: 'ACTIVE' }, enabled);
-  const inactive = useMineProperties({ page: 1, limit: 1, status: 'INACTIVE' }, enabled);
-  const sold = useMineProperties({ page: 1, limit: 1, status: 'SOLD' }, enabled);
-  const rented = useMineProperties({ page: 1, limit: 1, status: 'RENTED' }, enabled);
-  const profile = useMyAgentProfile(enabled);
-  if (isMock) return <PanelLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Emlakçı çalışma alanını kullanmak için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></PanelLayout>;
-  const suspended = profile.data?.isActive === false;
-  const completed = sold.data && rented.data ? sold.data.total + rented.data.total : undefined;
-  const reloadListings = () => { void recent.refetch(); void active.refetch(); void inactive.refetch(); void sold.refetch(); void rented.refetch(); };
-  const stats = [
-    { label: 'Toplam İlan', value: recent.data?.total, error: recent.error, loading: recent.isLoading, hint: 'Silinmemiş ilanlar', testId: 'stat-total-properties' },
-    { label: 'Yayındaki İlan', value: active.data?.total, error: active.error, loading: active.isLoading, hint: 'Yayında olanlar', testId: 'stat-active-properties' },
-    { label: 'Pasif İlan', value: inactive.data?.total, error: inactive.error, loading: inactive.isLoading, hint: 'Pasif durumundaki ilanlar', testId: 'stat-inactive-properties' },
-    { label: 'Sonuçlanan', value: completed, error: sold.error || rented.error, loading: sold.isLoading || rented.isLoading, hint: 'Satıldı veya kiralandı', testId: 'stat-completed-properties' },
-  ];
-  const countsPending = stats.some(stat => stat.loading && stat.value === undefined);
-  const anyCountValue = stats.some(stat => stat.value !== undefined);
-  const anyCountError = stats.some(stat => stat.error);
-  const initialCountsError = anyCountError && !anyCountValue && !countsPending;
-  const partialCountError = stats.some(stat => stat.error && stat.value === undefined) && anyCountValue;
-  const staleCountError = stats.some(stat => stat.error && stat.value !== undefined) && !partialCountError;
-  return <PanelLayout>
-    {suspended && <SuspendedAgentNotice/>}
-    <div className="grid min-w-0 grid-cols-1 gap-5">
-      <section className="surface p-5 sm:p-6">
-        <p className="text-xs font-bold uppercase tracking-[.15em] text-primary">Genel Bakış</p>
-        {profile.isLoading ? <div className="skeleton mt-3 h-10 w-56 max-w-full"/> : profile.error ? <h2 className="mt-2 font-display text-3xl font-extrabold">Bilgiler yüklenemedi</h2> : <h2 className="mt-2 break-words font-display text-3xl font-extrabold [overflow-wrap:anywhere]">{profile.data?.companyName || 'Portföyünüze hoş geldiniz'}</h2>}
-        <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Portföyünüzü ve ilanlarınızı buradan yönetebilirsiniz.</p>
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-          {suspended
-            ? <button type="button" disabled className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-bold text-white disabled:opacity-50" data-testid="link-dashboard-new-property">+ Yeni İlan</button>
-            : <Link href="/panel/ilanlar/yeni" className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-bold text-white" data-testid="link-dashboard-new-property">+ Yeni İlan</Link>}
-          <Link href="/panel/ilanlar" className="inline-flex h-11 items-center justify-center rounded-xl border border-border px-5 text-sm font-bold">İlanlarımı Görüntüle</Link>
-        </div>
-      </section>
-      {initialCountsError ? <ErrorState retry={reloadListings} message="Bilgiler yüklenirken bir sorun oluştu."/> : <>
-        {(partialCountError || staleCountError) && <div className="surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between" role="alert" data-testid={partialCountError ? 'alert-dashboard-counts-partial' : 'alert-dashboard-counts-stale'}>
-          <p className="text-sm text-muted-foreground">{partialCountError ? 'Bazı sayaçlar yüklenemedi.' : 'Sayaçlar güncellenemedi. Son başarılı değerler gösteriliyor.'}</p>
-          <button type="button" onClick={reloadListings} className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-bold text-white" data-testid="button-dashboard-counts-retry">Yeniden dene</button>
-        </div>}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy={countsPending}>
-          {stats.map(stat => <div key={stat.testId} className="surface p-5"><p className="text-xs font-semibold text-muted-foreground">{stat.label}</p>{stat.loading && stat.value === undefined ? <div className="skeleton mt-3 h-9 w-16"/> : <p className="mt-2 font-display text-3xl font-extrabold" data-testid={stat.testId}>{stat.value ?? '—'}</p>}<p className="mt-1 text-xs text-muted-foreground">{stat.hint}</p></div>)}
-        </div>
-      </>}
-      <section className="surface p-5" aria-labelledby="agent-profile-summary">
-        <h3 id="agent-profile-summary" className="font-display text-xl font-bold">Emlakçı Profiliniz</h3>
-        {profile.isLoading ? <div className="skeleton mt-4 h-20"/> : profile.error ? <div className="mt-4"><ErrorState retry={() => { void profile.refetch(); }} message="Bilgiler yüklenirken bir sorun oluştu."/></div> : profile.data && <div className="mt-4 flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-4">
-            <ProfileLogo url={profile.data.logoUrl} alt="Şirket logosu" className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl object-cover"/>
-            <div className="min-w-0">
-              <p className="truncate font-bold">{profile.data.companyName}</p>
-              <p className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${profile.data.isActive ? 'bg-secondary text-primary' : 'bg-amber-50 text-amber-950'}`} data-testid="text-agent-profile-status">{profile.data.isActive ? 'Aktif' : 'Askıya Alındı'}</p>
-              <p className="mt-2 truncate text-sm text-muted-foreground">{profile.data.email}</p>
-              <p className="truncate text-sm text-muted-foreground">{profile.data.phone}</p>
-            </div>
-          </div>
-          <Link href="/panel/emlakci-profili" className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-border px-5 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid="link-dashboard-profile">{suspended ? 'Profili Görüntüle' : 'Profili Düzenle'}</Link>
-        </div>}
-      </section>
-      <section aria-labelledby="recent-properties">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 id="recent-properties" className="font-display text-xl font-bold">Son İlanlar</h3>
-          <Link href="/panel/ilanlar" className="shrink-0 text-sm font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid="link-dashboard-all-listings">Tümünü Gör</Link>
-        </div>
-        {initialCountsError ? null : recent.isLoading && !recent.data ? <div className="grid gap-3">{[1, 2, 3].map(item => <div key={item} className="surface p-4"><div className="skeleton h-14"/></div>)}</div> : recent.error && !recent.data ? <ErrorState retry={() => { void recent.refetch(); }} message="Son ilanlar yüklenemedi."/> : recent.data?.items.length ? <div className="grid gap-3">{recent.data.items.map(property => <article key={property.id} className="surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between" data-testid={`row-dashboard-property-${property.id}`}>
-          <div className="flex min-w-0 flex-1 gap-3">
-          <ListingCover url={property.coverImageUrl} title={property.title} compact className="h-16 w-20 shrink-0 rounded-lg"/>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><h4 className="font-bold [overflow-wrap:anywhere]">{property.title}</h4><span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-primary">{property.moderationStatus==='BLOCKED'&&property.status==='ACTIVE'?'Aktif':labels[property.status]}</span>{property.moderationStatus==='BLOCKED'&&<span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">Yayın engeli</span>}</div>
-            <p className="mt-1 font-extrabold text-primary">{money(property.price)}</p>
-            <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{[property.neighborhood, property.district, property.city].filter(Boolean).join(', ')} · {new Date(property.createdAt).toLocaleDateString('tr-TR')}</p>
-          </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {property.status === 'ACTIVE' && !suspended && <Link href={`/ilan/${property.id}`} className="inline-flex h-10 items-center rounded-lg border border-border px-3 text-sm text-muted-foreground hover:text-foreground">İlanı gör</Link>}
-            <Link href={`/panel/ilanlar/${property.id}/duzenle`} className="inline-flex h-10 items-center rounded-lg border border-border px-3 text-sm font-semibold">{suspended ? 'Görüntüle' : 'Düzenle'}</Link>
-          </div>
-        </article>)}</div> : <div className="surface px-5 py-8 text-center"><h4 className="font-display text-xl font-bold">Henüz ilanınız bulunmuyor.</h4>{!suspended && <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">İlk ilanınızı oluşturarak portföyünüzü oluşturmaya başlayın.</p>}{!suspended && <Link href="/panel/ilanlar/yeni" className="mt-5 inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-bold text-white">+ Yeni İlan</Link>}</div>}
-      </section>
-    </div>
-  </PanelLayout>;
+  if (DATA_MODE === 'mock') return <PanelLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Emlakçı çalışma alanını kullanmak için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></PanelLayout>;
+  return <PanelLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AgentOverview/></Suspense></PanelLayout>;
+}
+function AgentPropertiesPage() {
+  if (DATA_MODE === 'mock') return <PanelLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="İlanlarınızı yönetmek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></PanelLayout>;
+  return <PanelLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AgentListings/></Suspense></PanelLayout>;
 }
 function isOwnedFilePath(path: string) {
   return path.includes('/me/files/');
@@ -954,99 +783,14 @@ function EditorImage({ url, individual }: { url: string; individual: boolean }) 
   if (image.loading) return <div className="aspect-[4/3] w-full bg-muted" aria-busy="true" aria-label="Fotoğraf yükleniyor"/>;
   return <div className="grid aspect-[4/3] w-full place-items-center bg-muted px-2 text-center text-xs font-semibold text-muted-foreground" role="img" aria-label="Görsel yüklenemedi">Görsel yüklenemedi</div>;
 }
-function ListingCover({ url, title, className, compact = false }: { url?: string | null; title: string; className: string; compact?: boolean }) {
-  const image = useOwnedImage(url);
-  return <div className={`overflow-hidden bg-muted ${className}`}>
-    {image.src && !image.failed ? <img src={image.src} alt={title} onError={image.fail} className="h-full w-full object-cover"/> : image.loading ? <div className="h-full w-full" aria-busy="true" aria-label="Kapak görseli yükleniyor"/> : <div className="grid h-full w-full place-items-center gap-1 px-2 text-center text-primary" role="img" aria-label="Görsel yok"><Home size={compact ? 18 : 22} strokeWidth={1.4}/>{!compact && <span className="text-[11px] font-semibold text-muted-foreground">Görsel yok</span>}</div>}
-  </div>;
-}
-const transitions:Record<PropertyStatus,PropertyStatus[]>={ACTIVE:['INACTIVE','SOLD','RENTED'],INACTIVE:['ACTIVE'],SOLD:['ACTIVE'],RENTED:['ACTIVE']};
-const propertyStatusFilters = [
-  ['', 'Tümü'],
-  ['ACTIVE', 'Yayında'],
-  ['INACTIVE', 'Pasif'],
-  ['SOLD', 'Satıldı'],
-  ['RENTED', 'Kiralandı'],
-] as const;
-function listingFacts(property: { listingType: string; propertyType: string; rooms: number; livingRooms: number; grossAreaM2: string }) {
-  const rooms = property.propertyType === 'LAND' ? '' : ` · ${property.rooms}+${property.livingRooms}`;
-  return `${labels[property.listingType]} · ${labels[property.propertyType]}${rooms} · ${area(property.grossAreaM2)} m²`;
-}
-function AgentPropertiesPage() {
-  const isMock=DATA_MODE==='mock';
-  const [page,setPage]=useState(1); const [statusFilter,setStatusFilter]=useState<PropertyStatus|''>('');
-  const q=useMineProperties({page,limit:20,...(statusFilter?{status:statusFilter}:{})},!isMock);
-  const profile=useMyAgentProfile(!isMock);
-  useEffect(()=>{
-    if(!q.data)return;
-    const pages=Math.max(1, Math.ceil(q.data.total / q.data.limit));
-    if(page>pages)setPage(pages);
-  },[q.data,page]);
-  const suspended=profile.data?.isActive===false;
-  const invalidate=useInvalidateMarketplace(); const {toast}=useToast();
-  const [notice,setNotice]=useState(''); const [errorMsg,setErrorMsg]=useState('');
-  const action=useMutation({
-    mutationFn:({id,status}:{id:string;status:PropertyStatus})=>propertiesApi.updatePropertyStatus(id,{status}),
-    onSuccess:(_res,vars)=>{
-      invalidate(vars.id);
-      setErrorMsg('');
-      setNotice('İlan durumu güncellendi.');
-      toast({title:'İlan durumu güncellendi.'});
-    },
-    onError:(err)=>{setNotice('');setErrorMsg(showError(err));},
-  });
-  const remove=useMutation({
-    mutationFn:(id:string)=>propertiesApi.deleteProperty(id),
-    onSuccess:(_res,deletedId)=>{
-      invalidate(deletedId);
-      setErrorMsg('');
-      setNotice('İlan silindi.');
-      toast({title:'İlan silindi.'});
-    },
-    onError:(err)=>{setNotice('');setErrorMsg(showError(err));},
-  });
-  if(isMock)return <PanelLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="İlanlarınızı yönetmek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></PanelLayout>;
-  const actionClass = 'inline-flex h-10 items-center rounded-lg border border-border px-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50';
-  return <PanelLayout>
-    {suspended&&<SuspendedAgentNotice/>}
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0"><h2 className="font-display text-2xl font-extrabold">İlanlarım</h2><p className="mt-1 text-sm text-muted-foreground">Portföyünüzdeki ilanları yönetin.</p></div>
-      {suspended?<button type="button" disabled className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white disabled:opacity-50" data-testid="link-create-property">+ Yeni İlan</button>:<Link href="/panel/ilanlar/yeni" className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white" data-testid="link-create-property">+ Yeni İlan</Link>}
-    </div>
-    <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Duruma göre filtrele">
-      {propertyStatusFilters.map(([value, label]) => <button key={label} type="button" aria-pressed={statusFilter === value} data-testid={`button-filter-${value || 'all'}`} className={`rounded-full border px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${statusFilter === value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card'}`} onClick={() => { setStatusFilter(value); setPage(1); }}>{label}</button>)}
-    </div>
-    {notice&&<p role="status" className="mt-3 text-sm text-primary">{notice}</p>}
-    {errorMsg&&<p role="alert" className="mt-3 text-sm text-destructive">{errorMsg}</p>}
-    <div className="mt-5 grid gap-3">
-      {q.isLoading?[1,2,3].map(i=><div className="surface p-4" key={i}><div className="skeleton aspect-video w-full rounded-xl md:h-[100px] md:w-[140px]"/></div>):q.error?<ErrorState retry={()=>q.refetch()} message="İlanlar yüklenirken bir sorun oluştu."/>:q.data?.items.length?q.data.items.map(p=><article key={p.id} className="surface min-w-0 p-4" data-testid={`row-my-property-${p.id}`}>
-        <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center">
-          <div className="flex min-w-0 flex-1 flex-col gap-4 md:flex-row md:items-start">
-            <ListingCover url={p.coverImageUrl} title={p.title} className="aspect-video w-full rounded-xl md:aspect-auto md:h-[100px] md:w-[140px] md:shrink-0"/>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-3"><h3 className="font-bold [overflow-wrap:anywhere]">{p.title}</h3><span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-primary" data-testid={`badge-status-${p.id}`}>{p.moderationStatus==='BLOCKED'&&p.status==='ACTIVE'?'Aktif':labels[p.status]}</span>{p.moderationStatus==='BLOCKED'&&<span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">Yayın engeli</span>}</div>
-              <p className="mt-2 text-lg font-extrabold text-primary">{money(p.price)}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{listingFacts(p)}</p>
-              <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{[p.neighborhood, p.district, p.city].filter(Boolean).join(', ')}</p>
-              <p className="mt-1 text-xs text-muted-foreground">Güncellendi: {new Date(p.updatedAt).toLocaleDateString('tr-TR')}</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 lg:max-w-xs lg:justify-end">
-            {p.status==='ACTIVE'&&!suspended&&<Link href={`/ilan/${p.id}`} className={actionClass}>İlanı Gör</Link>}
-            <Link href={`/panel/ilanlar/${p.id}/duzenle`} className={actionClass} data-testid={`link-edit-property-${p.id}`}>{suspended?'Görüntüle':'Düzenle'}</Link>
-            <select aria-label="İlan durumunu değiştir" disabled={action.isPending||suspended} data-testid={`select-status-${p.id}`} className="h-10 rounded-lg border border-border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50" value="" onChange={e=>{if(e.target.value)action.mutate({id:p.id,status:e.target.value as PropertyStatus});e.currentTarget.value='';}}>
-              <option value="">Durum</option>
-              {transitions[p.status].map(s=><option key={s} value={s}>{labels[s]}</option>)}
-            </select>
-            <button type="button" disabled={remove.isPending||suspended} data-testid={`button-delete-property-${p.id}`} className="inline-flex h-10 items-center rounded-lg border border-destructive/30 px-3 text-sm text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50" onClick={()=>{if(window.confirm('İlanı silmek istediğinize emin misiniz?'))remove.mutate(p.id);}}>Sil</button>
-          </div>
-        </div>
-      </article>):statusFilter?<div className="surface px-5 py-8 text-center"><h3 className="font-display text-xl font-bold">{labels[statusFilter]} ilan bulunamadı.</h3></div>:<EmptyState title="Henüz ilanınız bulunmuyor." text={suspended?'Emlakçı hesabınız askıya alınmıştır. Profesyonel işlemler geçici olarak kullanılamaz.':'İlk ilanınızı oluşturarak portföyünüzü oluşturmaya başlayın.'} {...(suspended?{}:{href:'/panel/ilanlar/yeni',action:'+ Yeni İlan'})}/>}
-    </div>
-    {q.data&&!q.error&&<Pagination page={q.data.page} limit={q.data.limit} total={q.data.total} onChange={setPage}/>}
-  </PanelLayout>;
-}
-type DraftImage = { key: string; file: File; previewUrl: string; isCover: boolean };
+type DraftImage = {
+  key: string;
+  file: File;
+  previewUrl: string;
+  isCover: boolean;
+  status: 'ready' | 'uploading' | 'success' | 'failed';
+  error?: string;
+};
 
 function decimalString(value: string, scale: number) {
   const trimmed = value.trim();
@@ -1083,6 +827,35 @@ function propertyPayload(v: CreatePropertyRequest, land: boolean): CreatePropert
     hasParking: Boolean(v.hasParking),
     inSite: Boolean(v.inSite),
   };
+}
+
+function draftBody(v: CreatePropertyRequest, clientRequestId: string) {
+  const land = v.propertyType === 'LAND';
+  const body: Partial<CreatePropertyRequest> & { clientRequestId: string } = {
+    clientRequestId,
+    listingType: v.listingType,
+    propertyType: v.propertyType,
+    isFurnished: Boolean(v.isFurnished),
+    hasBalcony: Boolean(v.hasBalcony),
+    hasElevator: land ? false : Boolean(v.hasElevator),
+    hasParking: Boolean(v.hasParking),
+    inSite: Boolean(v.inSite),
+  };
+  if (v.title.trim().length >= 5) body.title = v.title.trim();
+  if (v.description.trim().length >= 20) body.description = v.description.trim();
+  if (v.price.trim() && Number(v.price) > 0) body.price = decimalString(v.price, 2);
+  if (v.grossAreaM2.trim() && Number(v.grossAreaM2) > 0) body.grossAreaM2 = decimalString(v.grossAreaM2, 2);
+  if (v.netAreaM2?.trim() && Number(v.netAreaM2) > 0) body.netAreaM2 = decimalString(v.netAreaM2, 2);
+  if (!land && v.rooms !== undefined && v.rooms !== null && String(v.rooms) !== '') body.rooms = Number(v.rooms);
+  if (!land && v.livingRooms !== undefined && v.livingRooms !== null && String(v.livingRooms) !== '') body.livingRooms = Number(v.livingRooms);
+  if (land) { body.rooms = 0; body.livingRooms = 0; }
+  if (v.cityId && v.districtId && v.neighborhoodId) {
+    body.cityId = v.cityId;
+    body.districtId = v.districtId;
+    body.neighborhoodId = v.neighborhoodId;
+  }
+  if (v.address.trim().length >= 5) body.address = v.address.trim();
+  return body;
 }
 
 function assertPropertyFields(v: CreatePropertyRequest, land: boolean) {
@@ -1185,7 +958,7 @@ function UserPropertyRow({ item }: { item: UserPropertyRecord }) {
   return <div className="surface flex min-w-0 items-center gap-3 p-3">
     <span className="grid h-16 w-16 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground" aria-hidden="true"><Home size={18}/></span>
     <div className="min-w-0">
-      <p className="truncate font-semibold">{item.title}</p>
+      <p className="truncate font-semibold">{item.title?.trim() || 'Başlık yok'}</p>
       <p className="text-sm">{money(item.price)}</p>
       <p className="text-xs text-muted-foreground">{labels[item.status] || item.status}</p>
     </div>
@@ -1196,7 +969,7 @@ function MyListingsPage() {
   const { toast } = useToast();
   const invalidate = useInvalidateUserProperties();
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<'' | 'ACTIVE' | 'INACTIVE'>('');
+  const [status, setStatus] = useState<'' | 'ACTIVE' | 'INACTIVE' | 'DRAFT'>('');
   const query: MyPropertyListQuery = { page, limit: 12, ...(status ? { status } : {}) };
   const list = useMyUserProperties(query, !isMock);
   const statusMut = useMutation({
@@ -1229,7 +1002,7 @@ function MyListingsPage() {
     {isMock ? <div className="mt-6"><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir." text="İlan yönetimi gerçek API bağlantısı gerektirir."/></div> : <>
       <p className="mt-2 text-sm text-muted-foreground">{list.data ? `Toplam ${list.data.total} ilan` : ' '}</p>
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="İlan durumu">
-        {([['', 'Tümü'], ['ACTIVE', 'Yayında'], ['INACTIVE', 'Pasif']] as const).map(([value, label]) => <button key={label} type="button" className={`rounded-full border px-3 py-2 text-sm font-semibold ${status === value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card'}`} onClick={() => { setStatus(value); setPage(1); }}>{label}</button>)}
+        {([['', 'Tümü'], ['ACTIVE', 'Yayında'], ['INACTIVE', 'Pasif'], ['DRAFT', 'Taslak']] as const).map(([value, label]) => <button key={label} type="button" className={`rounded-full border px-3 py-2 text-sm font-semibold ${status === value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card'}`} onClick={() => { setStatus(value); setPage(1); }}>{label}</button>)}
       </div>
       {list.isLoading ? <div className="mt-5 grid gap-3"><div className="skeleton h-36"/><div className="skeleton h-36"/></div> : list.isError ? <div className="mt-5"><ErrorState message="İlanlarınız yüklenemedi." retry={() => list.refetch()}/></div> : !list.data?.items.length ? <div className="mt-5">{status ? <p className="text-sm text-muted-foreground">Bu durumda ilan yok.</p> : <EmptyState title="Henüz ilanınız yok." text="İlk ilanınızı yayınlayarak başlayın." href="/ilan-ver" action="İlan Ver"/>}</div> : <>
         <ul className="mt-5 grid gap-3">{list.data.items.map(item => {
@@ -1241,15 +1014,15 @@ function MyListingsPage() {
             <div className="flex min-w-0 gap-3">
               <AccountListingThumb url={item.coverImageUrl}/>
               <div className="min-w-0">
-                <h2 className="truncate font-display text-lg font-bold">{item.title}</h2>
-                <p className="text-sm font-semibold">{money(item.price)} · {labels[item.listingType]} · {labels[item.propertyType]}</p>
-                <p className="truncate text-sm text-muted-foreground">{item.neighborhood}, {item.district}, {item.city}</p>
+                <h2 className="truncate font-display text-lg font-bold">{item.title?.trim() || 'Başlık yok'}</h2>
+                <p className="text-sm font-semibold">{money(item.price)} · {labels[item.listingType] ?? 'Tür yok'} · {labels[item.propertyType] ?? 'Tip yok'}</p>
+                <p className="truncate text-sm text-muted-foreground">{[item.neighborhood, item.district, item.city].filter(Boolean).join(', ') || 'Konum yok'}</p>
                 <p className="text-xs text-muted-foreground">{labels[item.status] || item.status} · {new Date(item.createdAt).toLocaleDateString('tr-TR')}</p>
               </div>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {item.status === 'ACTIVE' && <Link href={`/ilan/${item.id}`} className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold" data-testid={`link-view-${item.id}`}>Görüntüle</Link>}
-              <Link href={`/hesabim/ilanlar/${item.id}/duzenle`} className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold" data-testid={`link-edit-${item.id}`}>Düzenle</Link>
+              <Link href={`/hesabim/ilanlar/${item.id}/duzenle`} className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold" data-testid={`link-edit-${item.id}`}>{item.status === 'DRAFT' ? 'Düzenlemeye Devam Et' : 'Düzenle'}</Link>
               {item.status === 'ACTIVE' && <button type="button" disabled={pending} className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold disabled:opacity-60" data-testid={`button-deactivate-${item.id}`} onClick={() => changeStatus(item)}>{deactivating ? 'Pasife alınıyor...' : 'Pasife Al'}</button>}
               {item.status === 'INACTIVE' && <button type="button" disabled={pending} className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold disabled:opacity-60" data-testid={`button-activate-${item.id}`} onClick={() => changeStatus(item)}>{activating ? 'Yayına alınıyor...' : 'Yayına Al'}</button>}
               <button type="button" disabled={pending} className="inline-flex min-h-11 items-center rounded-lg border border-destructive px-3 text-sm font-semibold text-destructive disabled:opacity-60" data-testid={`button-delete-${item.id}`} onClick={() => remove(item.id)}>{deleting ? 'Siliniyor...' : 'Sil'}</button>
@@ -1263,6 +1036,8 @@ function MyListingsPage() {
 }
 function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode?: 'AGENT' | 'INDIVIDUAL' }) {
   const individual = mode === 'INDIVIDUAL';
+  const { user } = useAuth();
+  const sessionUserId = useRef(user?.id);
   const isMock=DATA_MODE==='mock';
   const agentProfile=useMyAgentProfile(!isMock&&!individual);
   const suspended=!individual&&agentProfile.data?.isActive===false;
@@ -1281,8 +1056,11 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
   const backendCoverId=useRef<string | null>(null);
   const orderDirty=useRef(false);
   const publishingRef=useRef(false);
+  const dragIndex=useRef(0);
   const [publishing,setPublishing]=useState(false);
-  const [partialId,setPartialId]=useState<string | null>(null);
+  const [step,setStep]=useState(0);
+  const clientRequestId=useRef(crypto.randomUUID());
+  const steps=['İlan Bilgileri','Konum Bilgileri','Emlak Özellikleri','Fotoğraflar','Önizleme ve Yayın'] as const;
   const [imageBusy,setImageBusy]=useState(false);
   const [message,setMessage]=useState(''); const [errorMsg,setErrorMsg]=useState('');
   const setDraftList=(next: DraftImage[])=>{ draftsRef.current=next; setDrafts(next); };
@@ -1410,65 +1188,88 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
     },
   });
 
-  const publish=async(v:CreatePropertyRequest)=>{
+  const publish=async(v:CreatePropertyRequest, intent:'draft'|'publish')=>{
     if(publishingRef.current) return;
     publishingRef.current=true;
     setPublishing(true);
     setMessage('');
     setErrorMsg('');
     const land=v.propertyType==='LAND';
+    const listingApi=individual?{
+      create:userPropertiesApi.createUserProperty,
+      update:userPropertiesApi.updateUserProperty,
+      upload:userPropertiesApi.uploadUserPropertyImage,
+      order:userPropertiesApi.updateUserPropertyImageOrder,
+      cover:userPropertiesApi.setUserPropertyCover,
+      publish:userPropertiesApi.publishUserProperty,
+    }:{
+      create:propertiesApi.createProperty,
+      update:(propertyId:string,data:CreatePropertyRequest)=>propertiesApi.updateProperty(propertyId,data),
+      upload:propertyImagesApi.uploadPropertyImage,
+      order:propertyImagesApi.updateImageOrder,
+      cover:propertyImagesApi.setCoverImage,
+      publish:propertiesApi.publishProperty,
+    };
     try{
-      let propertyId=createdIdRef.current;
-      if(!propertyId){
+      if(intent==='publish'){
         assertPropertyFields(v, land);
-        for(const draft of draftsRef.current){
-          const problem=imageFileError(draft.file);
-          if(problem){ setErrorMsg(problem); return; }
+        if(!draftsRef.current.length && !uploads.length){
+          setErrorMsg('Yayınlamak için en az bir fotoğraf gerekir.');
+          return;
         }
-        const created=await userPropertiesApi.createUserProperty(propertyPayload(v, land));
-        propertyId=created.id;
-        createdIdRef.current=propertyId;
       }
       for(const draft of draftsRef.current){
+        const problem=imageFileError(draft.file);
+        if(problem){ setErrorMsg(problem); return; }
+      }
+      const payload=intent==='publish'?propertyPayload(v, land):draftBody(v, clientRequestId.current);
+      let propertyId=createdIdRef.current||(edit?id:'');
+      if(!propertyId){
+        const created=await listingApi.create({...payload, clientRequestId:clientRequestId.current});
+        propertyId=created.id;
+        createdIdRef.current=propertyId;
+      }else{
+        const {clientRequestId: _requestId, ...changes}=payload as CreatePropertyRequest & {clientRequestId?: string};
+        await listingApi.update(propertyId, changes);
+      }
+      let failed=false;
+      for(const draft of draftsRef.current){
         if(uploadedIds.current.has(draft.key)) continue;
+        setDraftList(draftsRef.current.map(item=>item.key===draft.key?{...item,status:'uploading',error:undefined}:item));
         try{
-          const image=await userPropertiesApi.uploadUserPropertyImage(propertyId, draft.file);
+          const image=await listingApi.upload(propertyId, draft.file, draft.key);
           uploadedIds.current.set(draft.key, image.id);
           uploadSequence.current.push(image.id);
           if(!backendCoverId.current) backendCoverId.current=image.id;
-        }catch{
-          setPartialId(propertyId);
-          setErrorMsg('İlan oluşturuldu ancak bazı fotoğraflar yüklenemedi.');
-          return;
+          setDraftList(draftsRef.current.map(item=>item.key===draft.key?{...item,status:'success',error:undefined}:item));
+        }catch(error){
+          failed=true;
+          const reason=showError(error);
+          setDraftList(draftsRef.current.map(item=>item.key===draft.key?{...item,status:'failed',error:reason}:item));
+          setErrorMsg(reason);
+          break;
         }
       }
-      const currentDrafts=draftsRef.current;
-      if(orderDirty.current && currentDrafts.length){
-        try{
-          await userPropertiesApi.updateUserPropertyImageOrder(propertyId, currentDrafts.map(d=>uploadedIds.current.get(d.key)!));
-          orderDirty.current=false;
-        }catch{
-          setPartialId(propertyId);
-          setErrorMsg('İlan oluşturuldu ancak fotoğraf sırası kaydedilemedi.');
-          return;
-        }
+      if(failed) return;
+      const orderedIds=draftsRef.current.map(d=>uploadedIds.current.get(d.key)).filter((value):value is string=>Boolean(value));
+      if(orderedIds.length>1){
+        await listingApi.order(propertyId, orderedIds);
       }
-      const cover=currentDrafts.find(d=>d.isCover) ?? currentDrafts[0];
-      const coverId=cover ? uploadedIds.current.get(cover.key) : undefined;
+      const cover=draftsRef.current.find(d=>d.isCover)??draftsRef.current[0];
+      const coverId=cover?uploadedIds.current.get(cover.key):undefined;
       if(coverId && coverId!==backendCoverId.current){
-        try{
-          await userPropertiesApi.setUserPropertyCover(propertyId, coverId);
-          backendCoverId.current=coverId;
-        }catch{
-          setPartialId(propertyId);
-          setErrorMsg('İlan oluşturuldu ancak kapak fotoğrafı kaydedilemedi.');
-          return;
-        }
+        await listingApi.cover(propertyId, coverId);
+        backendCoverId.current=coverId;
+      }
+      if(intent==='publish'){
+        await listingApi.publish(propertyId);
       }
       invalidate(propertyId);
       invalidateUser(propertyId);
-      toast({title:'İlanınız başarıyla yayınlandı.'});
-      go(`/ilan/${propertyId}`);
+      form.reset(v);
+      setDraftList([]);
+      toast({title:intent==='publish'?'İlanınız yayınlandı.':'Taslak kaydedildi.'});
+      go(individual?'/hesabim/ilanlar':'/panel/ilanlar');
     }catch(error){
       setErrorMsg(showError(error));
     }finally{
@@ -1487,7 +1288,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
       }
       const problem=imageFileError(file);
       if(problem){ setErrorMsg(problem); continue; }
-      next.push({ key:crypto.randomUUID(), file, previewUrl:URL.createObjectURL(file), isCover:next.length===0 });
+      next.push({ key:crypto.randomUUID(), file, previewUrl:URL.createObjectURL(file), isCover:next.length===0, status:'ready' });
     }
     if(next.length && !next.some(d=>d.isCover)) next[0]={...next[0], isCover:true};
     setDraftList(next);
@@ -1513,7 +1314,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
       setPublishing(true);
       setErrorMsg('');
       try{
-        await userPropertiesApi.deleteUserPropertyImage(propertyId, imageId);
+        await imageApi.remove(propertyId, imageId);
         uploadedIds.current.delete(key);
         uploadSequence.current=uploadSequence.current.filter(id=>id!==imageId);
         if(backendCoverId.current===imageId) backendCoverId.current=uploadSequence.current[0]??null;
@@ -1531,6 +1332,28 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
     let remaining=current.filter(d=>d.key!==key);
     if(target?.isCover && remaining[0]) remaining=remaining.map((d,i)=>({...d, isCover:i===0}));
     setDraftList(remaining);
+  };
+
+  const retryDraft=async(key:string)=>{
+    const propertyId=createdIdRef.current;
+    const draft=draftsRef.current.find(item=>item.key===key);
+    if(!propertyId||!draft||publishingRef.current) return;
+    publishingRef.current=true;
+    setPublishing(true);
+    setDraftList(draftsRef.current.map(item=>item.key===key?{...item,status:'uploading',error:undefined}:item));
+    try{
+      const image=await imageApi.upload(propertyId, draft.file, draft.key);
+      uploadedIds.current.set(key, image.id);
+      setDraftList(draftsRef.current.map(item=>item.key===key?{...item,status:'success',error:undefined}:item));
+      setErrorMsg('');
+    }catch(error){
+      const reason=showError(error);
+      setDraftList(draftsRef.current.map(item=>item.key===key?{...item,status:'failed',error:reason}:item));
+      setErrorMsg(reason);
+    }finally{
+      publishingRef.current=false;
+      setPublishing(false);
+    }
   };
 
   const upload=async(file:File)=>{
@@ -1625,7 +1448,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
     }
   };
 
-  const field=(name:keyof CreatePropertyRequest,label:string,type='text',required=true,placeholder?:string,extraRules?:RegisterOptions<CreatePropertyRequest,keyof CreatePropertyRequest>)=><label key={name} className="grid min-w-0 gap-1.5 text-sm font-semibold">{label}{required?' *':''}<input className={`${inputClass} min-w-0`} type={type} required={required} disabled={suspended} aria-invalid={Boolean(form.formState.errors[name])} step={type==='number'?'1':undefined} placeholder={placeholder} data-testid={`input-prop-${name}`} {...form.register(name,{required:required?`${label} zorunludur.`:false,...(type==='number'?{setValueAs:(v:string)=>v===''||v===null||v===undefined?undefined:Number(v)}:{}),...(name==='title'?{minLength:{value:5,message:'Başlık en az 5 karakter olmalıdır.'},maxLength:{value:160,message:'Başlık en fazla 160 karakter olabilir.'}}:{}),...(name==='address'?{minLength:{value:5,message:'Açık adres en az 5 karakter olmalıdır.'},maxLength:{value:300,message:'Açık adres en fazla 300 karakter olabilir.'}}:{}),...extraRules})}/><span className="min-h-4 text-xs text-destructive">{form.formState.errors[name]?.message as string}</span></label>;
+  const field=(name:keyof CreatePropertyRequest,label:string,type='text',required=true,placeholder?:string,extraRules?:RegisterOptions<CreatePropertyRequest,keyof CreatePropertyRequest>)=><label key={name} className="grid min-w-0 gap-1.5 text-sm font-semibold">{label}{required?' *':''}<input className={`${inputClass} min-w-0`} type={type} required={required} disabled={suspended} aria-invalid={Boolean(form.formState.errors[name])} step={type==='number'?'1':undefined} placeholder={placeholder} data-testid={`input-prop-${name}`} {...form.register(name,{required:required?`${label} zorunludur.`:false,...(type==='number'?{setValueAs:(v:string)=>v===''||v===null||v===undefined?undefined:Number(v)}:{}),...(name==='title'?{minLength:{value:5,message:'Başlık en az 5 karakter olmalıdır.'},maxLength:{value:160,message:'Başlık en fazla 160 karakter olabilir.'}}:{}),...(name==='address'?{minLength:{value:5,message:'Açık adres en az 5 karakter olmalıdır.'},maxLength:{value:300,message:'Açık adres en fazla 300 karakter olabilir.'}}:{}),...extraRules})}/><span className="min-h-4 text-xs text-destructive">{form.formState.errors[name]?.message as string}</span>{name==='title'&&<span className="text-xs font-normal text-muted-foreground" data-testid="count-title">{String(form.watch('title')||'').length}/160</span>}{name==='price'&&/^\d+(\.\d{1,2})?$/.test(String(form.watch('price')||''))&&<span className="text-xs font-normal text-muted-foreground" data-testid="text-price-grouped">{Number(form.watch('price')).toLocaleString('tr-TR',{minimumFractionDigits:0,maximumFractionDigits:2})} TL</span>}</label>;
 
   const land=form.watch('propertyType')==='LAND';
   const busy=individual&&!edit?publishing:mutation.isPending;
@@ -1636,7 +1459,27 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
       : <PanelLayout>{children}</PanelLayout>;
   const features:(string[])[]=[['isFurnished','Eşyalı'],['hasBalcony','Balkon'],...(land?[]:[['hasElevator','Asansör']]),['hasParking','Otopark'],['inSite','Site içinde']];
 
-  useUnsavedChanges(!suspended && (form.formState.isDirty || (individual && !edit && drafts.length > 0)));
+  useUnsavedChanges(!suspended && (form.formState.isDirty || drafts.length > 0));
+  unsavedAction={
+    label: edit && record.data?.status!=='DRAFT' ? 'Değişiklikleri Kaydet' : 'Taslak Olarak Kaydet',
+    note: edit && record.data?.status!=='DRAFT'
+      ? 'Kaydedilmemiş metin değişiklikleri kaybolur. Daha önce kaydedilen fotoğraf işlemleri geri alınmaz.'
+      : 'Kaydedilmemiş form bilgileri ve henüz yüklenmemiş fotoğraflar kaybolur.',
+    run: ()=> edit && record.data?.status!=='DRAFT' ? mutation.mutate(form.getValues()) : publish(form.getValues(),'draft'),
+  };
+  useEffect(()=>{
+    if(sessionUserId.current && user?.id && sessionUserId.current!==user.id){
+      for(const draft of draftsRef.current) URL.revokeObjectURL(draft.previewUrl);
+      setDraftList([]);
+      createdIdRef.current=null;
+      uploadedIds.current.clear();
+      clientRequestId.current=crypto.randomUUID();
+      setStep(0);
+      form.reset();
+    }
+    sessionUserId.current=user?.id;
+  },[user?.id]);
+  useEffect(()=>()=>{ unsavedAction=null; },[]);
   const missingRecord=edit&&!id;
   if(isMock)return frame(<EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="İlan oluşturmak ve düzenlemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/>);
   if(edit&&id&&(record.isLoading||record.isPending))return frame(<div className="surface p-8"><div className="skeleton h-80"/></div>);
@@ -1659,11 +1502,15 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
           {edit&&record.data?.title&&<p className="mt-2 text-sm font-semibold [overflow-wrap:anywhere]" data-testid="text-editor-title">{record.data.title}</p>}
         </div>
         {edit&&record.data&&<span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-primary" data-testid="badge-editor-status">Durum: {labels[record.data.status]} · {record.data.currency}</span>}
+        {edit&&record.data?.moderationStatus==='BLOCKED'&&<p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900" data-testid="alert-editor-blocked">Bu ilanın yayını yönetici tarafından engellendi.{record.data.moderationReason?` Gerekçe: ${record.data.moderationReason}`:''} Düzenleme engeli kaldırmaz.</p>}
       </div>
     </div>
 
-    <form className="mx-auto grid w-full min-w-0 max-w-4xl gap-5" aria-busy={busy||imageBusy} data-testid={individual&&edit?'form-user-property-edit':individual?'form-ilan-ver':'form-agent-property'} onSubmit={form.handleSubmit(v=>{ if(suspended)return; if(individual&&!edit){ void publish(v); return; } setMessage(''); setErrorMsg(''); mutation.mutate(v); })}>
-      <section className="surface min-w-0 p-5 sm:p-6" aria-labelledby="section-listing">
+    <ol className="mx-auto mb-4 flex w-full min-w-0 max-w-4xl gap-2 overflow-x-auto" data-testid="property-steps">
+      {steps.map((label,index)=><li key={label} className="min-w-[4.75rem] flex-1"><button type="button" disabled={!edit&&index>step} className={`w-full whitespace-normal rounded-lg border px-2 py-2 text-left text-xs font-semibold ${step===index?'border-primary bg-primary text-primary-foreground':'border-border bg-card'} disabled:opacity-50`} onClick={()=>{ if(edit||index<=step) setStep(index); }}>{index+1}. {label}</button></li>)}
+    </ol>
+    <form className="mx-auto grid w-full min-w-0 max-w-4xl gap-5 overflow-x-hidden" aria-busy={busy||imageBusy} data-testid={individual&&edit?'form-user-property-edit':individual?'form-ilan-ver':'form-agent-property'} onSubmit={event=>event.preventDefault()}>
+      <section className={`surface min-w-0 p-5 sm:p-6 ${step===0?'':'hidden'}`} aria-labelledby="section-listing">
         <h3 id="section-listing" className="font-display text-xl font-bold">İlan Bilgileri</h3>
         <p className="mt-1 text-sm text-muted-foreground">Başlık, açıklama, ilan türü ve fiyat.</p>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -1671,11 +1518,11 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
           <FilterSelect compact disabled={suspended} label="Emlak tipi *" value={form.watch('propertyType')} onChange={v=>form.setValue('propertyType',(v||'APARTMENT') as CreatePropertyRequest['propertyType'],{shouldDirty:true})} options={['APARTMENT','HOUSE','VILLA','LAND','WORKPLACE'].map(k=>[k,labels[k]])}/>
           <div className="sm:col-span-2">{field('title','İlan başlığı','text',true,'5–160 karakter')}</div>
           {field('price','Fiyat','text',true,'Örn. 4250000.50',{pattern:{value:/^\d+(\.\d{1,2})?$/,message:'Fiyat geçerli değildir.'},validate:(val)=>Number(val)>0||'Fiyat 0’dan büyük olmalıdır.'})}
-          <label className="grid min-w-0 gap-1.5 text-sm font-semibold sm:col-span-2">Açıklama *<textarea required disabled={suspended} aria-invalid={Boolean(form.formState.errors.description)} className={`${inputClass} h-32 min-w-0 py-3`} data-testid="input-prop-description" {...form.register('description',{required:'Açıklama zorunludur.',minLength:{value:20,message:'Açıklama en az 20 karakter olmalıdır.'},maxLength:{value:5000,message:'Açıklama en fazla 5000 karakter olabilir.'}})}/><span className="min-h-4 text-xs text-destructive">{form.formState.errors.description?.message as string}</span></label>
+          <label className="grid min-w-0 gap-1.5 text-sm font-semibold sm:col-span-2">Açıklama *<textarea required disabled={suspended} aria-invalid={Boolean(form.formState.errors.description)} className={`${inputClass} h-32 min-w-0 py-3`} data-testid="input-prop-description" {...form.register('description',{required:'Açıklama zorunludur.',minLength:{value:20,message:'Açıklama en az 20 karakter olmalıdır.'},maxLength:{value:5000,message:'Açıklama en fazla 5000 karakter olabilir.'}})}/><span className="text-xs font-normal text-muted-foreground" data-testid="count-description">{String(form.watch('description')||'').length}/5000</span><span className="min-h-4 text-xs text-destructive">{form.formState.errors.description?.message as string}</span></label>
         </div>
       </section>
 
-      <section className="surface min-w-0 p-5 sm:p-6" aria-labelledby="section-location">
+      <section className={`surface min-w-0 p-5 sm:p-6 ${step===1?'':'hidden'}`} aria-labelledby="section-location">
         <h3 id="section-location" className="font-display text-xl font-bold">Konum Bilgileri</h3>
         <p className="mt-1 text-sm text-muted-foreground">Şehir, ilçe ve mahalle birlikte seçilir.</p>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -1686,7 +1533,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
         <label className="mt-4 grid min-w-0 gap-1.5 text-sm font-semibold">Açık adres *<textarea required disabled={suspended} rows={3} aria-invalid={Boolean(form.formState.errors.address)} placeholder="Mahalle, cadde/sokak, bina no ve diğer adres bilgilerini girin." className={`${inputClass} min-h-24 w-full min-w-0 resize-y py-3`} data-testid="input-prop-address" {...form.register('address',{required:'Açık adres zorunludur.',minLength:{value:5,message:'Açık adres en az 5 karakter olmalıdır.'},maxLength:{value:300,message:'Açık adres en fazla 300 karakter olabilir.'}})}/><span className="min-h-4 text-xs text-destructive">{form.formState.errors.address?.message as string}</span></label>
       </section>
 
-      <section className="surface min-w-0 p-5 sm:p-6" aria-labelledby="section-features">
+      <section className={`surface min-w-0 p-5 sm:p-6 ${step===2?'':'hidden'}`} aria-labelledby="section-features">
         <h3 id="section-features" className="font-display text-xl font-bold">Emlak Özellikleri</h3>
         <p className="mt-1 text-sm text-muted-foreground">Alan, oda ve bina bilgileri.</p>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -1705,22 +1552,25 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
         {land&&<p className="mt-3 text-xs text-muted-foreground">Arsa ilanında oda, kat, ısıtma ve asansör alanları istenmez. Kayıtta oda ve salon 0 gönderilir.</p>}
       </section>
 
-      <section className="surface min-w-0 p-5 sm:p-6" data-testid="section-property-images" aria-labelledby="section-images">
+      <section className={`surface min-w-0 p-5 sm:p-6 ${step===3?'':'hidden'}`} data-testid="section-property-images" aria-labelledby="section-images">
         <h3 id="section-images" className="font-display text-xl font-bold">Fotoğraflar</h3>
         <p className="mt-1 text-sm text-muted-foreground">JPEG, PNG veya WebP · en fazla 10 MB / fotoğraf · en çok 20 fotoğraf</p>
-        {individual&&!edit?<>
-          <label className={`mt-4 flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-dashed border-border p-6 text-center text-sm font-semibold hover:border-primary focus-within:ring-2 focus-within:ring-primary ${busy?'pointer-events-none opacity-60':''}`}>
+        <p className="mt-1 text-xs font-semibold text-muted-foreground" data-testid="text-photo-count">{(edit?uploads.length:drafts.length)} / 20 fotoğraf</p>
+        {!edit?<>
+          <label onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault(); addLocalFiles(event.dataTransfer.files);}} className={`mt-4 flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-dashed border-border p-6 text-center text-sm font-semibold hover:border-primary focus-within:ring-2 focus-within:ring-primary ${busy?'pointer-events-none opacity-60':''}`}>
             {busy?'Fotoğraf işlemi yapılıyor…':'+ Fotoğraf Yükle'}
             <input className="sr-only" type="file" disabled={busy} data-testid="input-user-property-images" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple onChange={e=>{addLocalFiles(e.target.files);e.currentTarget.value='';}}/>
           </label>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {drafts.map((image,i)=><div key={image.key} className="min-w-0 overflow-hidden rounded-xl border border-border" data-testid={`card-draft-image-${image.key}`}>
+            {drafts.map((image,i)=><div key={image.key} draggable={!busy} onDragStart={()=>{dragIndex.current=i;}} onDragOver={event=>event.preventDefault()} onDrop={()=>moveDraft(dragIndex.current,i)} className="min-w-0 overflow-hidden rounded-xl border border-border" data-testid={`card-draft-image-${image.key}`}>
               <div className="relative">
                 <img src={image.previewUrl} alt="Seçilen ilan fotoğrafı" className="aspect-[4/3] w-full object-cover"/>
                 {image.isCover&&<span className="absolute left-2 top-2 rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground">Kapak Görseli</span>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 p-2">
                 <button type="button" disabled={busy||image.isCover} data-testid={`button-cover-draft-${image.key}`} onClick={()=>coverDraft(image.key)} className="text-xs font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60">{image.isCover?'Kapak':'Kapak yap'}</button>
+                <span className="text-xs text-muted-foreground" data-testid={`status-draft-${image.key}`}>{image.status==='uploading'?'Yükleniyor':image.status==='success'?'Başarılı':image.status==='failed'?'Başarısız':'Hazır'}</span>
+                {image.status==='failed'&&<button type="button" data-testid={`button-retry-draft-${image.key}`} onClick={()=>void retryDraft(image.key)} className="text-xs font-semibold text-primary">Tekrar dene</button>}
                 <button type="button" disabled={busy} data-testid={`button-delete-draft-${image.key}`} onClick={()=>{if(confirmImageDelete())void removeDraft(image.key);}} className="text-xs text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60">Sil</button>
               </div>
               <div className="flex items-center justify-between border-t border-border px-2 py-1.5 text-xs">
@@ -1731,6 +1581,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
           </div>
           {!drafts.length&&<p className="mt-3 text-xs text-muted-foreground">Fotoğraf seçmek zorunlu değil. Seçilenler ilan yayınlanırken yüklenir.</p>}
         </>:edit?<>
+          <p className="mt-2 text-xs text-muted-foreground">Mevcut fotoğraf ekleme, kapak ve sıralama değişiklikleri hemen kaydedilir.</p>
           <label className={`mt-4 flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-dashed border-border p-6 text-center text-sm font-semibold hover:border-primary focus-within:ring-2 focus-within:ring-primary ${imageBusy||suspended?'pointer-events-none opacity-60':''}`}>
             {imageBusy?'Fotoğraf işlemi yapılıyor…':'+ Fotoğraf Yükle'}
             <input className="sr-only" type="file" disabled={imageBusy||suspended} data-testid="input-property-images" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{void addFiles(e.target.files);e.currentTarget.value='';}}/>
@@ -1755,17 +1606,27 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
         </>:<p className="mt-4 rounded-xl bg-muted p-4 text-sm text-muted-foreground">İlanı ilk kez kaydettikten sonra fotoğraflarınızı ekleyebilirsiniz.</p>}
       </section>
 
-      <section className="surface min-w-0 p-5 sm:p-6" aria-labelledby="section-publish">
-        <h3 id="section-publish" className="font-display text-xl font-bold">{edit?'Kaydetme':'Yayın'}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{edit?'Değişiklikler bu ilana yazılır.':individual?'İlan ve seçilen fotoğraflar birlikte yayınlanır.':'Kayıttan sonra fotoğrafları ekleyebilirsiniz.'}</p>
-        {message&&<p role="status" className="mt-4 text-sm text-primary" data-testid="text-property-feedback">{message}</p>}
-        {errorMsg&&<p role="alert" className="mt-4 text-sm text-destructive" data-testid="text-property-error">{errorMsg}</p>}
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:justify-end">
-          <Link href={individual?'/ilanlar':'/panel/ilanlar'} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 py-3 text-center font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Vazgeç</Link>
-          {partialId&&<Link href={`/ilan/${partialId}`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 py-3 text-center font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid="link-view-created-property">İlanı görüntüle</Link>}
-          <button type="submit" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-6 py-3 font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-60" disabled={busy||imageBusy||suspended} data-testid="button-submit-property">{individual&&!edit?(publishing?'İlan yayınlanıyor...':partialId?'Tekrar dene':'İlanı Yayınla'):mutation.isPending?'Kaydediliyor…':edit?'Değişiklikleri Kaydet':'İlanı oluştur'}</button>
+      <section className={`surface min-w-0 p-5 sm:p-6 ${step===4?'':'hidden'}`} aria-labelledby="section-publish">
+        <h3 id="section-publish" className="font-display text-xl font-bold">Önizleme ve Yayın</h3>
+        <p className="mt-1 text-sm text-muted-foreground">Önizleme kaydetmeden gösterilir. İlan bu adımda public hale gelmez.</p>
+        <div className="mt-4 grid min-w-0 gap-2 break-words text-sm" data-testid="property-preview">
+          {drafts[0]&&<img src={(drafts.find(image=>image.isCover)??drafts[0]).previewUrl} alt="Kapak önizlemesi" className="aspect-[4/3] w-full max-w-sm rounded-xl object-cover" data-testid="preview-cover"/>}
+          <p className="font-bold">{form.watch('title')||'Başlık yok'}</p>
+          <p>{form.watch('price')?money(form.watch('price')):'Fiyat yok'} · {labels[form.watch('listingType')]} · {labels[form.watch('propertyType')]}</p>
+          <p className="text-muted-foreground">{form.watch('address')||'Adres yok'}</p>
+          <p className="whitespace-pre-wrap text-muted-foreground">{form.watch('description')||'Açıklama yok'}</p>
+          <p>{(edit?uploads.length:0)+drafts.length} fotoğraf · kapak seçili</p>
         </div>
       </section>
+      {message&&<p role="status" className="text-sm text-primary" data-testid="text-property-feedback">{message}</p>}
+      {errorMsg&&<p role="alert" className="text-sm text-destructive" data-testid="text-property-error">{errorMsg}</p>}
+      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
+        {step>0&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 font-semibold" onClick={()=>setStep(step-1)}>Geri</button>}
+        {step<4&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 font-semibold" data-testid="button-next-step" onClick={()=>{ if(!edit){ const v=form.getValues(); if(step===0&&(v.title.trim().length<5||v.description.trim().length<20||!(Number(v.price)>0))){ setErrorMsg('İlan bilgilerini tamamlayın.'); return; } if(step===1&&(!v.cityId||!v.districtId||!v.neighborhoodId||v.address.trim().length<5)){ setErrorMsg('Konum bilgilerini tamamlayın.'); return; } if(step===2&&!(Number(v.grossAreaM2)>0)){ setErrorMsg('Brüt alanı girin.'); return; } } setErrorMsg(''); setStep(step+1); }}>İleri</button>}
+        {(!edit||record.data?.status==='DRAFT')&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 font-semibold disabled:opacity-60" disabled={busy||suspended} data-testid="button-save-draft" onClick={()=>void publish(form.getValues(),'draft')}>{publishing?'Kaydediliyor…':'Taslak Olarak Kaydet'}</button>}
+        {edit&&record.data?.status!=='DRAFT'&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-6 font-bold text-white disabled:opacity-60" disabled={busy||imageBusy||suspended} data-testid="button-submit-property" onClick={()=>{ setMessage(''); setErrorMsg(''); mutation.mutate(form.getValues()); }}>{mutation.isPending?'Kaydediliyor…':'Değişiklikleri Kaydet'}</button>}
+        {(!edit||record.data?.status==='DRAFT')&&step===4&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-6 font-bold text-white disabled:opacity-60" disabled={busy||suspended} data-testid="button-submit-property" onClick={()=>void publish(form.getValues(),'publish')}>{publishing?'İlan yayınlanıyor...':'İlanı Yayınla'}</button>}
+      </div>
     </form>
   </>);
 }
@@ -1890,7 +1751,7 @@ function AgentProfilePage() {
               <p className="break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">{q.data.phone}</p>
             </div>
           </div>
-          {q.data.isActive&&<Link href={`/emlakci/${q.data.slug}`} className="inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-auto" data-testid="link-agent-public-profile">Public Profili Görüntüle</Link>}
+          {q.data.isActive&&<Link href={`/emlakci/${q.data.slug}`} className="inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-auto" data-testid="link-agent-public-profile">Firma sayfasını görüntüle</Link>}
         </div>
       </section>
       <form className="grid min-w-0 gap-5" aria-busy={update.isPending} onSubmit={form.handleSubmit(v=>{if(suspended||update.isPending)return;setFeedbackFor('profile');setNotice('');setErrorMsg('');update.mutate(v);})}>
@@ -1920,7 +1781,7 @@ function AgentProfilePage() {
         </div>
         <section className="surface min-w-0 p-5 sm:p-6" aria-labelledby="agent-contact-heading">
           <h3 id="agent-contact-heading" className="font-display text-xl font-bold">İletişim Bilgileri</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Public profilde görünen telefon ve e-posta.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Firma sayfasında görünen telefon ve e-posta.</p>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <label className="grid min-w-0 gap-1.5 text-sm font-semibold">Telefon *<input className={`${inputClass} min-w-0`} type="tel" data-testid="input-agent-phone" {...form.register('phone',{required:'Telefon zorunludur.',minLength:{value:7,message:'Telefon en az 7 karakter olmalıdır.'},maxLength:{value:32,message:'Telefon en fazla 32 karakter olabilir.'}})} disabled={suspended}/><span className="min-h-4 text-xs text-destructive">{form.formState.errors.phone?.message}</span></label>
             <label className="grid min-w-0 gap-1.5 text-sm font-semibold">E-posta *<input className={`${inputClass} min-w-0`} type="email" data-testid="input-agent-email" {...form.register('email',{required:'E-posta zorunludur.',maxLength:{value:254,message:'E-posta en fazla 254 karakter olabilir.'}})} disabled={suspended}/><span className="min-h-4 text-xs text-destructive">{form.formState.errors.email?.message}</span></label>
@@ -1948,28 +1809,7 @@ function AgentProfilePage() {
 }
 
 function AdminLayout({ children }: { children: ReactNode }) {
-  return <Guard roles={['ADMIN']}>
-    <div className="min-h-[75vh] bg-[#f4f3ed]">
-      <div className="mx-auto max-w-[1440px] px-5 py-8 lg:px-10">
-        <div className="mb-8 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
-            <YuvaLogo />
-            <div className="sm:border-l sm:border-[#d8dbd1] sm:pl-5">
-              <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Yuva operasyonları</p>
-              <h1 className="mt-1 font-display text-3xl font-extrabold">Yönetim paneli</h1>
-            </div>
-          </div>
-          <Link href="/" className="text-sm font-semibold text-muted-foreground">Ana sayfaya dön</Link>
-        </div>
-        <div className="grid gap-7 lg:grid-cols-[240px_1fr]">
-          <aside className="surface h-fit p-3">
-            <nav className="grid gap-1">{[['/admin','Genel Bakış'],['/admin/kullanicilar','Kullanıcılar'],['/admin/basvurular','Emlakçı başvuruları'],['/admin/emlakcilar','Emlakçılar'],['/admin/ilanlar','İlanlar'],['/admin/audit-logs','İşlem kayıtları']].map(([href,label])=><Link key={href} href={href} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-secondary hover:text-primary">{label}</Link>)}</nav>
-          </aside>
-          <section className="min-w-0">{children}</section>
-        </div>
-      </div>
-    </div>
-  </Guard>;
+  return <Guard roles={['ADMIN']}><AdminShell>{children}</AdminShell></Guard>;
 }
 function AdminHome() {
   const isMock=DATA_MODE==='mock';
@@ -2226,7 +2066,6 @@ function LegacyAccountRedirect({ kind }: { kind: 'favorites' | 'profile' }) {
     if (user.role === 'USER') go(target, { replace: true });
   }, [isLoading, isAuthenticated, user, go, target]);
   if (isLoading || !isAuthenticated || !user || user.role === 'USER') return null;
-  if (kind === 'favorites' && user.role === 'AGENT') return <PanelLayout><FavoritesContent/></PanelLayout>;
   return kind === 'favorites'
     ? <PublicLayout><div className="mx-auto max-w-[1440px] px-5 py-12 lg:px-10"><FavoritesContent/></div></PublicLayout>
     : <PublicLayout><div className="mx-auto max-w-4xl px-5 py-12"><ProfileContent/></div></PublicLayout>;
@@ -2242,6 +2081,7 @@ function Routed() { const [location]=useLocation(); const search=useSearch(); re
 const unsavedListeners = new Set<(dirty: boolean) => void>();
 const unsavedPendingHandlers = new Set<(href: string) => void>();
 let unsavedDirty = false;
+let unsavedAction: { label: string; note?: string; run: () => Promise<void> | void } | null = null;
 let unsavedPath = '';
 let unsavedBypass = false;
 let unsavedIntercepting = false;
@@ -2357,10 +2197,11 @@ function UnsavedChanges() {
   return <div className="fixed inset-0 z-[80] grid place-items-center bg-[#203b34]/40 p-4" role="presentation">
     <div role="dialog" aria-modal="true" aria-labelledby="unsaved-title" data-testid="dialog-unsaved" className="surface w-full max-w-md p-6">
       <h2 id="unsaved-title" className="font-display text-xl font-bold">Kaydedilmemiş değişiklikleriniz var.</h2>
-      <p className="mt-2 text-sm text-muted-foreground">Bu sayfadan ayrılırsanız yaptığınız değişiklikler kaybolacaktır.</p>
+      <p className="mt-2 text-sm text-muted-foreground">{unsavedAction?.note ?? 'Bu sayfadan ayrılırsanız yaptığınız değişiklikler kaybolacaktır.'}</p>
       <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button ref={stayRef} type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid="button-unsaved-stay" onClick={() => setPending(null)} onKeyDown={event => { if (event.key === 'Escape') setPending(null); }}>Sayfada Kal</button>
-        <button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2" data-testid="button-unsaved-leave" onClick={leave}>Sayfadan Ayrıl</button>
+        <button ref={stayRef} type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid="button-unsaved-stay" onClick={() => setPending(null)} onKeyDown={event => { if (event.key === 'Escape') setPending(null); }}>{unsavedAction ? 'Düzenlemeye Devam Et' : 'Sayfada Kal'}</button>
+        {unsavedAction&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid="button-unsaved-save" onClick={() => { const action = unsavedAction; setPending(null); void action?.run(); }}>{unsavedAction.label}</button>}
+        <button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2" data-testid="button-unsaved-leave" onClick={leave}>{unsavedAction ? 'Kaydetmeden Ayrıl' : 'Sayfadan Ayrıl'}</button>
       </div>
     </div>
   </div>;

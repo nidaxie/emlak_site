@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useRoute } from 'wouter';
+import { adminReturnHref } from '@/components/admin/admin-list-memory';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ChevronLeft, ChevronRight, Eye, EyeOff } from 'lucide-react';
 import { personName } from '@/components/admin/admin-charts';
@@ -122,7 +123,7 @@ export function AdminPropertyDetailPanel() {
   if (property.error && !property.data) {
     const missing = property.error instanceof ApiRequestError && property.error.status === 404;
     return missing
-      ? <EmptyState title="İlan bulunamadı" text="Bu kimlikle kayıtlı bir ilan yok." href="/admin/ilanlar" action="İlan listesine dön" />
+      ? <EmptyState title="İlan bulunamadı" text="Bu kimlikle kayıtlı bir ilan yok." href={adminReturnHref('properties', '/admin/ilanlar')} action="İlan listesine dön" />
       : <ErrorState retry={() => { void property.refetch(); }} message={showError(property.error)} />;
   }
   if (!property.data) return null;
@@ -141,15 +142,15 @@ export function AdminPropertyDetailPanel() {
 
   return (
     <div className="grid min-w-0 gap-4">
-      <Link href="/admin/ilanlar" className="inline-flex w-fit items-center gap-2 text-sm font-semibold text-primary">
+      <Link href={adminReturnHref('properties', '/admin/ilanlar')} className="inline-flex w-fit items-center gap-2 text-sm font-semibold text-primary">
         <ArrowLeft size={15} /> İlan listesine dön
       </Link>
       <header className="surface grid min-w-0 gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
         <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">{item.sellerType === 'AGENT' ? 'Profesyonel ilan' : 'Bireysel ilan'}</p>
-          <h2 className="mt-1 break-words font-display text-3xl font-extrabold text-[#1F2933]">{item.title}</h2>
+          <h2 className="mt-1 break-words font-display text-3xl font-extrabold text-[#1F2933]">{item.title?.trim() || 'Başlık yok'}</h2>
           <p className="mt-1 break-all text-xs text-[#4B5563]">İlan kimliği: {item.id}</p>
-          <p className="mt-2 text-sm text-[#4B5563]">Oluşturulma: {formatUtcDate(item.createdAt)} UTC</p>
+          <p className="mt-2 text-sm text-[#4B5563]">Oluşturulma: {formatUtcDate(item.createdAt)}</p>
         </div>
         <div className="grid min-w-0 gap-2">
           <div className="flex flex-wrap gap-2">
@@ -194,13 +195,13 @@ export function AdminPropertyDetailPanel() {
           />
           <section className="surface grid min-w-0 gap-4 p-5">
             <h3 className="font-display text-xl font-bold">İlan bilgileri</h3>
-            <p className="text-2xl font-extrabold text-primary">{money(item.price)} · {listingTypeLabel[item.listingType]}</p>
+            <p className="text-2xl font-extrabold text-primary">{money(item.price)} · {item.listingType ? listingTypeLabel[item.listingType] : 'Tür yok'}</p>
             <p className="whitespace-pre-line text-sm leading-6 text-[#4B5563]">{item.description}</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Fact label="Emlak türü" value={propertyTypeLabel[item.propertyType]} />
+              <Fact label="Emlak türü" value={item.propertyType ? propertyTypeLabel[item.propertyType] : 'Belirtilmemiş'} />
               <Fact label="Brüt alan" value={`${area(item.grossAreaM2)} m²`} />
               <Fact label="Net alan" value={item.netAreaM2 ? `${area(item.netAreaM2)} m²` : 'Belirtilmemiş'} />
-              {residential && <Fact label="Oda" value={`${item.rooms}+${item.livingRooms}`} />}
+              {residential && <Fact label="Oda" value={item.rooms == null ? 'Belirtilmemiş' : `${item.rooms}+${item.livingRooms ?? 0}`} />}
               {residential && <Fact label="Isınma" value={item.heatingType ? heatingLabel[item.heatingType] : 'Belirtilmemiş'} />}
               {residential && <Fact label="Bina yaşı" value={text(item.buildingAge)} />}
               {residential && <Fact label="Kat" value={text(item.floor)} />}
@@ -379,7 +380,7 @@ function ModerationCard({ property }: { property: AdminPropertyDetail }) {
         <ul className="grid gap-1 text-sm text-[#4B5563]">
           {reasons.map((reason) => <li key={reason}>{reasonLabel(reason)}</li>)}
         </ul>
-      ) : <p className="text-sm text-[#4B5563]">Public görünürlüğü kapatan bir neden yok.</p>}
+      ) : <p className="text-sm text-[#4B5563]">Yayını kapatan bir neden yok.</p>}
       <p className="text-sm text-[#4B5563]">Son moderasyon: {property.moderatedAt ? formatUtcDate(property.moderatedAt) : 'Kayıt yok'}</p>
       <p className="break-words text-sm text-[#4B5563]">Gerekçe: {property.moderationReason?.trim() || (property.moderatedAt ? 'Bu kayıtta gerekçe bulunmuyor.' : 'Bu ilanda moderasyon işlemi yok.')}</p>
       <p className="break-all text-xs text-[#4B5563]">İşlemi yapan: {property.moderatedById ?? 'Belirtilmemiş'}</p>

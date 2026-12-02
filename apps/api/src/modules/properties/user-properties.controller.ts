@@ -22,7 +22,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Role } from '../../generated/prisma/enums';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { CreatePropertyDto } from './dto/create-property.dto';
+import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
 import { ListMyPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { OrderPropertyImagesDto } from './dto/order-property-images.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
@@ -41,7 +41,7 @@ export class UserPropertiesController {
   ) {}
 
   @Post()
-  create(@CurrentUser() user: AuthUser, @Body() dto: CreatePropertyDto) {
+  create(@CurrentUser() user: AuthUser, @Body() dto: SavePropertyDraftDto) {
     return this.properties.createForUser(user.id, dto);
   }
 
@@ -76,6 +76,14 @@ export class UserPropertiesController {
     return this.properties.getMineForUser(user.id, id);
   }
 
+  @Post(':id/publish')
+  publish(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.properties.publishForUser(user.id, id);
+  }
+
   @Patch(':id/status')
   status(
     @CurrentUser() user: AuthUser,
@@ -93,12 +101,13 @@ export class UserPropertiesController {
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile() file: { buffer: Buffer; originalname?: string } | undefined,
+    @Body('clientImageId') clientImageId?: string,
   ) {
     if (!file?.buffer) {
       throw new BadRequestException('File is required');
     }
 
-    return this.images.uploadForUser(user.id, id, file);
+    return this.images.uploadForUser(user.id, id, file, clientImageId);
   }
 
   @Patch(':id/images/order')

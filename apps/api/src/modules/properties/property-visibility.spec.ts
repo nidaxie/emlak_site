@@ -32,6 +32,15 @@ describe('property visibility', () => {
     });
   });
 
+  it('keeps a draft listing out of the public catalog', () => {
+    expect(isPubliclyVisible(row({ status: PropertyStatus.DRAFT }))).toBe(
+      false,
+    );
+    expect(
+      visibilityReasonsFor(row({ status: PropertyStatus.DRAFT })),
+    ).toContain(visibilityReason.PROPERTY_DRAFT);
+  });
+
   it('treats an active allowed individual listing as public', () => {
     expect(visibilityReasonsFor(row())).toEqual([]);
     expect(isPubliclyVisible(row())).toBe(true);

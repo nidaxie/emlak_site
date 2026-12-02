@@ -24,11 +24,12 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Role } from '../../generated/prisma/enums';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
-import { CreatePropertyDto } from './dto/create-property.dto';
+import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
 import {
-  ListMyPropertiesQueryDto,
+  ListAgentPropertiesQueryDto,
   ListPublicPropertiesQueryDto,
 } from './dto/list-properties-query.dto';
+import { PropertySummaryQueryDto } from './dto/property-summary-query.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
 import { OrderPropertyImagesDto } from './dto/order-property-images.dto';
 import { UpdatePropertyStatusDto } from './dto/update-property-status.dto';
@@ -46,7 +47,7 @@ export class PropertiesController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.AGENT)
-  create(@CurrentUser() user: AuthUser, @Body() dto: CreatePropertyDto) {
+  create(@CurrentUser() user: AuthUser, @Body() dto: SavePropertyDraftDto) {
     return this.properties.create(user.id, dto);
   }
 
@@ -55,9 +56,19 @@ export class PropertiesController {
   @Roles(Role.AGENT)
   mine(
     @CurrentUser() user: AuthUser,
-    @Query() query: ListMyPropertiesQueryDto,
+    @Query() query: ListAgentPropertiesQueryDto,
   ) {
     return this.properties.listMine(user.id, query);
+  }
+
+  @Get('me/summary')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.AGENT)
+  portfolio(
+    @CurrentUser() user: AuthUser,
+    @Query() query: PropertySummaryQueryDto,
+  ) {
+    return this.properties.portfolioSummary(user.id, query);
   }
 
   @Get('me/files/:fileId')
@@ -87,6 +98,16 @@ export class PropertiesController {
     return this.properties.getMine(user.id, id);
   }
 
+  @Post(':id/publish')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.AGENT)
+  publish(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.properties.publish(user.id, id);
+  }
+
   @Patch(':id/status')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.AGENT)
@@ -108,12 +129,13 @@ export class PropertiesController {
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile() file: { buffer: Buffer; originalname?: string } | undefined,
+    @Body('clientImageId') clientImageId?: string,
   ) {
     if (!file?.buffer) {
       throw new BadRequestException('File is required');
     }
 
-    return this.images.upload(user.id, id, file);
+    return this.images.upload(user.id, id, file, clientImageId);
   }
 
   @Patch(':id/images/order')

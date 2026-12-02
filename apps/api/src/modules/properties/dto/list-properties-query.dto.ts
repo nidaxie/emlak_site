@@ -122,6 +122,47 @@ export class ListMyPropertiesQueryDto {
   limit?: number;
 }
 
+const agentSorts = ['newest', 'oldest', 'price_asc', 'price_desc'] as const;
+
+export class ListAgentPropertiesQueryDto extends ListMyPropertiesQueryDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
+  @IsOptional()
+  @IsEnum(ListingType)
+  listingType?: ListingType;
+
+  @IsOptional()
+  @IsEnum(PropertyType)
+  propertyType?: PropertyType;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  city?: string;
+
+  @IsOptional()
+  @IsEnum(ModerationStatus)
+  moderationStatus?: ModerationStatus;
+
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  publiclyVisible?: 'true' | 'false';
+
+  @IsOptional()
+  @IsIn(agentSorts)
+  sort?: (typeof agentSorts)[number];
+}
+
 function IsAdminDateBound(edge: 'start' | 'end') {
   return ValidateBy({
     name: 'isAdminDateBound',

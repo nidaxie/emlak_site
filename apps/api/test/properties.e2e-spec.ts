@@ -31,17 +31,35 @@ describe('Properties (e2e)', () => {
       .getOrThrow<string>('CORS_ORIGIN')
       .split(',')[0]
       .trim();
+    await removePhaseUsers();
+  });
+
+  async function removePhaseUsers() {
+    const users = await prisma.user.findMany({
+      where: { email: { startsWith: 'phase4-' } },
+      select: { id: true },
+    });
+    const ids = users.map((user) => user.id);
+
+    if (ids.length) {
+      await prisma.favorite.deleteMany({
+        where: { property: { ownerUserId: { in: ids } } },
+      });
+      await prisma.propertyImage.deleteMany({
+        where: { property: { ownerUserId: { in: ids } } },
+      });
+      await prisma.property.deleteMany({
+        where: { ownerUserId: { in: ids } },
+      });
+    }
+
     await prisma.user.deleteMany({
       where: { email: { startsWith: 'phase4-' } },
     });
-  });
+  }
 
   afterAll(async () => {
-    if (prisma) {
-      await prisma.user.deleteMany({
-        where: { email: { startsWith: 'phase4-' } },
-      });
-    }
+    if (prisma) await removePhaseUsers();
 
     await app?.close();
   });
@@ -163,7 +181,7 @@ describe('Properties (e2e)', () => {
     };
   }
 
-  async function postProperty(
+  async function createDraft(
     token: string,
     extra: Record<string, unknown> = {},
   ) {
@@ -177,6 +195,30 @@ describe('Properties (e2e)', () => {
       .post('/api/v1/properties')
       .set('Authorization', `Bearer ${token}`)
       .send({ ...propertyBody(), ...rest, ...place });
+  }
+
+  async function postProperty(
+    token: string,
+    extra: Record<string, unknown> = {},
+  ) {
+    const created = await createDraft(token, extra);
+
+    if (created.status !== 201) return created;
+
+    const id = text(responseData(created).id);
+    const image = await http()
+      .post(`/api/v1/properties/${id}/images`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', jpeg, {
+        filename: 'cover.jpg',
+        contentType: 'image/jpeg',
+      });
+
+    if (image.status !== 201) return image;
+
+    return http()
+      .post(`/api/v1/properties/${id}/publish`)
+      .set('Authorization', `Bearer ${token}`);
   }
 
   it('lets an active agent create a listing and blocks everyone else', async () => {
@@ -251,7 +293,7 @@ describe('Properties (e2e)', () => {
       }),
     ).toBe(0);
     expect(logText).toContain(
-      `property created propertyId=${text(body.id)} userId=${agent.userId}`,
+      `property draft saved propertyId=${text(body.id)} userId=${agent.userId}`,
     );
     expect(logText).not.toContain('Yazir Mahallesi 1');
     logSpy.mockRestore();
@@ -864,7 +906,7 @@ describe('Properties (e2e)', () => {
     const other = await createAgent();
     const user = await createAccount();
     const bare = await createAccount(Role.AGENT);
-    const created = await postProperty(owner.token, { city: label('Cross') });
+    const created = await createDraft(owner.token, { city: label('Cross') });
     const id = text(responseData(created).id);
     const uploaded = await http()
       .post(`/api/v1/properties/${id}/images`)
@@ -950,7 +992,7 @@ describe('Properties (e2e)', () => {
     const owner = await createAgent();
     const other = await createAgent();
     const city = label('Lifecycle');
-    const created = await postProperty(owner.token, {
+    const created = await createDraft(owner.token, {
       city,
       title: 'Lifecycle ilan burada',
     });
@@ -963,7 +1005,7 @@ describe('Properties (e2e)', () => {
     const stored = await prisma.property.findUniqueOrThrow({ where: { id } });
     const mine = await http()
       .get('/api/v1/properties/me')
-      .query({ status: 'ACTIVE' })
+      .query({ status: 'DRAFT' })
       .set('Authorization', `Bearer ${owner.token}`);
     const detail = await http()
       .get(`/api/v1/properties/me/${id}`)
@@ -1008,6 +1050,9 @@ describe('Properties (e2e)', () => {
       where: { propertyId: id, deletedAt: null },
       orderBy: { sortOrder: 'asc' },
     });
+    const published = await http()
+      .post(`/api/v1/properties/${id}/publish`)
+      .set('Authorization', `Bearer ${owner.token}`);
     const hidden = await http()
       .patch(`/api/v1/properties/${id}/status`)
       .set('Authorization', `Bearer ${owner.token}`)
@@ -1074,7 +1119,8 @@ describe('Properties (e2e)', () => {
     expect(stored.sellerType).toBe('AGENT');
     expect(stored.ownerUserId).toBeNull();
     expect(stored.agentProfileId).toBe(owner.profileId);
-    expect(stored.status).toBe('ACTIVE');
+    expect(stored.status).toBe('DRAFT');
+    expect(published.status).toBe(201);
     expect(idsOf(mine)).toEqual(expect.arrayContaining([id]));
     expect(idsOf(mine)).not.toContain(otherId);
     expect(detail.status).toBe(200);
@@ -1160,7 +1206,7 @@ describe('Properties (e2e)', () => {
 
   it('returns the live cover, otherwise the first live image, on the agent list', async () => {
     const owner = await createAgent();
-    const created = await postProperty(owner.token, {
+    const created = await createDraft(owner.token, {
       title: 'Kapak secimi ilani',
     });
     const id = text(responseData(created).id);
@@ -1316,6 +1362,380 @@ describe('Properties (e2e)', () => {
     expect(removedProperty.status).toBe(200);
     expect(hidden.status).toBe(404);
     expect(responseData(hidden).message).toBe('File not found');
+  });
+
+  it('summarizes and filters only the authenticated agent portfolio', async () => {
+    const owner = await createAgent();
+    const other = await createAgent();
+    const admin = await createAccount(Role.ADMIN);
+    const user = await createAccount();
+    const liveTitle = label('Canli');
+    const sold = await postProperty(owner.token, {
+      title: label('Satilan'),
+      price: 10,
+    });
+    const blocked = await postProperty(owner.token, {
+      title: label('Engelli'),
+      price: 20,
+    });
+    const rented = await postProperty(owner.token, {
+      title: label('Kiralanan'),
+      price: 30,
+    });
+    const live = await postProperty(owner.token, {
+      title: liveTitle,
+      price: 40,
+    });
+    const soldId = text(responseData(sold).id);
+    const blockedId = text(responseData(blocked).id);
+    const rentedId = text(responseData(rented).id);
+    const liveId = text(responseData(live).id);
+    const soldStatus = await http()
+      .patch(`/api/v1/properties/${soldId}/status`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ status: 'SOLD' });
+    const rentedStatus = await http()
+      .patch(`/api/v1/properties/${rentedId}/status`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ status: 'RENTED' });
+    const blockedStatus = await http()
+      .patch(`/api/v1/admin/properties/${blockedId}/deactivate`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ reason: 'Yayin kurali ihlali' });
+    const summary = await http()
+      .get('/api/v1/properties/me/summary')
+      .set('Authorization', `Bearer ${owner.token}`);
+    const today = new Date().toISOString().slice(0, 10);
+    const ranged = await http()
+      .get('/api/v1/properties/me/summary')
+      .query({ createdFrom: today, createdTo: today, bucket: 'day' })
+      .set('Authorization', `Bearer ${owner.token}`);
+    const otherSummary = await http()
+      .get('/api/v1/properties/me/summary')
+      .set('Authorization', `Bearer ${other.token}`);
+    const userSummary = await http()
+      .get('/api/v1/properties/me/summary')
+      .set('Authorization', `Bearer ${user.token}`);
+    const visible = await http()
+      .get('/api/v1/properties/me')
+      .query({ publiclyVisible: 'true' })
+      .set('Authorization', `Bearer ${owner.token}`);
+    const blockedList = await http()
+      .get('/api/v1/properties/me')
+      .query({ moderationStatus: 'BLOCKED' })
+      .set('Authorization', `Bearer ${owner.token}`);
+    const found = await http()
+      .get('/api/v1/properties/me')
+      .query({ search: liveTitle, sort: 'price_asc' })
+      .set('Authorization', `Bearer ${owner.token}`);
+    const ordered = await http()
+      .get('/api/v1/properties/me')
+      .query({ sort: 'price_asc', limit: 1, page: 2 })
+      .set('Authorization', `Bearer ${owner.token}`);
+    const foreign = await http()
+      .get('/api/v1/properties/me')
+      .query({ agentProfileId: other.profileId })
+      .set('Authorization', `Bearer ${owner.token}`);
+    const crossRead = await http()
+      .get(`/api/v1/properties/me/${liveId}`)
+      .set('Authorization', `Bearer ${other.token}`);
+    const crossStatus = await http()
+      .patch(`/api/v1/properties/${liveId}/status`)
+      .set('Authorization', `Bearer ${other.token}`)
+      .send({ status: 'INACTIVE' });
+    const hideBlocked = await http()
+      .patch(`/api/v1/properties/${blockedId}/status`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ status: 'INACTIVE' });
+    const republish = await http()
+      .patch(`/api/v1/properties/${blockedId}/status`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ status: 'ACTIVE' });
+    const stillHidden = await http()
+      .get('/api/v1/properties/me')
+      .query({ publiclyVisible: 'true' })
+      .set('Authorization', `Bearer ${owner.token}`);
+
+    expect(soldStatus.status).toBe(200);
+    expect(rentedStatus.status).toBe(200);
+    expect(blockedStatus.status).toBe(200);
+    expect(responseData(summary)).toMatchObject({
+      total: 4,
+      publiclyVisible: 1,
+      inactive: 0,
+      sold: 1,
+      rented: 1,
+      blocked: 1,
+      created: null,
+    });
+    expect(responseData(ranged)).toMatchObject({
+      total: 4,
+      publiclyVisible: 1,
+      blocked: 1,
+    });
+    expect(nested(responseData(ranged).created).total).toBe(4);
+    expect(Array.isArray(nested(responseData(ranged).created).points)).toBe(
+      true,
+    );
+    expect(responseData(otherSummary).total).toBe(0);
+    expect(userSummary.status).toBe(403);
+    expect(idsOf(visible)).toEqual([liveId]);
+    expect(idsOf(blockedList)).toEqual([blockedId]);
+    expect(responseData(blockedList).total).toBe(1);
+    expect(text(listItems(blockedList)[0].moderationReason)).toBe(
+      'Yayin kurali ihlali',
+    );
+    expect(idsOf(found)).toEqual([liveId]);
+    expect(idsOf(ordered)).toEqual([blockedId]);
+    expect(foreign.status).toBe(400);
+    expect(crossRead.status).toBe(404);
+    expect(crossStatus.status).toBe(404);
+    expect(hideBlocked.status).toBe(200);
+    expect(republish.status).toBe(200);
+    expect(responseData(republish).status).toBe('ACTIVE');
+    expect(responseData(republish).moderationStatus).toBe('BLOCKED');
+    expect(idsOf(stillHidden)).toEqual([liveId]);
+  });
+
+  it('publishes a private draft only after a photo and keeps retries on the same row', async () => {
+    const agent = await createAgent();
+    const other = await createAgent();
+    const user = await createAccount();
+    const city = label('DraftGate');
+    const requestId = crypto.randomUUID();
+    const imageKey = crypto.randomUUID();
+    const place = await ensurePlace({ city });
+    const incomplete = await http()
+      .post('/api/v1/properties')
+      .set('Authorization', `Bearer ${agent.token}`)
+      .send({ clientRequestId: requestId, listingType: 'SALE' });
+    const again = await http()
+      .post('/api/v1/properties')
+      .set('Authorization', `Bearer ${agent.token}`)
+      .send({
+        clientRequestId: requestId,
+        ...propertyBody(),
+        ...place,
+        title: 'Taslak ilan basligi',
+      });
+    const id = text(responseData(incomplete).id);
+    const denied = await http()
+      .post(`/api/v1/properties/${id}/publish`)
+      .set('Authorization', `Bearer ${agent.token}`);
+    const hidden = await http().get(`/api/v1/properties/${id}`);
+    const foreign = await http()
+      .get(`/api/v1/properties/me/${id}`)
+      .set('Authorization', `Bearer ${other.token}`);
+    const foreignImage = await http()
+      .post(`/api/v1/properties/${id}/images`)
+      .set('Authorization', `Bearer ${other.token}`)
+      .attach('file', jpeg, { filename: 'x.jpg', contentType: 'image/jpeg' });
+    const bypass = await http()
+      .patch(`/api/v1/properties/${id}/status`)
+      .set('Authorization', `Bearer ${agent.token}`)
+      .send({ status: 'ACTIVE' });
+    const image = await http()
+      .post(`/api/v1/properties/${id}/images`)
+      .set('Authorization', `Bearer ${agent.token}`)
+      .field('clientImageId', imageKey)
+      .attach('file', jpeg, {
+        filename: 'cover.jpg',
+        contentType: 'image/jpeg',
+      });
+    const replay = await http()
+      .post(`/api/v1/properties/${id}/images`)
+      .set('Authorization', `Bearer ${agent.token}`)
+      .field('clientImageId', imageKey)
+      .attach('file', jpeg, {
+        filename: 'cover.jpg',
+        contentType: 'image/jpeg',
+      });
+    const fileId = text(responseData(image).url).split('/').pop();
+    const privateFile = await http().get(`/api/v1/files/${fileId}`);
+    const storedImages = await prisma.propertyImage.count({
+      where: { propertyId: id, deletedAt: null },
+    });
+    const published = await http()
+      .post(`/api/v1/properties/${id}/publish`)
+      .set('Authorization', `Bearer ${agent.token}`);
+    const visible = await http().get(`/api/v1/properties/${id}`);
+    const lastPhoto = await http()
+      .delete(`/api/v1/properties/${id}/images/${text(responseData(image).id)}`)
+      .set('Authorization', `Bearer ${agent.token}`);
+    expect(incomplete.status).toBe(201);
+    expect(responseData(incomplete).status).toBe('DRAFT');
+    expect(again.status).toBe(201);
+    expect(text(responseData(again).id)).toBe(id);
+    expect(text(responseData(again).title)).toBe('Taslak ilan basligi');
+    expect(
+      await prisma.property.count({ where: { clientRequestId: requestId } }),
+    ).toBe(1);
+    expect(denied.status).toBe(400);
+    expect(hidden.status).toBe(404);
+    expect(foreign.status).toBe(404);
+    expect(foreignImage.status).toBe(404);
+    expect(bypass.status).toBe(409);
+    expect(image.status).toBe(201);
+    expect(responseData(image).isCover).toBe(true);
+    expect(replay.status).toBe(201);
+    expect(text(responseData(replay).id)).toBe(text(responseData(image).id));
+    expect(storedImages).toBe(1);
+    expect(privateFile.status).toBe(404);
+    expect(published.status).toBe(201);
+    expect(responseData(published).status).toBe('ACTIVE');
+    expect(visible.status).toBe(200);
+    expect(lastPhoto.status).toBe(409);
+    const owned = await http()
+      .post('/api/v1/user-properties')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({
+        ...propertyBody(),
+        ...place,
+        title: 'Bireysel taslak ilani',
+      });
+    expect(owned.status).toBe(201);
+    expect(responseData(owned).status).toBe('DRAFT');
+    const userId = text(responseData(owned).id);
+    expect(
+      (
+        await http()
+          .get(`/api/v1/properties/me/${userId}`)
+          .set('Authorization', `Bearer ${agent.token}`)
+      ).status,
+    ).toBe(404);
+    expect((await http().get(`/api/v1/properties/${userId}`)).status).toBe(404);
+    await prisma.propertyImage.deleteMany({
+      where: { property: { ownerUserId: user.userId } },
+    });
+    await prisma.property.deleteMany({ where: { ownerUserId: user.userId } });
+  });
+
+  it('keeps a draft when one upload fails and does not publish without a photo', async () => {
+    const agent = await createAgent();
+    const place = await ensurePlace({ city: label('PartialPhoto') });
+    const requestId = crypto.randomUUID();
+    const goodKey = crypto.randomUUID();
+    const created = await http()
+      .post('/api/v1/properties')
+      .set('Authorization', `Bearer ${agent.token}`)
+      .send({
+        clientRequestId: requestId,
+        ...propertyBody(),
+        ...place,
+        title: 'Kismi fotograf ilani',
+      });
+    const id = text(responseData(created).id);
+    const good = await http()
+      .post(`/api/v1/properties/${id}/images`)
+      .set('Authorization', `Bearer ${agent.token}`)
+      .field('clientImageId', goodKey)
+      .attach('file', jpeg, {
+        filename: 'kept.jpg',
+        contentType: 'image/jpeg',
+      });
+    const bad = await http()
+      .post(`/api/v1/properties/${id}/images`)
+      .set('Authorization', `Bearer ${agent.token}`)
+      .field('clientImageId', crypto.randomUUID())
+      .attach('file', Buffer.from('not-an-image'), {
+        filename: 'broken.txt',
+        contentType: 'text/plain',
+      });
+    const replay = await http()
+      .post(`/api/v1/properties/${id}/images`)
+      .set('Authorization', `Bearer ${agent.token}`)
+      .field('clientImageId', goodKey)
+      .attach('file', jpeg, {
+        filename: 'kept.jpg',
+        contentType: 'image/jpeg',
+      });
+    const imageId = text(responseData(good).id);
+    const before = await prisma.property.findUniqueOrThrow({
+      where: { id },
+      select: { status: true },
+    });
+    const liveBefore = await prisma.propertyImage.count({
+      where: { propertyId: id, deletedAt: null },
+    });
+    const [published, removed] = await Promise.all([
+      http()
+        .post(`/api/v1/properties/${id}/publish`)
+        .set('Authorization', `Bearer ${agent.token}`),
+      http()
+        .delete(`/api/v1/properties/${id}/images/${imageId}`)
+        .set('Authorization', `Bearer ${agent.token}`),
+    ]);
+    const after = await prisma.property.findUniqueOrThrow({
+      where: { id },
+      select: { status: true },
+    });
+    const liveAfter = await prisma.propertyImage.count({
+      where: { propertyId: id, deletedAt: null },
+    });
+    expect(created.status).toBe(201);
+    expect(good.status).toBe(201);
+    expect(bad.status).toBe(415);
+    expect(replay.status).toBe(201);
+    expect(text(responseData(replay).id)).toBe(imageId);
+    expect(before.status).toBe('DRAFT');
+    expect(liveBefore).toBe(1);
+    if (liveAfter === 0) expect(after.status).not.toBe('ACTIVE');
+    if (after.status === 'ACTIVE') expect(liveAfter).toBeGreaterThan(0);
+    expect([200, 201, 400, 409]).toContain(published.status);
+    expect([200, 204, 409]).toContain(removed.status);
+    expect(
+      await prisma.property.count({ where: { clientRequestId: requestId } }),
+    ).toBe(1);
+
+    if (after.status !== 'ACTIVE') {
+      const restored = await http()
+        .post(`/api/v1/properties/${id}/images`)
+        .set('Authorization', `Bearer ${agent.token}`)
+        .field('clientImageId', crypto.randomUUID())
+        .attach('file', jpeg, {
+          filename: 'again.jpg',
+          contentType: 'image/jpeg',
+        });
+      const firstPublish = await http()
+        .post(`/api/v1/properties/${id}/publish`)
+        .set('Authorization', `Bearer ${agent.token}`);
+      expect(restored.status).toBe(201);
+      expect(firstPublish.status).toBe(201);
+    }
+
+    const repeated = await http()
+      .post(`/api/v1/properties/${id}/publish`)
+      .set('Authorization', `Bearer ${agent.token}`);
+    const parked = await http()
+      .patch(`/api/v1/properties/${id}/status`)
+      .set('Authorization', `Bearer ${agent.token}`)
+      .send({ status: 'INACTIVE' });
+    const currentImage = await prisma.propertyImage.findFirstOrThrow({
+      where: { propertyId: id, deletedAt: null },
+      select: { id: true },
+    });
+    const [reactivated, deleted] = await Promise.all([
+      http()
+        .patch(`/api/v1/properties/${id}/status`)
+        .set('Authorization', `Bearer ${agent.token}`)
+        .send({ status: 'ACTIVE' }),
+      http()
+        .delete(`/api/v1/properties/${id}/images/${currentImage.id}`)
+        .set('Authorization', `Bearer ${agent.token}`),
+    ]);
+    const finalRow = await prisma.property.findUniqueOrThrow({
+      where: { id },
+      select: { status: true },
+    });
+    const finalImages = await prisma.propertyImage.count({
+      where: { propertyId: id, deletedAt: null },
+    });
+    expect(repeated.status).toBe(201);
+    expect(responseData(repeated).status).toBe('ACTIVE');
+    expect(parked.status).toBe(200);
+    expect([200, 400, 409]).toContain(reactivated.status);
+    expect([200, 204, 409]).toContain(deleted.status);
+    if (finalRow.status === 'ACTIVE') expect(finalImages).toBeGreaterThan(0);
   });
 });
 

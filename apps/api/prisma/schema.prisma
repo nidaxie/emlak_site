@@ -136,6 +136,7 @@ enum PropertyStatus {
   INACTIVE
   SOLD
   RENTED
+  DRAFT
 }
 
 enum ModerationStatus {
@@ -171,29 +172,30 @@ model Property {
   sellerType     PropertySellerType
   ownerUserId    String?            @db.Uuid
   agentProfileId String?            @db.Uuid
-  title          String
-  description    String
-  listingType    ListingType
-  propertyType   PropertyType
+  title          String?
+  description    String?
+  listingType    ListingType?
+  propertyType   PropertyType?
   status           PropertyStatus   @default(ACTIVE)
+  clientRequestId  String?          @db.Uuid
   moderationStatus ModerationStatus @default(ALLOWED)
   moderationReason String?
   moderatedAt      DateTime?
   moderatedById    String?          @db.Uuid
-  price            Decimal          @db.Decimal(14, 2)
+  price            Decimal?         @db.Decimal(14, 2)
   currency       Currency       @default(TRY)
-  grossAreaM2    Decimal        @db.Decimal(10, 2)
+  grossAreaM2    Decimal?       @db.Decimal(10, 2)
   netAreaM2      Decimal?       @db.Decimal(10, 2)
-  rooms          Int
-  livingRooms    Int
+  rooms          Int?
+  livingRooms    Int?
   buildingAge    Int?
   floor          Int?
   totalFloors    Int?
   heatingType    HeatingType?
-  cityId         String         @db.Uuid
-  districtId     String         @db.Uuid
-  neighborhoodId String         @db.Uuid
-  address        String
+  cityId         String?        @db.Uuid
+  districtId     String?        @db.Uuid
+  neighborhoodId String?        @db.Uuid
+  address        String?
   latitude       Decimal?       @db.Decimal(9, 6)
   longitude      Decimal?       @db.Decimal(9, 6)
   location       Unsupported("geography(Point, 4326)")? @default(dbgenerated("(st_setsrid(st_makepoint((0)::double precision, (0)::double precision), 4326))::geography"))
@@ -207,9 +209,9 @@ model Property {
   deletedAt      DateTime?
   ownerUser      User?          @relation("IndividualPropertyOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   agentProfile   AgentProfile?  @relation(fields: [agentProfileId], references: [id], onDelete: Cascade)
-  city           City           @relation(fields: [cityId], references: [id], onDelete: Restrict)
-  district       District       @relation(fields: [districtId], references: [id], onDelete: Restrict)
-  neighborhood   Neighborhood   @relation(fields: [neighborhoodId], references: [id], onDelete: Restrict)
+  city           City?          @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  district       District?      @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  neighborhood   Neighborhood?  @relation(fields: [neighborhoodId], references: [id], onDelete: Restrict)
   images         PropertyImage[]
   favorites      Favorite[]
 
@@ -296,8 +298,9 @@ model PropertyImage {
   id         String     @id @default(uuid()) @db.Uuid
   propertyId String     @db.Uuid
   fileId     String     @unique @db.Uuid
-  sortOrder  Int
-  isCover    Boolean    @default(false)
+  sortOrder     Int
+  isCover       Boolean    @default(false)
+  clientImageId String?    @db.Uuid
   createdAt  DateTime   @default(now())
   deletedAt  DateTime?
   property   Property   @relation(fields: [propertyId], references: [id], onDelete: Cascade)

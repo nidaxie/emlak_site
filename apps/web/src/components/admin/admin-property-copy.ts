@@ -11,6 +11,7 @@ export const propertyStatusLabel: Record<PropertyStatus, string> = {
   INACTIVE: 'Pasif',
   SOLD: 'Satıldı',
   RENTED: 'Kiralandı',
+  DRAFT: 'Taslak',
 };
 
 export const propertyTypeLabel: Record<PropertyType, string> = {
@@ -35,6 +36,7 @@ export const visibilityReasonLabel: Record<PropertyVisibilityReason, string> = {
   AGENT_PROFILE_SUSPENDED: 'Emlakçı profili askıda.',
   AGENT_ACCOUNT_INACTIVE: 'Emlakçı kullanıcı hesabı pasif.',
   PROPERTY_DELETED: 'İlan silinmiş.',
+  PROPERTY_DRAFT: 'İlan taslak durumunda.',
 };
 
 export function reasonLabel(code: string) {

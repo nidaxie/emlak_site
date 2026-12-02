@@ -30,6 +30,7 @@ import type {
   AuditLogListQuery,
   AuditSummaryQuery,
   FavoriteListResponse,
+  AgentPortfolioQuery,
   MyPropertyListQuery,
   PaginatedResponse,
   PropertyCard,
@@ -42,6 +43,7 @@ export const keys = {
   publicProperties: (q: PublicPropertyListQuery) => ['properties', q] as const,
   property: (id: string) => ['property', id] as const,
   myProperties: (q: MyPropertyListQuery) => ['my-properties', q] as const,
+  agentPortfolio: (q: AgentPortfolioQuery) => ['agent-portfolio', q] as const,
   myProperty: (id: string) => ['my-property', id] as const,
   userProperties: (q: MyPropertyListQuery) => ['user-properties', q] as const,
   userProperty: (id: string) => ['user-property', id] as const,
@@ -183,6 +185,13 @@ export const useMineProperties = (q: MyPropertyListQuery, enabled = true) =>
   useQuery({
     queryKey: keys.myProperties(q),
     queryFn: () => propertiesApi.getMyProperties(q),
+    enabled,
+  });
+
+export const useAgentPortfolio = (q: AgentPortfolioQuery, enabled = true) =>
+  useQuery({
+    queryKey: keys.agentPortfolio(q),
+    queryFn: () => propertiesApi.getMyPortfolio(q),
     enabled,
   });
 
@@ -368,6 +377,7 @@ export const useInvalidateMarketplace = () => {
   const qc = useQueryClient();
   return (propertyId?: string) => {
     qc.invalidateQueries({ queryKey: ['my-properties'] });
+    qc.invalidateQueries({ queryKey: ['agent-portfolio'] });
     qc.invalidateQueries({ queryKey: ['properties'] });
     qc.invalidateQueries({ queryKey: ['agent-properties'] });
     qc.invalidateQueries({ queryKey: ['favorites'] });

@@ -16,6 +16,8 @@ import {
   setUnauthorizedHandler,
   subscribeAccessToken,
 } from '@/lib/api-client';
+import { clearAdminListMemory } from '@/components/admin/admin-list-memory';
+import { clearAgentListMemory } from '@/components/agent/agent-list-memory';
 import { isMockDataEnabled } from '@/lib/data-mode';
 import { authService } from '@/services/auth';
 import type {
@@ -63,7 +65,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const hadUser = Boolean(userRef.current);
         setUser(null);
         setTokenState(null);
-        if (hadUser) queryClient.clear();
+        if (hadUser) {
+          void queryClient.cancelQueries();
+          queryClient.clear();
+          clearAdminListMemory();
+          clearAgentListMemory();
+        }
       }
     });
 
@@ -74,7 +81,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           userRef.current &&
           (userRef.current.id !== next.id || userRef.current.role !== next.role)
         ) {
+          void queryClient.cancelQueries();
           queryClient.clear();
+          clearAdminListMemory();
+          clearAgentListMemory();
         }
         setUser(next);
         setTokenState(session.accessToken);
@@ -127,7 +137,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const res = await authService.login(data);
         setAccessToken(res.accessToken);
         setUser(res.user);
+        await queryClient.cancelQueries();
         queryClient.clear();
+        clearAdminListMemory();
+        clearAgentListMemory();
         return res;
       },
       register: async (data) => {
@@ -145,7 +158,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } finally {
           setAccessToken(null);
           setUser(null);
+          await queryClient.cancelQueries();
           queryClient.clear();
+          clearAdminListMemory();
+          clearAgentListMemory();
         }
       },
       syncUser: (profile) => {
