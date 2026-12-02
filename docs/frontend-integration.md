@@ -1146,3 +1146,5 @@ Detay galerisi `images[].adminUrl` yerine `images[].fileId` ile aynı private uc
 İlan durumu, moderasyon ve public görünürlük ayrı etiketlerdir. `ACTIVE` tek başına yayında anlamına gelmez. `visibilityReasons` backend kodlarından okunur. Audit bağlantısı `/admin/audit-logs?entityType=PROPERTY&entityId=` şeklindedir. Bu ekranın ilk istekte URL filtresini uygulamaması FAZ 3.6 borcudur.
 
 Cache temizliği `queryClient.clear()` kullanmaz. Moderasyon ve silme `admin-properties`, `admin-property-summary`, `admin-property`, kullanıcı, emlakçı, public ilan, favori, owner ve audit anahtarlarını yeniler.
+
+FAZ 3.5.2 kapanışı izole ortamda doğrulandı. Bireysel ve profesyonel block/unblock, public 404, admin private blob, gerekçeli soft-delete, sayfa 2, URL filtrelerinin ilk liste isteği ve başarısız mutation sonrası sahte başarı olmaması geçti. Geliştirme veritabanı değişmedi. Hazards lint, eksik deprem tabloları ve guardsuz hazards ucu açık borçtur.

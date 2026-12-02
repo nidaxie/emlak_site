@@ -52,7 +52,7 @@ Bütün `/admin/properties` yolları aktif `ADMIN` ister. Oturumsuz `401`, `USER
 
 Yanıt `{ items, page, limit, total }`. Varsayılan sıra `createdAt DESC, id DESC`. `limit` en fazla 100. Varsayılan sayfa silinmemiş kayıtlardır. `deleted=true` yalnız silinmiş kayıtları döndürür ve bu toplam normal toplama karışmaz.
 
-Filtreler birlikte AND olur. Arama alanları OR olur: başlık, UUID, bireysel ad/soyad/e-posta, firma adı, emlakçı kullanıcısının adı/soyadı/e-postası. Arama trim edilir, en fazla 120 karakterdir ve en fazla dört kelimeye ayrılır. Ad ve soyad ters sırada da aranır.
+Filtreler birlikte AND olur. Arama alanları OR olur: başlık, UUID, bireysel ad/soyad/e-posta, firma adı, emlakçı kullanıcısının adı/soyadı/e-postası. Arama trim edilir, en fazla 120 karakterdir ve en fazla dört kelimeye ayrılır. Ad ve soyad ters sırada da aranır. Dört kelime sınırı içinde her bölme noktası denenir. `Mehmet Ali` ad ve `Yilmaz` soyad, `Mehmet Ali Yilmaz` aramasıyla eşleşir.
 
 Korunan filtreler: `ownerUserId`, `agentUserId`. Ek filtreler: `search`, `sellerType`, `status`, `moderationStatus`, `publiclyVisible`, `listingType`, `propertyType`, `city`, `cityId`, `districtId`, `neighborhoodId`, `agentProfileId`, `createdFrom`, `createdTo`, `minPrice`, `maxPrice`, `page`, `limit`, `sort`. `sort` yalnız `newest` kabul eder. Geçersiz enum, UUID, tarih, ters tarih, ters fiyat ve limit `400` döner.
 
