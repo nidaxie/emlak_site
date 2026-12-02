@@ -716,6 +716,7 @@ export interface AdminAgentApplication extends AgentApplication {
 export interface AdminAgentApplicationListQuery extends PageQuery {
   search?: string;
   status?: ApplicationStatus;
+  submitted?: boolean;
   city?: string;
   district?: string;
   userId?: string;
@@ -866,9 +867,101 @@ export interface AuditLog {
   createdAt: string;
 }
 
+export type AuditModule = 'USER' | 'AGENT' | 'PROPERTY';
+
+export interface AdminAuditActor {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  role: 'USER' | 'AGENT' | 'ADMIN' | null;
+  isActive: boolean | null;
+  found: boolean;
+}
+
+export interface AdminAuditPropertyRef {
+  id: string;
+  title: string | null;
+  found: boolean;
+  deleted: boolean;
+}
+
+export interface AdminAuditApplicationRef {
+  id: string;
+  companyName: string;
+  found: boolean;
+}
+
+export interface AdminAuditTarget {
+  found: boolean;
+  deleted: boolean;
+  label: string | null;
+  documentType: string | null;
+  property: AdminAuditPropertyRef | null;
+  application: AdminAuditApplicationRef | null;
+}
+
+export interface AdminAuditChange {
+  field: 'moderationStatus' | 'isActive';
+  previous: string | boolean;
+  next: string | boolean;
+}
+
+export interface AdminAuditEntry extends AuditLog {
+  module: AuditModule | 'other';
+  actor: AdminAuditActor;
+  target: AdminAuditTarget;
+  reason: string | null;
+  changes: AdminAuditChange[];
+  related: {
+    propertyId: string | null;
+    applicationId: string | null;
+  };
+}
+
 export interface AuditLogListQuery extends PageQuery {
+  search?: string;
+  action?: AuditAction;
+  module?: AuditModule;
+  actorUserId?: string;
   entityType?: string;
   entityId?: string;
+  includeRelated?: boolean;
+  reason?: string;
+  createdFrom?: string;
+  createdTo?: string;
+}
+
+export interface AuditSummaryQuery {
+  createdFrom?: string;
+  createdTo?: string;
+  bucket?: 'day' | 'month';
+}
+
+export interface AuditSummary {
+  total: number;
+  today: number;
+  last7Days: number;
+  modules: Record<AuditModule | 'other', number>;
+  actions: Array<{ action: AuditAction; count: number }>;
+  actors: {
+    items: Array<{
+      actorUserId: string;
+      firstName: string | null;
+      lastName: string | null;
+      role: 'USER' | 'AGENT' | 'ADMIN' | null;
+      isActive: boolean | null;
+      found: boolean;
+      count: number;
+    }>;
+    otherCount: number;
+  };
+  created: {
+    from: string;
+    to: string;
+    bucket: 'day' | 'month';
+    total: number;
+    points: Array<{ bucketStart: string; count: number }>;
+  } | null;
 }
 
 export interface HealthResponse {

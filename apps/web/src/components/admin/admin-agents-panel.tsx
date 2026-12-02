@@ -51,10 +51,13 @@ function countText(value: number) {
 export function AdminAgentsPanel() {
   const search = useSearch();
   const [, navigate] = useLocation();
+  const initialProfile = new URLSearchParams(search).get('isActive');
   const userId = new URLSearchParams(search).get('userId') ?? '';
   const [searchInput, setSearchInput] = useState('');
   const [query, setQuery] = useState('');
-  const [profileActive, setProfileActive] = useState<'' | 'true' | 'false'>('');
+  const [profileActive, setProfileActive] = useState<'' | 'true' | 'false'>(
+    initialProfile === 'true' || initialProfile === 'false' ? initialProfile : '',
+  );
   const [accountActive, setAccountActive] = useState<'' | 'true' | 'false'>('');
   const [city, setCity] = useState('');
   const [district, setDistrict] = useState('');

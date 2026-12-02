@@ -126,7 +126,7 @@ Auth sütunu:
 
 | Method | Path                                                  | Auth   | Role    | Request                          | Response                                           | Purpose         |
 | ------ | ----------------------------------------------------- | ------ | ------- | -------------------------------- | -------------------------------------------------- | --------------- |
-| GET    | `/admin/agent-applications`                           | Bearer | `ADMIN` | `search`, `status`, `city`, `district`, `userId`, `createdFrom`, `createdTo`, `page`, `limit` | `PaginatedResponse<AdminAgentApplicationListItem>` | Başvuru listesi |
+| GET    | `/admin/agent-applications`                           | Bearer | `ADMIN` | `search`, `status`, `submitted`, `city`, `district`, `userId`, `createdFrom`, `createdTo`, `page`, `limit` | `PaginatedResponse<AdminAgentApplicationListItem>` | `submitted=true` yalnız gönderilmiş başvuruları `submittedAt` azalan sıralar. Varsayılan sıra değişmez. |
 | GET    | `/admin/agent-applications/summary`                   | Bearer | `ADMIN` | `createdFrom`, `createdTo`, `bucket` birlikte veya hiçbiri | `AdminAgentApplicationSummary` | Durum sayaçları ve oluşturulma serisi |
 | GET    | `/admin/agent-applications/:id`                       | Bearer | `ADMIN` | —                                | `AdminAgentApplication`                            | Başvuru detayı  |
 | GET    | `/admin/agent-applications/:id/documents`             | Bearer | `ADMIN` | —                                | `AgentApplicationDocument[]`                       | Belge listesi   |
@@ -161,4 +161,6 @@ Auth sütunu:
 
 | Method | Path                | Auth   | Role    | Request             | Response                      | Purpose           |
 | ------ | ------------------- | ------ | ------- | ------------------- | ----------------------------- | ----------------- |
-| GET    | `/admin/audit-logs` | Bearer | `ADMIN` | `AuditLogListQuery` | `PaginatedResponse<AuditLog>` | Salt okunur audit |
+| GET    | `/admin/audit-logs` | Bearer | `ADMIN` | `AuditLogListQuery` | `PaginatedResponse<AdminAuditEntry>` | Salt okunur liste |
+| GET    | `/admin/audit-logs/summary` | Bearer | `ADMIN` | `AuditSummaryQuery` | `AuditSummary` | Kartlar ve işlem yoğunluğu |
+| GET    | `/admin/audit-logs/:id` | Bearer | `ADMIN` | UUID | `AdminAuditEntry` | Salt okunur detay |

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useSearch } from 'wouter';
 import { UserCheck, UserRound, UserX, Users } from 'lucide-react';
 import {
   ActivityBarChart,
@@ -71,10 +71,13 @@ function populationIssues(summary: AdminUserSummary) {
 }
 
 export function AdminUsersPanel() {
+  const initialActive = new URLSearchParams(useSearch()).get('isActive');
   const [emailInput, setEmailInput] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'' | Role>('');
-  const [active, setActive] = useState<'' | 'true' | 'false'>('');
+  const [active, setActive] = useState<'' | 'true' | 'false'>(
+    initialActive === 'true' || initialActive === 'false' ? initialActive : '',
+  );
   const [createdFrom, setCreatedFrom] = useState('');
   const [createdTo, setCreatedTo] = useState('');
   const [page, setPage] = useState(1);

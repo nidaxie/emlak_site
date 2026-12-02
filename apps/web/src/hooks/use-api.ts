@@ -28,6 +28,7 @@ import type {
   AdminUserSummaryQuery,
   AgentProfileStatusRequest,
   AuditLogListQuery,
+  AuditSummaryQuery,
   FavoriteListResponse,
   MyPropertyListQuery,
   PaginatedResponse,
@@ -80,6 +81,9 @@ export const keys = {
   adminPropertyFile: (propertyId: string, fileId: string) =>
     ['admin-property-file', propertyId, fileId] as const,
   adminAuditLogs: (q: AuditLogListQuery) => ['admin-audit-logs', q] as const,
+  adminAuditSummary: (q: AuditSummaryQuery) =>
+    ['admin-audit-summary', q] as const,
+  adminAuditEntry: (id: string) => ['admin-audit-entry', id] as const,
 };
 
 export const useProperties = (q: PublicPropertyListQuery) =>
@@ -449,7 +453,9 @@ export const useUpdateAdminAgentStatus = (id: string, slug?: string) => {
       void qc.invalidateQueries({ queryKey: ['admin-user-summary'] });
       void qc.invalidateQueries({ queryKey: ['admin-properties'] });
       void qc.invalidateQueries({ queryKey: ['admin-property'] });
+      void qc.invalidateQueries({ queryKey: ['admin-property-summary'] });
       void qc.invalidateQueries({ queryKey: ['admin-audit-logs'] });
+      void qc.invalidateQueries({ queryKey: ['admin-audit-summary'] });
       if (slug) void qc.invalidateQueries({ queryKey: keys.agent(slug) });
       void qc.invalidateQueries({ queryKey: ['agent-properties'] });
       void qc.invalidateQueries({ queryKey: ['properties'] });
@@ -543,6 +549,7 @@ export function invalidateAdminPropertySurfaces(
   void qc.invalidateQueries({ queryKey: ['admin-agent'] });
   void qc.invalidateQueries({ queryKey: ['admin-agent-summary'] });
   void qc.invalidateQueries({ queryKey: ['admin-audit-logs'] });
+  void qc.invalidateQueries({ queryKey: ['admin-audit-summary'] });
   void qc.invalidateQueries({ queryKey: ['properties'] });
   void qc.invalidateQueries({ queryKey: ['property'] });
   void qc.invalidateQueries({ queryKey: ['agent-properties'] });
@@ -563,4 +570,18 @@ export const useAdminAudit = (q: AuditLogListQuery, enabled = true) =>
     queryKey: keys.adminAuditLogs(q),
     queryFn: () => adminAuditApi.getAuditLogs(q),
     enabled,
+  });
+
+export const useAdminAuditSummary = (q: AuditSummaryQuery, enabled = true) =>
+  useQuery({
+    queryKey: keys.adminAuditSummary(q),
+    queryFn: () => adminAuditApi.getSummary(q),
+    enabled,
+  });
+
+export const useAdminAuditEntry = (id: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.adminAuditEntry(id),
+    queryFn: () => adminAuditApi.getAuditLog(id),
+    enabled: enabled && !!id,
   });

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useRoute } from 'wouter';
 import { ArrowLeft, Building2, FileText, MapPin, Phone, ShieldCheck, UserRound } from 'lucide-react';
 import { ChartMessage, InitialsAvatar, personName } from '@/components/admin/admin-charts';
+import { auditHistoryHref } from '@/components/admin/audit-labels';
 import { adminPalette, applicationStatusColor } from '@/components/admin/palette';
 import { formatUtcDate } from '@/components/admin/utc-range';
 import { ErrorState, inputClass, labels } from '@/components/market-ui';
@@ -88,7 +89,9 @@ export function AdminApplicationDetailPanel() {
       queryClient.invalidateQueries({ queryKey: ['admin-user-summary'] }),
       queryClient.invalidateQueries({ queryKey: ['admin-user'] }),
       queryClient.invalidateQueries({ queryKey: ['admin-agents'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin-agent-summary'] }),
       queryClient.invalidateQueries({ queryKey: ['admin-audit-logs'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin-audit-summary'] }),
     ]);
   };
 
@@ -274,6 +277,7 @@ function Summary({ record }: { record: AdminAgentApplication }) {
           <p className="mt-1 text-sm text-[#4B5563]">Vergi numarası: <span className="font-mono">{record.taxNumber}</span></p>
           {record.submittedAt && <p className="mt-1 text-sm text-[#4B5563]">İncelemeye gönderilme: {formatUtcDate(record.submittedAt)}</p>}
           <p className="mt-1 text-sm text-[#4B5563]">İnceleyen: {record.reviewedBy ? personName(record.reviewedBy) : 'Kayıtlı inceleyen yok'}</p>
+          <Link href={auditHistoryHref('AGENT_APPLICATION', record.id)} className="mt-3 inline-flex text-sm font-bold text-primary">İşlem kayıtları</Link>
         </div>
         <span className="w-fit rounded-full px-3 py-1 text-xs font-semibold text-white" data-testid="badge-admin-app-status" style={{ background: applicationStatusColor[record.status] }}>{statusLabels[record.status]}</span>
       </div>

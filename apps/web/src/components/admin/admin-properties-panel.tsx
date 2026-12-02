@@ -137,8 +137,14 @@ export function AdminPropertiesPanel() {
   const [limit, setLimit] = useState(20);
   const [sellerType, setSellerType] = useState('');
   const [status, setStatus] = useState('');
-  const [moderationStatus, setModerationStatus] = useState('');
-  const [publiclyVisible, setPubliclyVisible] = useState('');
+  const initialModeration = url.get('moderationStatus');
+  const initialVisible = url.get('publiclyVisible');
+  const [moderationStatus, setModerationStatus] = useState(
+    initialModeration === 'ALLOWED' || initialModeration === 'BLOCKED' ? initialModeration : '',
+  );
+  const [publiclyVisible, setPubliclyVisible] = useState(
+    initialVisible === 'true' || initialVisible === 'false' ? initialVisible : '',
+  );
   const [listingType, setListingType] = useState('');
   const [propertyType, setPropertyType] = useState('');
   const [cityId, setCityId] = useState('');

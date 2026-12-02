@@ -4,7 +4,7 @@ import { Route, Switch, Link, useLocation, useRoute, useSearch, Router as Wouter
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useForm, type RegisterOptions } from 'react-hook-form';
 import { AuthProvider, useAuth } from '@/hooks/auth-context';
-import { keys, useAgent, useAgentProperties, useApplication, useApplicationDocs, useApiCities, useApiDistricts, useApiNeighborhoods, useCities, useDistricts, useFavorites, useInvalidateMarketplace, useInvalidateUserProperties, useMineProperties, useMineProperty, useMyAgentProfile, useMyUserProperties, useMyUserProperty, useNeighborhoods, useProperties, useProperty, useToggleFavorite, useAdminUsers, useAdminAgents, useAdminApps, useAdminProperties, useAdminAudit, useMe } from '@/hooks/use-api';
+import { keys, useAgent, useAgentProperties, useApplication, useApplicationDocs, useApiCities, useApiDistricts, useApiNeighborhoods, useCities, useDistricts, useFavorites, useInvalidateMarketplace, useInvalidateUserProperties, useMineProperties, useMineProperty, useMyAgentProfile, useMyUserProperties, useMyUserProperty, useNeighborhoods, useProperties, useProperty, useToggleFavorite, useMe } from '@/hooks/use-api';
 import { agentsApi, applicationsApi, propertiesApi, propertyImagesApi, userPropertiesApi, usersApi } from '@/services/api';
 import { ApiRequestError, fileUrl, request } from '@/lib/api-client';
 import { EmptyState, ErrorState, labels, money, area, Pagination, PropertyCardView, SectionTitle, SkeletonGrid, inputClass } from '@/components/market-ui';
@@ -16,8 +16,6 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { DATA_MODE } from '@/lib/data-mode';
 import { YuvaLogo } from '@/components/yuva-logo';
-import { AdminEarthquakeSync } from '@/components/admin/admin-earthquake-sync';
-import { AdminEarthquakeAnalysis } from '@/components/admin/admin-earthquake-analysis';
 
 const AdminUsersPanel = lazy(() =>
   import('@/components/admin/admin-users-panel').then((module) => ({
@@ -57,6 +55,16 @@ const AdminPropertiesPanel = lazy(() =>
 const AdminPropertyDetailPanel = lazy(() =>
   import('@/components/admin/admin-property-detail-panel').then((module) => ({
     default: module.AdminPropertyDetailPanel,
+  })),
+);
+const AdminAuditPanel = lazy(() =>
+  import('@/components/admin/admin-audit-panel').then((module) => ({
+    default: module.AdminAuditPanel,
+  })),
+);
+const AdminDashboardPanel = lazy(() =>
+  import('@/components/admin/admin-dashboard-panel').then((module) => ({
+    default: module.AdminDashboardPanel,
   })),
 );
 
@@ -1965,27 +1973,10 @@ function AdminLayout({ children }: { children: ReactNode }) {
 }
 function AdminHome() {
   const isMock=DATA_MODE==='mock';
-  const users=useAdminUsers({page:1,limit:1},!isMock);
-  const pendingApps=useAdminApps({page:1,limit:1,status:'PENDING'},!isMock);
-  const agents=useAdminAgents({page:1,limit:1},!isMock);
-  const properties=useAdminProperties({page:1,limit:1,deleted:'false'},!isMock);
-  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Yönetim panelini kullanmak için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/>
-    
-  </AdminLayout>;
-  return <AdminLayout>
-    <div className="surface p-8"><p className="text-xs font-bold uppercase tracking-widest text-primary">Yönetim alanı</p><h2 className="mt-2 font-display text-3xl font-extrabold">Merhaba</h2><p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Kullanıcıları, emlakçı başvurularını ve ilan moderasyonunu buradan yönetin. Yalnızca gerçek liste toplamları gösterilir; tahmini metrik üretilmez.</p></div>
-    <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <div className="surface p-5"><small className="text-xs text-muted-foreground">Toplam kullanıcı</small><p className="mt-1 text-3xl font-extrabold" data-testid="stat-admin-users">{users.data?.total??'—'}</p><small className="text-xs text-muted-foreground">Kayıtlı tüm hesaplar</small></div>
-      <div className="surface p-5"><small className="text-xs text-muted-foreground">Bekleyen başvuru</small><p className="mt-1 text-3xl font-extrabold" data-testid="stat-admin-pending-apps">{pendingApps.data?.total??'—'}</p><small className="text-xs text-muted-foreground">İnceleme bekleyen (PENDING)</small></div>
-      <div className="surface p-5"><small className="text-xs text-muted-foreground">Kayıtlı emlakçı</small><p className="mt-1 text-3xl font-extrabold" data-testid="stat-admin-agents">{agents.data?.total??'—'}</p><small className="text-xs text-muted-foreground">Onaylı emlakçı profilleri</small></div>
-      <div className="surface p-5"><small className="text-xs text-muted-foreground">Silinmemiş ilanlar</small><p className="mt-1 text-3xl font-extrabold" data-testid="stat-admin-properties">{properties.data?.total??'—'}</p><small className="text-xs text-muted-foreground">Moderasyon kapsamındaki kayıtlar</small></div>
-    </div>
-    <div className="mt-5 grid gap-3 sm:grid-cols-2">
-      {[['/admin/kullanicilar','Kullanıcıları incele','Hesap rolü ve aktiflik durumlarını görüntüleyin.'],['/admin/basvurular','Başvuruları incele','Yeni emlakçı başvurularını değerlendirin.'],['/admin/emlakcilar','Emlakçı kayıtları','Hesap ve profil durumlarını ayrı ayrı yönetin.'],['/admin/ilanlar','İlan moderasyonu','İlanları gözden geçirin ve gerektiğinde müdahale edin.'],['/admin/audit-logs','Audit kayıtları','Yönetim değişikliklerini salt okunur görüntüleyin.']].map(([href,label,text])=><Link key={href} href={href} className="surface p-5 transition hover:-translate-y-0.5 hover:border-primary"><h3 className="font-bold">{label} <ArrowRight className="inline" size={15}/></h3><p className="mt-2 text-sm text-muted-foreground">{text}</p></Link>)}
-    </div>
-  <AdminEarthquakeSync />
-  <AdminEarthquakeAnalysis />
-  </AdminLayout>;
+  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Yönetim panelini kullanmak için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
+  // FAZ 3.7 temporary: do not mount AdminEarthquakeSync or AdminEarthquakeAnalysis here.
+  // Their files stay intact. Restore by rendering those two components inside this layout.
+  return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminDashboardPanel/></Suspense></AdminLayout>;
 }
 function AdminUsersPage() {
   const isMock=DATA_MODE==='mock';
@@ -2037,44 +2028,8 @@ function AdminPropertyDetailPage() {
 }
 function AdminAuditPage() {
   const isMock=DATA_MODE==='mock';
-  const search=useSearch();
-  const [entityType,setEntityType]=useState(''),[entityId,setEntityId]=useState(''),[page,setPage]=useState(1);
-  useEffect(()=>{
-    const params=new URLSearchParams(search);
-    const nextType=params.get('entityType');
-    const nextId=params.get('entityId');
-    if(nextType)setEntityType(nextType);
-    if(nextId)setEntityId(nextId);
-  },[search]);
-  const validUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(entityId.trim());
-  const q=useAdminAudit({
-    page,
-    limit:20,
-    ...(entityType?{entityType}:{}),
-    ...(validUuid?{entityId:entityId.trim()}:{}),
-  },!isMock);
   if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Audit kayıtlarını görüntülemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
-  return <AdminLayout>
-    <SectionTitle eyebrow="İzlenebilirlik" title="İşlem kayıtları" description="Yönetim eylemleri salt okunur biçimde listelenir."/>
-    <div className="surface mb-4 grid gap-3 p-4 sm:grid-cols-2">
-      <select className={inputClass} aria-label="Varlık türü filtresi" data-testid="select-admin-audit-entityType" value={entityType} onChange={e=>{setEntityType(e.target.value);setPage(1);}}>
-        <option value="">Tüm varlık türleri</option>
-        {['USER','AGENT_APPLICATION','AGENT_APPLICATION_DOCUMENT','AGENT_PROFILE','PROPERTY','PROPERTY_IMAGE'].map(t=><option key={t} value={t}>{t}</option>)}
-      </select>
-      <input className={inputClass} placeholder="Varlık UUID filtresi (tam UUID)" data-testid="input-admin-audit-entityId" value={entityId} onChange={e=>{setEntityId(e.target.value);setPage(1);}}/>
-    </div>
-    {entityId.trim()&&!validUuid&&<p className="mb-3 text-xs text-muted-foreground">Varlık kimliği filtresi yalnızca geçerli bir UUID girildiğinde uygulanır.</p>}
-    {q.isLoading?<div className="surface p-6"><div className="skeleton h-48"/></div>:q.error?<ErrorState retry={()=>q.refetch()} message={showError(q.error)}/>:q.data?.items.length?<>
-      <div className="surface overflow-x-auto">
-        <table className="data-table">
-          <thead><tr><th>Eylem</th><th>Varlık</th><th>Varlık kimliği</th><th>İşlemi yapan</th><th>Tarih</th></tr></thead>
-          <tbody>{q.data.items.map(log=><tr key={log.id} data-testid={`row-admin-audit-${log.id}`}><td><b>{log.action}</b></td><td>{log.entityType}</td><td><code className="text-xs">{log.entityId}</code></td><td><code className="text-xs">{log.actorUserId}</code></td><td>{new Date(log.createdAt).toLocaleString('tr-TR')}</td></tr>)}</tbody>
-        </table>
-      </div>
-      {q.data.items.map(log=>log.metadata&&<details key={`meta-${log.id}`} className="surface mt-2 p-4"><summary className="cursor-pointer text-sm font-semibold">Ek bilgiler · {log.action}</summary><pre className="mt-3 overflow-auto rounded-lg bg-muted p-3 text-xs">{JSON.stringify(log.metadata,null,2)}</pre></details>)}
-      <Pagination page={q.data.page} limit={q.data.limit} total={q.data.total} onChange={setPage}/>
-    </>:<EmptyState title="İşlem kaydı yok" text="Kayıtlar oluştuğunda burada görünür."/>}
-  </AdminLayout>;
+  return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminAuditPanel/></Suspense></AdminLayout>;
 }
 
 function HowToListPage() {

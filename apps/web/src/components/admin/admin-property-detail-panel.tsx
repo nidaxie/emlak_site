@@ -383,7 +383,7 @@ function ModerationCard({ property }: { property: AdminPropertyDetail }) {
       <p className="text-sm text-[#4B5563]">Son moderasyon: {property.moderatedAt ? formatUtcDate(property.moderatedAt) : 'Kayıt yok'}</p>
       <p className="break-words text-sm text-[#4B5563]">Gerekçe: {property.moderationReason?.trim() || (property.moderatedAt ? 'Bu kayıtta gerekçe bulunmuyor.' : 'Bu ilanda moderasyon işlemi yok.')}</p>
       <p className="break-all text-xs text-[#4B5563]">İşlemi yapan: {property.moderatedById ?? 'Belirtilmemiş'}</p>
-      <Link className="text-sm font-semibold text-primary" href={`/admin/audit-logs?entityType=PROPERTY&entityId=${property.id}`}>İşlem kayıtları</Link>
+      <Link className="text-sm font-semibold text-primary" href={`/admin/audit-logs?entityType=PROPERTY&entityId=${property.id}&includeRelated=true`}>İşlem kayıtları</Link>
     </section>
   );
 }
@@ -395,7 +395,7 @@ function Timeline({ property }: { property: AdminPropertyDetail }) {
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-display text-xl font-bold">Yönetim geçmişi</h3>
         {events && events.total > events.items.length && (
-          <Link className="text-sm font-semibold text-primary" href={`/admin/audit-logs?entityType=PROPERTY&entityId=${property.id}`}>
+          <Link className="text-sm font-semibold text-primary" href={`/admin/audit-logs?entityType=PROPERTY&entityId=${property.id}&includeRelated=true`}>
             Tüm kayıtlar ({events.total})
           </Link>
         )}

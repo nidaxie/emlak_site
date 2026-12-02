@@ -89,7 +89,9 @@ export function AdminUserDetailPanel() {
       void queryClient.invalidateQueries({ queryKey: ['admin-user-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-agents'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-properties'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-property-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-audit-logs'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-audit-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['properties'] });
       void queryClient.invalidateQueries({ queryKey: ['agent-properties'] });
       setErrorMsg('');

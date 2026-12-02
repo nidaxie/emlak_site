@@ -94,7 +94,7 @@ Mevcut ilan, sahip ve emlakçı alanları durur. Ek olarak moderasyon alanları,
 
 `images.url` mevcut public adrestir ve mevcut admin galerisi bunu kullanır. Public olmayan ilanda bu adres `404` verir. `images.adminUrl` ve `images.fileId` private erişim içindir.
 
-`managementEvents` son 10 kayıttır. Sıra `createdAt DESC, id DESC`. `total` ayrıdır. Kapsam: moderasyon, admin ilan silme, eski `PROPERTY_DEACTIVATED_BY_ADMIN` ve bu ilana ait admin görsel silme. Eksik metadata uydurulmaz. Aktör adı üretilmez; `actorUserId` döner. Tam liste için `GET /admin/audit-logs?entityType=PROPERTY&entityId={id}`. Görsel silme kaydının `entityType` değeri `PROPERTY_IMAGE` olduğu için bu filtre onu kapsamaz; detaydaki `managementEvents` kapsar.
+`managementEvents` son 10 kayıttır. Sıra `createdAt DESC, id DESC`. `total` ayrıdır. Kapsam: moderasyon, admin ilan silme, eski `PROPERTY_DEACTIVATED_BY_ADMIN` ve bu ilana ait admin görsel silme. Eksik metadata uydurulmaz. Aktör adı üretilmez; `actorUserId` döner. Tam liste için `GET /admin/audit-logs?entityType=PROPERTY&entityId={id}` doğrudan ilan kayıtlarını döner. Görsel kayıtları `includeRelated=true` ile, metadata `propertyId` eşleşmesi üzerinden eklenir. `managementEvents` yanıtı değişmedi ve görsel silmeyi kendi sorgusuyla getirmeye devam eder.
 
 ## Moderasyon
 
