@@ -42,3 +42,4 @@ docker-data/
 # ignore apps/api/src/modules/storage.
 /storage/
 apps/api/storage/
+/yuva-e2e-storage/

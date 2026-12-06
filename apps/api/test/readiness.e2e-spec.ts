@@ -388,6 +388,10 @@ describe('Backend readiness (e2e)', () => {
         `/api/v1/properties/${created.id}/images/${text(secondImage.id)}/cover`,
       )
       .set('Authorization', `Bearer ${owner.token}`);
+    const published = await http()
+      .post(`/api/v1/properties/${created.id}/publish`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(published.status).toBe(201);
     const ownerDetailBeforeDelete = await http()
       .get(`/api/v1/properties/me/${created.id}`)
       .set('Authorization', `Bearer ${owner.token}`);
@@ -405,11 +409,17 @@ describe('Backend readiness (e2e)', () => {
       .get(`/api/v1/properties/me/${created.id}`)
       .set('Authorization', `Bearer ${owner.token}`);
     const hidden = await http().get(text(firstImage.url));
-    const adminRemoved = await http()
+    const missingReason = await http()
       .delete(
         `/api/v1/admin/properties/${created.id}/images/${text(secondImage.id)}`,
       )
       .set('Authorization', `Bearer ${admin.token}`);
+    const adminRemoved = await http()
+      .delete(
+        `/api/v1/admin/properties/${created.id}/images/${text(secondImage.id)}`,
+      )
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ reason: 'Yonetim gerekcesi' });
     const userList = await http()
       .get('/api/v1/admin/users')
       .set('Authorization', `Bearer ${user.token}`);
@@ -520,6 +530,7 @@ describe('Backend readiness (e2e)', () => {
       },
     ]);
     expect(hidden.status).toBe(404);
+    expect(missingReason.status).toBe(400);
     expect(adminRemoved.status).toBe(200);
     expect(userList.status).toBe(403);
     expect(
@@ -543,7 +554,11 @@ describe('Backend readiness (e2e)', () => {
     expect(publicListing.status).toBe(404);
     expect(stillIn.status).toBe(200);
     expect(record(restored.body).isActive).toBe(true);
-    expect(imageAudit?.metadata).toEqual({ propertyId: created.id });
+    expect(imageAudit?.actorUserId).toBe(admin.userId);
+    expect(imageAudit?.metadata).toEqual({
+      propertyId: created.id,
+      reason: 'Yonetim gerekcesi',
+    });
     await expect(mutable).rejects.toThrow('audit_logs are immutable');
   });
 });

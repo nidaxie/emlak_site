@@ -53,6 +53,11 @@ describe('file policy', () => {
         'agents/11111111-1111-1111-1111-111111111111/logo/22222222-2222-2222-2222-222222222222.jpg',
       ),
     ).toContain('/logo/');
+    expect(
+      assertStorageKey(
+        'agents/11111111-1111-1111-1111-111111111111/cover/22222222-2222-2222-2222-222222222222.webp',
+      ),
+    ).toContain('/cover/');
     expect(sanitizeFileName('../../tax certificate.pdf')).toBe(
       'tax certificate.pdf',
     );

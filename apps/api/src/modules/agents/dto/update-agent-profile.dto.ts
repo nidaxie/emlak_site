@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsEmail,
   IsOptional,
   IsString,
@@ -7,6 +8,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { trimEmail, trimValue } from '../../../common/dto/trim';
+import { showcaseDescriptionMax } from '../public-agent-query';
 
 export class UpdateAgentProfileDto {
   @IsOptional()
@@ -41,4 +43,14 @@ export class UpdateAgentProfileDto {
   @IsString()
   @MaxLength(2000)
   description?: string;
+
+  @IsOptional()
+  @Transform(trimValue)
+  @IsString()
+  @MaxLength(showcaseDescriptionMax)
+  showcaseDescription?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  showWhatsapp?: boolean;
 }

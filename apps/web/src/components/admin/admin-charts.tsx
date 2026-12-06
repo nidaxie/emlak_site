@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
+  Line,
+  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -131,15 +133,17 @@ export function ChartFrame({
   testId,
   children,
   summary,
+  className,
 }: {
   title: string;
   description: string;
   testId: string;
   children: ReactNode;
   summary?: ReactNode;
+  className?: string;
 }) {
   return (
-    <section className="surface min-w-0 p-4 sm:p-5" aria-labelledby={testId} data-testid={testId}>
+    <section className={`surface min-w-0 p-4 sm:p-5 ${className ?? ''}`} aria-labelledby={testId} data-testid={testId}>
       <h3 id={testId} className="font-display text-lg font-bold text-[#1F2933]">
         {title}
       </h3>
@@ -319,6 +323,87 @@ export function CountBarChart({
             <Tooltip formatter={(value) => [typeof value === 'number' ? value : 0, seriesName]} />
             <Bar dataKey="count" name={seriesName} fill={color} radius={[0, 4, 4, 0]} />
           </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+const trendSeries = [
+  { key: 'users', name: 'Yeni kullanıcılar', color: adminPalette.info },
+  { key: 'agents', name: 'Yeni emlakçı profilleri', color: adminPalette.analytic },
+  { key: 'properties', name: 'Yeni ilanlar', color: adminPalette.positive },
+] as const;
+
+export function PlatformTrendChart({
+  points,
+}: {
+  points: Array<{ label: string; users: number; agents: number; properties: number }>;
+}) {
+  const [hidden, setHidden] = useState<Record<string, boolean>>({});
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap gap-2">
+        {trendSeries.map((series) => (
+          <button
+            key={series.key}
+            type="button"
+            aria-pressed={!hidden[series.key]}
+            className="inline-flex h-8 items-center gap-2 rounded-full px-3 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            style={{
+              background: hidden[series.key] ? '#f4f3ed' : series.color,
+              color: hidden[series.key] ? '#1F2933' : '#fff',
+            }}
+            onClick={() => setHidden((current) => ({ ...current, [series.key]: !current[series.key] }))}
+          >
+            {series.name}
+          </button>
+        ))}
+      </div>
+      <div className="h-64 min-w-0">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={points} margin={{ left: 0, right: 8, top: 8 }}>
+            <CartesianGrid vertical={false} stroke="#E5E7EB" />
+            <XAxis
+              dataKey="label"
+              interval={points.length > 12 ? Math.ceil(points.length / 6) : 0}
+              tick={{ fill: adminPalette.neutralText, fontSize: 11 }}
+            />
+            <YAxis allowDecimals={false} width={36} tick={{ fill: adminPalette.neutralText, fontSize: 12 }} />
+            <Tooltip
+              content={({ active, payload }) => {
+                const row = payload?.[0]?.payload as
+                  | { label: string; users: number; agents: number; properties: number }
+                  | undefined;
+
+                if (!active || !row) {
+                  return null;
+                }
+
+                return (
+                  <div className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1F2933] shadow-sm">
+                    <p className="font-bold">{row.label}</p>
+                    <p className="mt-1">Yeni kullanıcılar: {row.users}</p>
+                    <p>Yeni emlakçı profilleri: {row.agents}</p>
+                    <p>Yeni ilanlar: {row.properties}</p>
+                  </div>
+                );
+              }}
+            />
+            {trendSeries.map((series) => (
+              <Line
+                key={series.key}
+                type="monotone"
+                dataKey={series.key}
+                name={series.name}
+                stroke={series.color}
+                strokeWidth={2}
+                dot={false}
+                hide={Boolean(hidden[series.key])}
+              />
+            ))}
+          </LineChart>
         </ResponsiveContainer>
       </div>
     </div>

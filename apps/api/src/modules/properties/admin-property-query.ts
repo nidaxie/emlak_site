@@ -233,12 +233,14 @@ function searchWhere(raw?: string): Prisma.PropertyWhereInput | undefined {
   const parts = term.split(/\s+/).filter(Boolean).slice(0, namePartsLimit);
 
   if (parts.length >= 2) {
-    const [first, ...rest] = parts;
-    const last = rest.join(' ');
-    or.push({ ownerUser: namePair(first, last) });
-    or.push({ ownerUser: namePair(last, first) });
-    or.push({ agentProfile: { user: namePair(first, last) } });
-    or.push({ agentProfile: { user: namePair(last, first) } });
+    for (let index = 1; index < parts.length; index += 1) {
+      const first = parts.slice(0, index).join(' ');
+      const last = parts.slice(index).join(' ');
+      or.push({ ownerUser: namePair(first, last) });
+      or.push({ ownerUser: namePair(last, first) });
+      or.push({ agentProfile: { user: namePair(first, last) } });
+      or.push({ agentProfile: { user: namePair(last, first) } });
+    }
   }
 
   return { OR: or };

@@ -4,6 +4,7 @@ import {
   ApplicationStatus,
 } from '../../generated/prisma/enums';
 import {
+  applicationListOrder,
   applicationListWhere,
   applicationSearchWhere,
   documentCompletion,
@@ -96,5 +97,22 @@ describe('agent application admin query', () => {
         createdTo: '2026-02-01',
       }),
     ).toThrow(BadRequestException);
+  });
+
+  it('limits submitted applications to rows with a submission time and sorts by that time', () => {
+    expect(applicationListWhere({ submitted: true })).toEqual({
+      submittedAt: { not: null },
+    });
+    expect(applicationListOrder({ submitted: true })).toEqual([
+      { submittedAt: { sort: 'desc', nulls: 'last' } },
+      { id: 'desc' },
+    ]);
+    expect(applicationListOrder({})).toEqual([
+      { createdAt: 'desc' },
+      { id: 'desc' },
+    ]);
+    expect(applicationListOrder({ status: ApplicationStatus.PENDING })).toEqual(
+      [{ submittedAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+    );
   });
 });

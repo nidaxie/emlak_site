@@ -308,6 +308,7 @@ describe('Admin agents (e2e)', () => {
 
     return {
       total: numberOf(body.total),
+      draft: numberOf(body.draft),
       active: numberOf(body.active),
       inactive: numberOf(body.inactive),
       sold: numberOf(body.sold),
@@ -635,6 +636,18 @@ describe('Admin agents (e2e)', () => {
       .set(authOf(owner.token))
       .send(propertyBody(await ensurePlace(city)));
     const individualId = text(responseData(individual).id);
+    const individualImage = await http()
+      .post(`/api/v1/user-properties/${individualId}/images`)
+      .set(authOf(owner.token))
+      .attach('file', jpeg, {
+        filename: 'cover.jpg',
+        contentType: 'image/jpeg',
+      });
+    const individualPublished = await http()
+      .post(`/api/v1/user-properties/${individualId}/publish`)
+      .set(authOf(owner.token));
+    expect(individualImage.status).toBe(201);
+    expect(individualPublished.status).toBe(201);
     await prisma.user.update({
       where: { id: owner.userId },
       data: { role: Role.AGENT },
@@ -676,6 +689,24 @@ describe('Admin agents (e2e)', () => {
       });
     const coverUrl = text(responseData(cover).url);
     fileIds.push(coverUrl.split('/').pop() ?? '');
+    const activePublished = await http()
+      .post(`/api/v1/properties/${activeId}/publish`)
+      .set(authOf(owner.token));
+    expect(activePublished.status).toBe(201);
+    for (const listingId of [inactiveId, soldId, rentedId]) {
+      const image = await http()
+        .post(`/api/v1/properties/${listingId}/images`)
+        .set(authOf(owner.token))
+        .attach('file', jpeg, {
+          filename: 'cover.jpg',
+          contentType: 'image/jpeg',
+        });
+      const published = await http()
+        .post(`/api/v1/properties/${listingId}/publish`)
+        .set(authOf(owner.token));
+      expect(image.status).toBe(201);
+      expect(published.status).toBe(201);
+    }
     await http()
       .patch(`/api/v1/properties/${inactiveId}/status`)
       .set(authOf(owner.token))
@@ -948,7 +979,8 @@ describe('Admin agents (e2e)', () => {
       nested(responseData(beforeSummary).listingSummary),
     );
     expect(summaryAfter.total).toBe(
-      summaryAfter.active +
+      summaryAfter.draft +
+        summaryAfter.active +
         summaryAfter.inactive +
         summaryAfter.sold +
         summaryAfter.rented,

@@ -4,6 +4,8 @@ import { propertyImagesService } from '@/services/property-images';
 import type {
   AdminProperty,
   AdminPropertyDetail,
+  AgentPortfolioQuery,
+  AgentPortfolioSummary,
   AgentPropertyListItem,
   AdminPropertyListQuery,
   CreatePropertyRequest,
@@ -59,6 +61,17 @@ export const propertiesService = {
     );
   },
 
+  getMyPortfolio: (
+    query: AgentPortfolioQuery,
+  ): Promise<AgentPortfolioSummary> => {
+    assertApiModeForAgentProperties();
+    return request<AgentPortfolioSummary>(
+      `/properties/me/summary${queryString(query)}`,
+      {},
+      { auth: true },
+    );
+  },
+
   getMyProperty: (id: string): Promise<OwnerPropertyDetail> => {
     assertApiModeForAgentProperties();
     return request<OwnerPropertyDetail>(
@@ -68,7 +81,7 @@ export const propertiesService = {
     );
   },
 
-  createProperty: (data: CreatePropertyRequest): Promise<PropertyRecord> => {
+  createProperty: (data: Partial<CreatePropertyRequest> & { clientRequestId?: string }): Promise<PropertyRecord> => {
     assertApiModeForAgentProperties();
     return request<PropertyRecord>(
       '/properties',
@@ -76,6 +89,15 @@ export const propertiesService = {
         method: 'POST',
         body: JSON.stringify(data),
       },
+      { auth: true },
+    );
+  },
+
+  publishProperty: (id: string): Promise<PropertyRecord> => {
+    assertApiModeForAgentProperties();
+    return request<PropertyRecord>(
+      `/properties/${id}/publish`,
+      { method: 'POST' },
       { auth: true },
     );
   },
@@ -183,10 +205,11 @@ export const propertiesService = {
   adminDeleteImage: (
     id: string,
     imageId: string,
+    reason: string,
   ): Promise<DeletedPropertyImageResponse> =>
     request<DeletedPropertyImageResponse>(
       `/admin/properties/${id}/images/${imageId}`,
-      { method: 'DELETE' },
+      { method: 'DELETE', body: JSON.stringify({ reason: reason.trim() }) },
       { auth: true },
     ),
 };

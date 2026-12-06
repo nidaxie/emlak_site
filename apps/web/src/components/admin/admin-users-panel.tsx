@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useSearch } from 'wouter';
+import { markAdminDetail, saveAdminList, takeAdminListState } from '@/components/admin/admin-list-memory';
 import { UserCheck, UserRound, UserX, Users } from 'lucide-react';
 import {
-  ActivityBarChart,
   ChartFrame,
   ChartMessage,
   DonutChart,
@@ -12,9 +12,9 @@ import {
   personName,
   RegistrationChart,
 } from '@/components/admin/admin-charts';
+import { ChartPeriodPicker, periodPhrase, type ChartPreset } from '@/components/admin/chart-period';
 import { adminPalette, roleColor } from '@/components/admin/palette';
 import {
-  customRange,
   formatUtcBucket,
   formatUtcDate,
   listDateOrder,
@@ -70,26 +70,38 @@ function populationIssues(summary: AdminUserSummary) {
   return issues;
 }
 
-export function AdminUsersPanel() {
-  const [emailInput, setEmailInput] = useState('');
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<'' | Role>('');
-  const [active, setActive] = useState<'' | 'true' | 'false'>('');
-  const [createdFrom, setCreatedFrom] = useState('');
-  const [createdTo, setCreatedTo] = useState('');
-  const [page, setPage] = useState(1);
-  const [preset, setPreset] = useState<'7' | '30' | '90' | '12' | 'custom'>('30');
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
-  const dateWarning = listDateOrder(createdFrom, createdTo);
-  const range = useMemo(() => {
-    if (preset === 'custom') {
-      const custom = customRange(customFrom, customTo);
-      return custom.ok ? custom.range : null;
-    }
+type UserListMemory = {
+  emailInput: string;
+  email: string;
+  role: '' | Role;
+  active: '' | 'true' | 'false';
+  createdFrom: string;
+  createdTo: string;
+  page: number;
+};
 
-    return presetRange(preset);
-  }, [preset, customFrom, customTo]);
+function readRole(value: string | null): '' | Role {
+  return value === 'USER' || value === 'AGENT' || value === 'ADMIN' ? value : '';
+}
+
+export function AdminUsersPanel() {
+  const search = useSearch();
+  const [restored] = useState(() => takeAdminListState<UserListMemory>('users'));
+  const params = new URLSearchParams(search);
+  const initialActive = params.get('isActive');
+  const initialEmail = params.get('email') ?? '';
+  const [emailInput, setEmailInput] = useState(restored?.emailInput ?? initialEmail);
+  const [email, setEmail] = useState(restored?.email ?? initialEmail);
+  const [role, setRole] = useState<'' | Role>(restored?.role ?? readRole(params.get('role')));
+  const [active, setActive] = useState<'' | 'true' | 'false'>(
+    restored?.active ?? (initialActive === 'true' || initialActive === 'false' ? initialActive : ''),
+  );
+  const [createdFrom, setCreatedFrom] = useState(restored?.createdFrom ?? params.get('createdFrom') ?? '');
+  const [createdTo, setCreatedTo] = useState(restored?.createdTo ?? params.get('createdTo') ?? '');
+  const [page, setPage] = useState(restored?.page ?? (Math.max(1, Number(params.get('page') ?? '1') || 1)));
+  const [preset, setPreset] = useState<ChartPreset>('30');
+  const dateWarning = listDateOrder(createdFrom, createdTo);
+  const range = useMemo(() => presetRange(preset), [preset]);
   const population = useAdminUserSummary({});
   const series = useAdminUserSummary(
     range
@@ -109,6 +121,18 @@ export function AdminUsersPanel() {
     },
     !dateWarning,
   );
+
+  useEffect(() => {
+    const query = new URLSearchParams();
+    if (email) query.set('email', email);
+    if (role) query.set('role', role);
+    if (active) query.set('isActive', active);
+    if (createdFrom) query.set('createdFrom', createdFrom);
+    if (createdTo) query.set('createdTo', createdTo);
+    if (page > 1) query.set('page', String(page));
+    const next = query.toString();
+    saveAdminList('users', next ? `?${next}` : '', { emailInput, email, role, active, createdFrom, createdTo, page });
+  }, [emailInput, email, role, active, createdFrom, createdTo, page]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -137,12 +161,15 @@ export function AdminUsersPanel() {
 
   return (
     <div className="grid min-w-0 gap-5">
-      <header>
-        <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Hesaplar</p>
-        <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">Kullanıcılar</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#4B5563]">
-          Platformdaki kullanıcı hesaplarını inceleyin ve yönetin.
-        </p>
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Hesaplar</p>
+          <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">Kullanıcılar</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#4B5563]">
+            Platformdaki kullanıcı hesaplarını inceleyin ve yönetin.
+          </p>
+        </div>
+        <ChartPeriodPicker preset={preset} onChange={setPreset} />
       </header>
       <PopulationSection
         query={population}
@@ -155,21 +182,9 @@ export function AdminUsersPanel() {
         }}
       />
       <section className="grid gap-4 lg:grid-cols-2">
-        <RoleSection query={population} onRole={(next) => { setRole(next); setPage(1); }} />
-        <RegistrationSection query={series} range={range} />
-        <div className="lg:col-span-2">
-          <ActivitySection query={population} />
-        </div>
+        <RoleSection query={population} />
+        <RegistrationSection query={series} range={range} preset={preset} />
       </section>
-      <ChartRangeControls
-        preset={preset}
-        customFrom={customFrom}
-        customTo={customTo}
-        onPreset={(next) => setPreset(next)}
-        onCustomFrom={setCustomFrom}
-        onCustomTo={setCustomTo}
-        range={range}
-      />
       <section id="kullanici-listesi" className="grid min-w-0 gap-4" aria-labelledby="admin-user-list-title">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -255,7 +270,7 @@ export function AdminUsersPanel() {
             </label>
           </div>
         </div>
-        <p className="text-xs text-[#4B5563]">Kayıt tarihi filtresi UTC gün sınırlarını kullanır. Grafik aralığı bu listeyi değiştirmez.</p>
+        <p className="text-xs text-[#4B5563]">Grafik aralığı bu listeyi değiştirmez.</p>
         {dateWarning && <p role="alert" className="text-sm text-destructive">{dateWarning}</p>}
         {dateWarning ? null : users.isLoading ? (
           <div className="surface p-6"><div className="skeleton h-48" /></div>
@@ -359,37 +374,23 @@ function RegistrationCard({
   );
 }
 
-function RoleSection({
-  query,
-  onRole,
-}: {
-  query: ReturnType<typeof useAdminUserSummary>;
-  onRole: (role: Role) => void;
-}) {
+function RoleSection({ query }: { query: ReturnType<typeof useAdminUserSummary> }) {
+  const audience = query.data
+    ? query.data.roles.USER.total + query.data.roles.AGENT.total
+    : 0;
+
   return (
-    <ChartFrame title="Rol dağılımı" description="Tüm kullanıcı nüfusunun rol toplamları." testId="chart-role-distribution">
+    <ChartFrame title="Rol dağılımı" description="Bireysel kullanıcı ve emlak danışmanı hesapları." testId="chart-role-distribution">
       {query.isLoading && !query.data ? <div className="skeleton h-48" /> : query.error && !query.data ? (
         <ChartMessage title="Grafik verisi bulunamadı" text="Rol dağılımı yüklenemedi." action={<button type="button" onClick={() => { void query.refetch(); }} className="mt-3 text-sm font-bold text-primary">Yeniden dene</button>} />
-      ) : query.data && query.data.total === 0 ? (
-        <ChartMessage title="Henüz kullanıcı yok" text="Hesap oluşturulduğunda dağılım burada görünür." />
       ) : query.data ? (
-        <>
-          <DonutChart
-            center={String(query.data.total)}
-            slices={[
-              { key: 'USER', label: roleLabels.USER, value: query.data.roles.USER.total, color: roleColor.USER },
-              { key: 'AGENT', label: roleLabels.AGENT, value: query.data.roles.AGENT.total, color: roleColor.AGENT },
-              { key: 'ADMIN', label: roleLabels.ADMIN, value: query.data.roles.ADMIN.total, color: roleColor.ADMIN },
-            ]}
-          />
-          <div className="mt-3 flex flex-wrap gap-2">
-            {(['USER', 'AGENT', 'ADMIN'] as const).map((item) => (
-              <button key={item} type="button" onClick={() => onRole(item)} className="rounded-full border border-border px-3 py-1 text-xs font-semibold">
-                {roleLabels[item]} listesini aç
-              </button>
-            ))}
-          </div>
-        </>
+        <DonutChart
+          center={String(audience)}
+          slices={[
+            { key: 'USER', label: roleLabels.USER, value: query.data.roles.USER.total, color: roleColor.USER },
+            { key: 'AGENT', label: roleLabels.AGENT, value: query.data.roles.AGENT.total, color: roleColor.AGENT },
+          ]}
+        />
       ) : null}
     </ChartFrame>
   );
@@ -398,9 +399,11 @@ function RoleSection({
 function RegistrationSection({
   query,
   range,
+  preset,
 }: {
   query: ReturnType<typeof useAdminUserSummary>;
-  range: ChartRange | null;
+  range: ChartRange;
+  preset: ChartPreset;
 }) {
   const series = query.data?.registrations;
   const summed = series?.points.reduce((sum, point) => sum + point.count, 0);
@@ -409,12 +412,10 @@ function RegistrationSection({
   return (
     <ChartFrame
       title="Yeni kayıtlar"
-      description={range ? `${range.label} · UTC ${range.bucket === 'day' ? 'gün' : 'ay'} kovaları` : 'Geçerli bir aralık seçin.'}
+      description={`${periodPhrase(preset)} oluşturulan hesaplar.`}
       testId="chart-registrations"
     >
-      {!range ? (
-        <ChartMessage title="Aralık uygulanmadı" text="Seçilen tarih aralığı API limitine uymuyor." />
-      ) : query.isLoading && !query.data ? (
+      {query.isLoading && !query.data ? (
         <div className="skeleton h-56" />
       ) : query.error && !query.data ? (
         <ChartMessage title="Grafik verisi bulunamadı" text="Kayıt eğilimi yüklenemedi. Sahte sıfır gösterilmiyor." action={<button type="button" onClick={() => { void query.refetch(); }} className="mt-3 text-sm font-bold text-primary">Yeniden dene</button>} />
@@ -426,8 +427,8 @@ function RegistrationSection({
           <p className="mb-3 text-sm font-semibold text-[#1F2933]" data-testid="text-registration-total">
             {range.label}: {series.total} yeni kayıt
           </p>
-          {mismatch && <p role="alert" className="mb-3 text-sm text-destructive">Seri toplamı kova sayılarıyla örtüşmüyor. Değerler değiştirilmedi.</p>}
-          {series.total === 0 && <p className="mb-3 text-sm text-[#4B5563]">Bu aralıkta yeni kayıt yok. Sıfırlar API kova değerleridir.</p>}
+          {mismatch && <p role="alert" className="mb-3 text-sm text-destructive">Seri toplamı günlük sayılarla örtüşmüyor. Değerler değiştirilmedi.</p>}
+          {series.total === 0 && <p className="mb-3 text-sm text-[#4B5563]">Bu aralıkta yeni kayıt yok.</p>}
           <RegistrationChart
             points={series.points.map((point) => ({
               label: formatUtcBucket(point.bucketStart, series.bucket),
@@ -435,7 +436,7 @@ function RegistrationSection({
             }))}
           />
           <details className="mt-3 text-sm">
-            <summary className="cursor-pointer font-semibold">Kova sayılarını gör</summary>
+            <summary className="cursor-pointer font-semibold">Tarihlere göre kayıt sayıları</summary>
             <ul className="mt-2 grid max-h-40 gap-1 overflow-auto text-[#4B5563]">
               {series.points.map((point) => (
                 <li key={point.bucketStart}>{formatUtcBucket(point.bucketStart, series.bucket)}: {point.count}</li>
@@ -450,97 +451,9 @@ function RegistrationSection({
   );
 }
 
-function ActivitySection({ query }: { query: ReturnType<typeof useAdminUserSummary> }) {
-  return (
-    <ChartFrame title="Rol bazında aktif ve pasif hesaplar" description="Her rolün hesap durumu. Rol toplamının ikinci bir gösterimi değildir." testId="chart-role-activity">
-      {query.isLoading && !query.data ? <div className="skeleton h-48" /> : query.error && !query.data ? (
-        <ChartMessage title="Grafik verisi bulunamadı" text="Aktiflik dağılımı yüklenemedi." action={<button type="button" onClick={() => { void query.refetch(); }} className="mt-3 text-sm font-bold text-primary">Yeniden dene</button>} />
-      ) : query.data ? (
-        <>
-          <ActivityBarChart
-            rows={[
-              { label: 'Bireysel', active: query.data.roles.USER.active, inactive: query.data.roles.USER.inactive },
-              { label: 'Danışman', active: query.data.roles.AGENT.active, inactive: query.data.roles.AGENT.inactive },
-              { label: 'Yönetici', active: query.data.roles.ADMIN.active, inactive: query.data.roles.ADMIN.inactive },
-            ]}
-          />
-          <ul className="mt-3 grid gap-1 text-sm text-[#4B5563] sm:grid-cols-3">
-            {(['USER', 'AGENT', 'ADMIN'] as const).map((item) => (
-              <li key={item}>{roleLabels[item]}: {query.data?.roles[item].active} aktif, {query.data?.roles[item].inactive} pasif</li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-    </ChartFrame>
-  );
-}
-
-function ChartRangeControls({
-  preset,
-  customFrom,
-  customTo,
-  onPreset,
-  onCustomFrom,
-  onCustomTo,
-  range,
-}: {
-  preset: '7' | '30' | '90' | '12' | 'custom';
-  customFrom: string;
-  customTo: string;
-  onPreset: (preset: '7' | '30' | '90' | '12' | 'custom') => void;
-  onCustomFrom: (value: string) => void;
-  onCustomTo: (value: string) => void;
-  range: ChartRange | null;
-}) {
-  const custom = preset === 'custom' ? customRange(customFrom, customTo) : null;
-
-  return (
-    <div className="surface grid gap-3 p-4">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Grafik tarih aralığı">
-        {([
-          ['7', 'Son 7 gün'],
-          ['30', 'Son 30 gün'],
-          ['90', 'Son 90 gün'],
-          ['12', 'Son 12 ay'],
-          ['custom', 'Özel aralık'],
-        ] as const).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={preset === value}
-            onClick={() => onPreset(value)}
-            className={`rounded-full px-3 py-1.5 text-sm font-semibold ${preset === value ? 'bg-primary text-white' : 'bg-[#f4f3ed] text-[#1F2933]'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {preset === 'custom' && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm font-semibold">
-            UTC başlangıç
-            <input className={inputClass} type="date" value={customFrom} onChange={(event) => onCustomFrom(event.target.value)} />
-          </label>
-          <label className="grid gap-1 text-sm font-semibold">
-            UTC bitiş
-            <input className={inputClass} type="date" value={customTo} onChange={(event) => onCustomTo(event.target.value)} />
-          </label>
-        </div>
-      )}
-      <p className="text-xs text-[#4B5563]">
-        {range
-          ? `${range.label}. Aralık ${formatUtcDate(`${range.from}T00:00:00.000Z`)} ile ${formatUtcDate(`${range.to}T00:00:00.000Z`)} UTC günlerini kapsar. Kovalar UTC başlangıcıdır.`
-          : custom && !custom.ok
-            ? custom.message
-            : 'Grafik aralığı seçin.'}
-      </p>
-    </div>
-  );
-}
-
 function UserTable({ items }: { items: AdminUserListItem[] }) {
   return (
-    <div className="surface overflow-x-auto">
+    <div className="surface min-w-0 overflow-x-auto">
       <table className="data-table min-w-[760px]">
         <thead>
           <tr>
@@ -580,7 +493,7 @@ function UserTable({ items }: { items: AdminUserListItem[] }) {
               <td>{user.agentProfile ? user.agentListingCount : 'Profil yok'}</td>
               <td>{formatUtcDate(user.createdAt)}</td>
               <td>
-                <Link className="text-sm font-bold text-primary" href={`/admin/kullanicilar/${user.id}`} data-testid={`link-admin-user-${user.id}`}>
+                <Link className="text-sm font-bold text-primary" href={`/admin/kullanicilar/${user.id}`} data-testid={`link-admin-user-${user.id}`} onClick={() => markAdminDetail('users')}>
                   Detay
                 </Link>
               </td>

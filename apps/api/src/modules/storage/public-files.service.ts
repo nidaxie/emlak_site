@@ -18,10 +18,15 @@ export class PublicFilesService {
       throw new NotFoundException('File not found');
     }
 
-    if (file.category === FileCategory.AGENT_LOGO) {
+    if (
+      file.category === FileCategory.AGENT_LOGO ||
+      file.category === FileCategory.AGENT_COVER
+    ) {
       const profile = await this.prisma.agentProfile.findFirst({
         where: {
-          logoFileId: file.id,
+          ...(file.category === FileCategory.AGENT_LOGO
+            ? { logoFileId: file.id }
+            : { coverFileId: file.id }),
           isActive: true,
           user: { isActive: true },
         },

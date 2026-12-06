@@ -7,6 +7,7 @@ const transitions: Record<PropertyStatus, readonly PropertyStatus[]> = {
   INACTIVE: [PropertyStatus.ACTIVE],
   SOLD: [PropertyStatus.ACTIVE],
   RENTED: [PropertyStatus.ACTIVE],
+  DRAFT: [],
 };
 
 export function canTransition(from: PropertyStatus, to: PropertyStatus) {
@@ -53,7 +54,8 @@ export function normalizeDecimal(value: unknown, scale: number) {
   return `${sign}${digits}.${fraction.padEnd(scale, '0')}`;
 }
 
-export function formatMoney(value: Prisma.Decimal | string | number) {
+export function formatMoney(value: Prisma.Decimal | string | number | null) {
+  if (value === null) return null;
   return new Prisma.Decimal(value).toFixed(2);
 }
 

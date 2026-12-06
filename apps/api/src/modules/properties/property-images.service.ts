@@ -6,11 +6,12 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { PrismaClient } from '../../generated/prisma/client';
+import { Prisma, PrismaClient } from '../../generated/prisma/client';
 import {
   AuditAction,
   FileCategory,
   PropertySellerType,
+  PropertyStatus,
   Role,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -40,16 +41,24 @@ export class PropertyImagesService {
     userId: string,
     propertyId: string,
     file: { buffer: Buffer; originalname?: string } | undefined,
+    clientImageId?: string,
   ) {
-    return this.uploadOwned(userId, propertyId, file, 'agent');
+    return this.uploadOwned(userId, propertyId, file, 'agent', clientImageId);
   }
 
   uploadForUser(
     userId: string,
     propertyId: string,
     file: { buffer: Buffer; originalname?: string } | undefined,
+    clientImageId?: string,
   ) {
-    return this.uploadOwned(userId, propertyId, file, 'individual');
+    return this.uploadOwned(
+      userId,
+      propertyId,
+      file,
+      'individual',
+      clientImageId,
+    );
   }
 
   makeCover(userId: string, propertyId: string, imageId: string) {
@@ -111,7 +120,20 @@ export class PropertyImagesService {
     };
   }
 
-  async removeForAdmin(adminId: string, propertyId: string, imageId: string) {
+  async removeForAdmin(
+    adminId: string,
+    propertyId: string,
+    imageId: string,
+    reason: string,
+  ) {
+    const trimmedReason = reason.trim();
+
+    if (trimmedReason.length < 3 || trimmedReason.length > 500) {
+      throw new BadRequestException(
+        'Reason must be between 3 and 500 characters',
+      );
+    }
+
     const storageKey = await this.prisma.$transaction(async (tx) => {
       const property = await this.lockProperty(tx, propertyId);
 
@@ -125,7 +147,7 @@ export class PropertyImagesService {
         action: AuditAction.PROPERTY_IMAGE_DELETED_BY_ADMIN,
         entityType: 'PROPERTY_IMAGE',
         entityId: imageId,
-        metadata: { propertyId },
+        metadata: { propertyId, reason: trimmedReason },
       });
 
       return key;
@@ -140,12 +162,20 @@ export class PropertyImagesService {
     propertyId: string,
     file: { buffer: Buffer; originalname?: string } | undefined,
     kind: OwnerKind,
+    clientImageId?: string,
   ) {
     if (!file?.buffer) {
       throw new BadRequestException('File is required');
     }
 
+    const imageKey = normalizeClientImageId(clientImageId);
     await this.assertOwner(userId, propertyId, kind);
+    const existing = imageKey
+      ? await this.findClientImage(propertyId, imageKey)
+      : null;
+
+    if (existing) return presentImage(existing);
+
     const saved = await this.storage.save({
       category: FileCategory.PROPERTY_IMAGE,
       ownerId: propertyId,
@@ -155,7 +185,7 @@ export class PropertyImagesService {
 
     try {
       const image = await this.prisma.$transaction((tx) =>
-        this.insertImage(tx, userId, propertyId, saved.id, kind),
+        this.insertImage(tx, userId, propertyId, saved.id, kind, imageKey),
       );
 
       return presentImage(image);
@@ -164,6 +194,10 @@ export class PropertyImagesService {
       await this.prisma.storedFile
         .update({ where: { id: saved.id }, data: { deletedAt: new Date() } })
         .catch(() => undefined);
+      if (imageKey && isUniqueViolation(error)) {
+        const raced = await this.findClientImage(propertyId, imageKey);
+        if (raced) return presentImage(raced);
+      }
       throw error;
     }
   }
@@ -204,6 +238,19 @@ export class PropertyImagesService {
   ) {
     const storageKey = await this.prisma.$transaction(async (tx) => {
       await this.authorize(tx, userId, propertyId, kind);
+      const property = await tx.property.findUnique({
+        where: { id: propertyId },
+        select: { status: true },
+      });
+      const live = await tx.propertyImage.count({
+        where: { propertyId, deletedAt: null },
+      });
+
+      if (property?.status === PropertyStatus.ACTIVE && live <= 1) {
+        throw new ConflictException(
+          'Add another photo or deactivate the listing before deleting the last photo',
+        );
+      }
 
       return this.deleteImage(tx, propertyId, imageId);
     });
@@ -218,6 +265,7 @@ export class PropertyImagesService {
     propertyId: string,
     fileId: string,
     kind: OwnerKind,
+    clientImageId: string | null,
   ) {
     await this.authorize(tx, userId, propertyId, kind);
     const count = await tx.propertyImage.count({
@@ -234,6 +282,7 @@ export class PropertyImagesService {
         fileId,
         sortOrder: count,
         isCover: count === 0,
+        clientImageId,
       },
       select: {
         id: true,
@@ -241,6 +290,21 @@ export class PropertyImagesService {
         isCover: true,
         fileId: true,
         createdAt: true,
+        clientImageId: true,
+      },
+    });
+  }
+
+  private findClientImage(propertyId: string, clientImageId: string) {
+    return this.prisma.propertyImage.findFirst({
+      where: { propertyId, clientImageId, deletedAt: null },
+      select: {
+        id: true,
+        sortOrder: true,
+        isCover: true,
+        fileId: true,
+        createdAt: true,
+        clientImageId: true,
       },
     });
   }
@@ -504,4 +568,24 @@ function presentImage(image: {
     isCover: image.isCover,
     createdAt: image.createdAt,
   };
+}
+
+function normalizeClientImageId(value: string | undefined) {
+  if (value === undefined || value === '') return null;
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value,
+    )
+  ) {
+    throw new BadRequestException('Invalid client image id');
+  }
+
+  return value;
+}
+
+function isUniqueViolation(error: unknown) {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  );
 }

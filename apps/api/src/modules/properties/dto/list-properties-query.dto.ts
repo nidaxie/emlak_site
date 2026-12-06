@@ -22,9 +22,19 @@ import {
   PropertyType,
 } from '../../../generated/prisma/enums';
 
-const sorts = ['newest', 'price_asc', 'price_desc'] as const;
+const sorts = ['newest', 'oldest', 'price_asc', 'price_desc'] as const;
 
 export class ListPublicPropertiesQueryDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') return value;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  })
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
   @IsOptional()
   @IsEnum(ListingType)
   listingType?: ListingType;
@@ -120,6 +130,47 @@ export class ListMyPropertiesQueryDto {
   @Min(1)
   @Max(100)
   limit?: number;
+}
+
+const agentSorts = ['newest', 'oldest', 'price_asc', 'price_desc'] as const;
+
+export class ListAgentPropertiesQueryDto extends ListMyPropertiesQueryDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
+  @IsOptional()
+  @IsEnum(ListingType)
+  listingType?: ListingType;
+
+  @IsOptional()
+  @IsEnum(PropertyType)
+  propertyType?: PropertyType;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  city?: string;
+
+  @IsOptional()
+  @IsEnum(ModerationStatus)
+  moderationStatus?: ModerationStatus;
+
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  publiclyVisible?: 'true' | 'false';
+
+  @IsOptional()
+  @IsIn(agentSorts)
+  sort?: (typeof agentSorts)[number];
 }
 
 function IsAdminDateBound(edge: 'start' | 'end') {

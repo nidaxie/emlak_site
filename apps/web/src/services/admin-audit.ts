@@ -1,8 +1,10 @@
 import { ApiRequestError, queryString, request } from '@/lib/api-client';
 import { isMockDataEnabled } from '@/lib/data-mode';
 import type {
-  AuditLog,
+  AdminAuditEntry,
   AuditLogListQuery,
+  AuditSummary,
+  AuditSummaryQuery,
   PaginatedResponse,
 } from '@/types/api';
 
@@ -21,10 +23,22 @@ function assertApiModeForAdminAudit() {
 export const adminAuditService = {
   getAuditLogs: (
     query: AuditLogListQuery,
-  ): Promise<PaginatedResponse<AuditLog>> => {
+  ): Promise<PaginatedResponse<AdminAuditEntry>> => {
     assertApiModeForAdminAudit();
-    return request<PaginatedResponse<AuditLog>>(
+    return request<PaginatedResponse<AdminAuditEntry>>(
       `/admin/audit-logs${queryString(query)}`,
+      {},
+      { auth: true },
+    );
+  },
+  getAuditLog: (id: string): Promise<AdminAuditEntry> => {
+    assertApiModeForAdminAudit();
+    return request<AdminAuditEntry>(`/admin/audit-logs/${id}`, {}, { auth: true });
+  },
+  getSummary: (query: AuditSummaryQuery): Promise<AuditSummary> => {
+    assertApiModeForAdminAudit();
+    return request<AuditSummary>(
+      `/admin/audit-logs/summary${queryString(query)}`,
       {},
       { auth: true },
     );

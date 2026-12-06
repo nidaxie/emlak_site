@@ -1,6 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
-import { AgentDocumentType } from '../../generated/prisma/enums';
+import {
+  AgentDocumentType,
+  ApplicationStatus,
+} from '../../generated/prisma/enums';
 import { createdAtFilter, parseCreatedBound } from '../users/admin-user-query';
 import {
   hasRequiredAgentDocuments,
@@ -73,6 +76,17 @@ export function applicationSearchWhere(
   return { OR: or };
 }
 
+export function applicationListOrder(query: {
+  status?: ApplicationStatus;
+  submitted?: boolean;
+}): Prisma.AgentApplicationOrderByWithRelationInput[] {
+  if (query.submitted || query.status === ApplicationStatus.PENDING) {
+    return [{ submittedAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }];
+  }
+
+  return [{ createdAt: 'desc' }, { id: 'desc' }];
+}
+
 export function applicationListWhere(
   query: ListAgentApplicationsQueryDto,
 ): Prisma.AgentApplicationWhereInput {
@@ -98,6 +112,7 @@ export function applicationListWhere(
 
   return {
     ...(query.status ? { status: query.status } : {}),
+    ...(query.submitted ? { submittedAt: { not: null } } : {}),
     ...(query.userId ? { userId: query.userId } : {}),
     ...(city ? { city: { equals: city, mode: 'insensitive' } } : {}),
     ...(district

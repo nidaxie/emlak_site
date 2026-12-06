@@ -22,6 +22,7 @@ import {
   registrationPoints,
 } from '../users/admin-user-query';
 import {
+  applicationListOrder,
   applicationListWhere,
   documentCompletion,
 } from './agent-application-query';
@@ -308,13 +309,7 @@ export class AgentApplicationsService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const where = applicationListWhere(query);
-    const orderBy =
-      query.status === ApplicationStatus.PENDING
-        ? [
-            { submittedAt: { sort: 'desc' as const, nulls: 'last' as const } },
-            { id: 'desc' as const },
-          ]
-        : [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
+    const orderBy = applicationListOrder(query);
 
     const [rows, total] = await Promise.all([
       this.prisma.agentApplication.findMany({

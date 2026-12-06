@@ -19,6 +19,7 @@ export interface AgentListingCounts {
   inactive: number;
   sold: number;
   rented: number;
+  draft: number;
   publiclyVisible: number;
 }
 
@@ -34,6 +35,7 @@ export function emptyListingCounts(): AgentListingCounts {
     inactive: 0,
     sold: 0,
     rented: 0,
+    draft: 0,
     publiclyVisible: 0,
   };
 }
@@ -48,13 +50,15 @@ export function listingCountsFromGroups(
   const inactive = countOf(PropertyStatus.INACTIVE);
   const sold = countOf(PropertyStatus.SOLD);
   const rented = countOf(PropertyStatus.RENTED);
+  const draft = countOf(PropertyStatus.DRAFT);
 
   return {
-    total: active + inactive + sold + rented,
+    total: active + inactive + sold + rented + draft,
     active,
     inactive,
     sold,
     rented,
+    draft,
     publiclyVisible,
   };
 }
@@ -126,10 +130,16 @@ export function portfoliosByProfile(
       counts.sold += row.count;
     } else if (row.status === PropertyStatus.RENTED) {
       counts.rented += row.count;
+    } else if (row.status === PropertyStatus.DRAFT) {
+      counts.draft += row.count;
     }
 
     counts.total =
-      counts.active + counts.inactive + counts.sold + counts.rented;
+      counts.active +
+      counts.inactive +
+      counts.sold +
+      counts.rented +
+      counts.draft;
   }
 
   for (const row of publicRows) {

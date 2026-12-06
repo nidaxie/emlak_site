@@ -92,8 +92,9 @@ export class AdminPropertiesController {
     @CurrentUser() admin: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Param('imageId', ParseUUIDPipe) imageId: string,
+    @Body() dto: ModerationReasonDto,
   ) {
-    return this.images.removeForAdmin(admin.id, id, imageId);
+    return this.images.removeForAdmin(admin.id, id, imageId, dto.reason);
   }
 
   @Delete(':id')

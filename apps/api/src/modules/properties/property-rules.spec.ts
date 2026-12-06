@@ -64,5 +64,14 @@ describe('property rules', () => {
     expect(canTransition(PropertyStatus.ACTIVE, PropertyStatus.ACTIVE)).toBe(
       false,
     );
+    expect(canTransition(PropertyStatus.DRAFT, PropertyStatus.ACTIVE)).toBe(
+      false,
+    );
+    expect(canTransition(PropertyStatus.DRAFT, PropertyStatus.INACTIVE)).toBe(
+      false,
+    );
+    expect(
+      canTransitionIndividual(PropertyStatus.DRAFT, PropertyStatus.ACTIVE),
+    ).toBe(false);
   });
 });

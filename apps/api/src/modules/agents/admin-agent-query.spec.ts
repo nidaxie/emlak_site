@@ -142,6 +142,7 @@ describe('admin agent query', () => {
       inactive: 1,
       sold: 1,
       rented: 1,
+      draft: 0,
       publiclyVisible: 0,
     });
   });
@@ -176,6 +177,7 @@ describe('admin agent query', () => {
       inactive: 0,
       sold: 0,
       rented: 0,
+      draft: 0,
       publiclyVisible: 1,
     });
     expect(portfolios.get(second)?.total).toBe(1);
