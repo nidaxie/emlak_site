@@ -337,6 +337,9 @@ model Neighborhood {
   district   District   @relation(fields: [districtId], references: [id], onDelete: Restrict)
   properties Property[]
 
+  pois         NeighborhoodPoi[]
+  demographics NeighborhoodDemographic[]
+  analyses     NeighborhoodAnalysis[]
   @@unique([districtId, name])
   @@index([districtId])
   @@map("neighborhoods")
@@ -373,4 +376,87 @@ model Favorite {
   @@unique([userId, propertyId])
   @@index([userId, createdAt])
   @@map("favorites")
+}
+
+// YUVA Neighborhood Intelligence
+
+model NeighborhoodDataSource {
+  id           String   @id @default(uuid()) @db.Uuid
+  sourceKey    String   @unique
+  name         String
+  provider     String
+  sourceUrl    String?
+  license      String?
+  lastFetchedAt DateTime?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  pois          NeighborhoodPoi[]
+  demographics  NeighborhoodDemographic[]
+
+  @@map("neighborhood_data_sources")
+}
+
+model NeighborhoodPoi {
+  id             String   @id @default(uuid()) @db.Uuid
+  sourceId       String   @db.Uuid
+  externalId     String?
+  category       String
+  name           String
+  address        String?
+  latitude       Decimal  @db.Decimal(10, 7)
+  longitude      Decimal  @db.Decimal(10, 7)
+  location       Unsupported("geography(Point, 4326)")?
+  neighborhoodId String?  @db.Uuid
+  isActive       Boolean  @default(true)
+  lastVerifiedAt DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  source       NeighborhoodDataSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  neighborhood Neighborhood? @relation(fields: [neighborhoodId], references: [id], onDelete: SetNull)
+
+  @@unique([sourceId, externalId])
+  @@index([category, isActive])
+  @@index([neighborhoodId])
+  @@index([latitude, longitude])
+  @@map("neighborhood_pois")
+}
+
+model NeighborhoodDemographic {
+  id             String   @id @default(uuid()) @db.Uuid
+  neighborhoodId String   @db.Uuid
+  sourceId       String   @db.Uuid
+  metricKey      String
+  value          Decimal  @db.Decimal(18, 4)
+  unit           String?
+  periodYear     Int
+  createdAt      DateTime @default(now())
+
+  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id], onDelete: Cascade)
+  source       NeighborhoodDataSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+
+  @@unique([neighborhoodId, sourceId, metricKey, periodYear])
+  @@index([metricKey, periodYear])
+  @@map("neighborhood_demographics")
+}
+
+model NeighborhoodAnalysis {
+  id                  String   @id @default(uuid()) @db.Uuid
+  neighborhoodId      String   @db.Uuid
+  overallScore        Decimal? @db.Decimal(5, 2)
+  accessibilityScore  Decimal? @db.Decimal(5, 2)
+  socialScore         Decimal? @db.Decimal(5, 2)
+  environmentalScore  Decimal? @db.Decimal(5, 2)
+  hazardScore         Decimal? @db.Decimal(5, 2)
+  dataCoverage        Decimal? @db.Decimal(5, 2)
+  methodologyVersion  String
+  indicators          Json
+  calculatedAt        DateTime @default(now())
+
+  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id], onDelete: Cascade)
+
+  @@index([neighborhoodId, calculatedAt])
+  @@map("neighborhood_analyses")
 }
