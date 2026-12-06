@@ -58,4 +58,9 @@ export const publicMarketplaceData = {
     if (isMockDataEnabled) return listMockAgentProperties(slug, query);
     return agentsApi.properties(slug, query);
   },
+
+  async showcase(slug: string) {
+    if (isMockDataEnabled) return { items: [] };
+    return agentsApi.getPublicShowcase(slug);
+  },
 };

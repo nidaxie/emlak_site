@@ -61,7 +61,7 @@ Askıdaki emlakçı bu ekranları okuyabilir. Yeni ilan menüsü devre dışıd�
 
 Paneldeki ilan görseli ve sahip logosu authenticated blob ile yüklenir. Public dosya kuralları gevşetilmez.
 
-İlan ve profil formlarında kaydedilmemiş alan değişikliği uygulama içi linklerde onay ister. Tarayıcı geri hareketinde adres form sayfasında tutulur ve aynı diyalog açılır; temiz formda geri hareket uyarı vermez. Başarılı kayıt yönlendirmesi ve anında kaydolan fotoğraf/logo işlemi tek başına uyarı açmaz. Tarayıcı yenileme ve sekme kapatma native `beforeunload` kullanır; özel metin tarayıcıya bağlıdır. Logo silme endpoint’i yoktur.
+İlan ve profil formlarında kaydedilmemiş alan değişikliği uygulama içi linklerde onay ister. Profil ekranında bu uyarı firma formunu, kaydedilmemiş vitrin sırasını ve henüz yüklenmemiş kapak veya logo seçimini kapsar. Tarayıcı geri hareketinde adres form sayfasında tutulur ve aynı diyalog açılır; temiz formda geri hareket uyarı vermez. Başarılı kayıt yönlendirmesi ve anında kaydolan kapak veya logo işlemi tek başına uyarı açmaz. Tarayıcı yenileme ve sekme kapatma native `beforeunload` kullanır; özel metin tarayıcıya bağlıdır. Logo silme endpoint’i yoktur. Kapak kaldırma `DELETE /agents/me/cover` ile yapılır.
 
 ## Bilinen sınırlar
 

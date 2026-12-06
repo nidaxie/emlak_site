@@ -139,7 +139,7 @@ function isOwnedFilePath(path: string) {
   return path.includes('/me/files/');
 }
 
-function useOwnedImage(path: string | null | undefined) {
+export function useOwnedImage(path: string | null | undefined) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);

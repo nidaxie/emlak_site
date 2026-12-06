@@ -23,7 +23,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Role } from '../../generated/prisma/enums';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
-import { ListMyPropertiesQueryDto } from './dto/list-properties-query.dto';
+import { ListAgentPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { OrderPropertyImagesDto } from './dto/order-property-images.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
 import { UpdateUserPropertyStatusDto } from './dto/update-user-property-status.dto';
@@ -48,9 +48,14 @@ export class UserPropertiesController {
   @Get('me')
   mine(
     @CurrentUser() user: AuthUser,
-    @Query() query: ListMyPropertiesQueryDto,
+    @Query() query: ListAgentPropertiesQueryDto,
   ) {
     return this.properties.listMineForUser(user.id, query);
+  }
+
+  @Get('me/summary')
+  summary(@CurrentUser() user: AuthUser) {
+    return this.properties.userPortfolioSummary(user.id);
   }
 
   @Get('me/files/:fileId')

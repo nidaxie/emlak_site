@@ -18,6 +18,7 @@ import {
 } from '@/lib/api-client';
 import { clearAdminListMemory } from '@/components/admin/admin-list-memory';
 import { clearAgentListMemory } from '@/components/agent/agent-list-memory';
+import { clearUserListMemory } from '@/components/user/user-list-memory';
 import { isMockDataEnabled } from '@/lib/data-mode';
 import { authService } from '@/services/auth';
 import type {
@@ -70,6 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           queryClient.clear();
           clearAdminListMemory();
           clearAgentListMemory();
+          clearUserListMemory();
         }
       }
     });
@@ -85,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           queryClient.clear();
           clearAdminListMemory();
           clearAgentListMemory();
+          clearUserListMemory();
         }
         setUser(next);
         setTokenState(session.accessToken);
@@ -141,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         queryClient.clear();
         clearAdminListMemory();
         clearAgentListMemory();
+        clearUserListMemory();
         return res;
       },
       register: async (data) => {
@@ -162,6 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           queryClient.clear();
           clearAdminListMemory();
           clearAgentListMemory();
+          clearUserListMemory();
         }
       },
       syncUser: (profile) => {

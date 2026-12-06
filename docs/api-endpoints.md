@@ -64,12 +64,19 @@ Auth sütunu:
 
 | Method | Path                       | Auth      | Role    | Request                     | Response                          | Purpose                    |
 | ------ | -------------------------- | --------- | ------- | --------------------------- | --------------------------------- | -------------------------- |
-| GET    | `/agents/me`               | Bearer    | `AGENT` | —                           | `AgentProfile`                    | Kendi profil               |
-| GET    | `/agents/me/files/:fileId` | Bearer    | `AGENT` | —                           | sahip logo akışı                  | Kendi mevcut logosu        |
-| PATCH  | `/agents/me`               | Bearer    | `AGENT` | `UpdateAgentProfileRequest` | `AgentProfile`                    | Profil güncelleme          |
-| POST   | `/agents/me/logo`          | Bearer    | `AGENT` | multipart `file`            | `AgentLogoResponse`, 201          | Logo                       |
-| GET    | `/agents/:slug/properties` | Opsiyonel | —       | `AgentPropertyListQuery`    | `PaginatedResponse<PropertyCard>` | Emlakçının public ilanları |
-| GET    | `/agents/:slug`            | Yok       | —       | —                           | `AgentPublicProfile`              | Public profil              |
+| GET    | `/agents`                      | Yok       | —       | `PublicAgentListQuery`      | `PaginatedResponse<PublicAgentCard>` | Public emlakçı listesi |
+| GET    | `/agents/me`                   | Bearer    | `AGENT` | —                           | `AgentProfile`                    | Kendi profil               |
+| GET    | `/agents/me/files/:fileId`     | Bearer    | `AGENT` | —                           | sahip logo veya kapak akışı       | Kendi mevcut logosu veya kapağı |
+| PATCH  | `/agents/me`                   | Bearer    | `AGENT` | `UpdateAgentProfileRequest` | `AgentProfile`                    | Profil güncelleme          |
+| POST   | `/agents/me/logo`              | Bearer    | `AGENT` | multipart `file`            | `AgentLogoResponse`, 201          | Logo                       |
+| POST   | `/agents/me/cover`             | Bearer    | `AGENT` | multipart `file`            | `{ coverUrl }`, 201               | Kapak fotoğrafı            |
+| DELETE | `/agents/me/cover`             | Bearer    | `AGENT` | —                           | `{ coverUrl: null }`              | Kapak fotoğrafını kaldırır |
+| GET    | `/agents/me/showcase`          | Bearer    | `AGENT` | —                           | sahip vitrin seçimi               | Vitrin yönetimi            |
+| PUT    | `/agents/me/showcase`          | Bearer    | `AGENT` | `{ propertyIds }`           | sahip vitrin seçimi               | Vitrin sırasını değiştirir |
+| DELETE | `/agents/me/showcase/:propertyId` | Bearer | `AGENT` | —                        | sahip vitrin seçimi               | Vitrinden kaldırır         |
+| GET    | `/agents/:slug/properties`     | Opsiyonel | —       | `AgentPropertyListQuery`    | `PaginatedResponse<PropertyCard>` | Emlakçının public ilanları |
+| GET    | `/agents/:slug/showcase`       | Opsiyonel | —       | —                           | `{ items: PropertyCard[] }`       | Public vitrin              |
+| GET    | `/agents/:slug`                | Yok       | —       | —                           | public firma detayı               | Public profil              |
 
 ## Properties
 
@@ -97,7 +104,8 @@ Auth sütunu:
 | ------ | -------------------------------------------- | ------ | ------ | -------------------------------- | ---------------------------------------- | -------------------------------- |
 | POST   | `/user-properties`                           | Bearer | `USER` | `SavePropertyDraftRequest`       | `UserPropertyRecord`, 201                | Bireysel taslak oluşturur veya aynı `clientRequestId` ile günceller |
 | POST   | `/user-properties/:id/publish`               | Bearer | `USER` | —                                | `UserPropertyRecord`, 201                | Taslağı yayın koşulları sağlanınca `ACTIVE` yapar |
-| GET    | `/user-properties/me`                        | Bearer | `USER` | `MyPropertyListQuery`            | `PaginatedResponse<UserPropertyRecord>`  | Kendi bireysel ilanları          |
+| GET    | `/user-properties/me`                        | Bearer | `USER` | `MyPropertyListQuery`            | `PaginatedResponse<UserPropertyRecord>`  | Kendi bireysel ilanları. `status` yanında `search`, `listingType`, `propertyType`, `city`, `moderationStatus`, `publiclyVisible`, `sort` |
+| GET    | `/user-properties/me/summary`                | Bearer | `USER` | —                                | `UserPortfolioSummary`                   | Sahibin silinmemiş ilan sayaçları. Sayfa dilimine bağlı değildir |
 | GET    | `/user-properties/me/files/:fileId`          | Bearer | `USER` | —                                | sahip dosya akışı                        | Kendi ilan görseli               |
 | GET    | `/user-properties/me/:id`                    | Bearer | `USER` | —                                | `UserPropertyDetail`                     | Kendi bireysel ilan detayı       |
 | PATCH  | `/user-properties/:id`                       | Bearer | `USER` | `UpdatePropertyRequest`          | `UserPropertyRecord`                     | Kendi ilanını günceller          |

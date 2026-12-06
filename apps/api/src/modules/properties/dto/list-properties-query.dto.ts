@@ -22,9 +22,19 @@ import {
   PropertyType,
 } from '../../../generated/prisma/enums';
 
-const sorts = ['newest', 'price_asc', 'price_desc'] as const;
+const sorts = ['newest', 'oldest', 'price_asc', 'price_desc'] as const;
 
 export class ListPublicPropertiesQueryDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') return value;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  })
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
   @IsOptional()
   @IsEnum(ListingType)
   listingType?: ListingType;

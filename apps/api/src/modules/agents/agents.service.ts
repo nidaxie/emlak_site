@@ -15,6 +15,7 @@ import {
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { isPubliclyVisible } from '../properties/property-visibility';
 import { publicPropertyWhere } from '../properties/properties.service';
 import { lockActiveAgent, lockAgentProfile } from './active-agent';
 import {
@@ -41,7 +42,16 @@ import {
 } from '../users/admin-user-query';
 import { AgentSummaryQueryDto } from './dto/agent-summary-query.dto';
 import { ListAgentsQueryDto } from './dto/list-agents-query.dto';
+import { ListPublicAgentsQueryDto } from './dto/list-public-agents-query.dto';
 import { UpdateAgentProfileDto } from './dto/update-agent-profile.dto';
+import {
+  cardSummary,
+  publicAgentFilterSql,
+  publicAgentOrderSql,
+  publicAgentPageLimit,
+  showcaseLimit,
+  type PublicAgentSort,
+} from './public-agent-query';
 
 const managementEventLimit = 10;
 const logoMimeTypes = new Set(fileRules[FileCategory.AGENT_LOGO].mimeTypes);
@@ -51,14 +61,32 @@ const professionalPropertyWhere = {
 } satisfies Prisma.PropertyWhereInput;
 
 const publicAgentSelect = {
+  id: true,
   slug: true,
   companyName: true,
   phone: true,
   email: true,
   city: true,
   district: true,
+  address: true,
   description: true,
+  showcaseDescription: true,
+  showWhatsapp: true,
   logoFileId: true,
+  coverFileId: true,
+  createdAt: true,
+} as const;
+
+const publicCardSelect = {
+  id: true,
+  slug: true,
+  companyName: true,
+  city: true,
+  district: true,
+  description: true,
+  showcaseDescription: true,
+  logoFileId: true,
+  coverFileId: true,
 } as const;
 
 const selfAgentSelect = {
@@ -72,7 +100,10 @@ const selfAgentSelect = {
   district: true,
   address: true,
   description: true,
+  showcaseDescription: true,
+  showWhatsapp: true,
   logoFileId: true,
+  coverFileId: true,
   isActive: true,
   createdAt: true,
   updatedAt: true,
@@ -107,7 +138,79 @@ export class AgentsService {
       throw new NotFoundException('Agent profile not found');
     }
 
-    return withLogo(profile);
+    const statistics = await this.publicStatistics(profile.id);
+
+    return { ...presentAgent(profile), statistics };
+  }
+
+  async listPublic(query: ListPublicAgentsQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? publicAgentPageLimit;
+    const location = await this.resolvePublicLocation(
+      query.city,
+      query.district,
+    );
+
+    if (location.empty) {
+      return { items: [], page, limit, total: 0 };
+    }
+
+    const sort: PublicAgentSort = query.sort ?? 'newest';
+    const filter = publicAgentFilterSql({
+      search: query.search ?? null,
+      city: location.city,
+      district: location.district,
+    });
+    const publishedJoin =
+      sort === 'listings'
+        ? Prisma.sql`
+            LEFT JOIN (
+              SELECT "agentProfileId", COUNT(*)::int AS published
+              FROM properties
+              WHERE "sellerType" = 'AGENT'
+                AND status = 'ACTIVE'
+                AND "moderationStatus" = 'ALLOWED'
+                AND "deletedAt" IS NULL
+              GROUP BY "agentProfileId"
+            ) pub ON pub."agentProfileId" = p.id
+          `
+        : Prisma.empty;
+    const idRows = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT p.id
+      FROM agent_profiles p
+      JOIN users u ON u.id = p."userId"
+      ${publishedJoin}
+      WHERE ${filter}
+      ORDER BY ${publicAgentOrderSql(sort)}
+      OFFSET ${(page - 1) * limit}
+      LIMIT ${limit}
+    `;
+    const countRows = await this.prisma.$queryRaw<Array<{ total: number }>>`
+      SELECT COUNT(*)::int AS total
+      FROM agent_profiles p
+      JOIN users u ON u.id = p."userId"
+      WHERE ${filter}
+    `;
+    const ids = idRows.map((row) => row.id);
+    const rows =
+      ids.length === 0
+        ? []
+        : await this.prisma.agentProfile.findMany({
+            where: { id: { in: ids } },
+            select: publicCardSelect,
+          });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+
+    return {
+      items: ids.flatMap((id) => {
+        const row = byId.get(id);
+
+        return row ? [presentPublicCard(row)] : [];
+      }),
+      page,
+      limit,
+      total: Number(countRows[0]?.total ?? 0),
+    };
   }
 
   async getMine(userId: string) {
@@ -129,6 +232,7 @@ export class AgentsService {
       select: {
         id: true,
         logoFileId: true,
+        coverFileId: true,
         user: { select: { role: true, isActive: true } },
       },
     });
@@ -141,7 +245,14 @@ export class AgentsService {
       throw new UnauthorizedException('Unauthorized');
     }
 
-    if (profile.logoFileId !== fileId) {
+    const category =
+      profile.logoFileId === fileId
+        ? FileCategory.AGENT_LOGO
+        : profile.coverFileId === fileId
+          ? FileCategory.AGENT_COVER
+          : null;
+
+    if (!category) {
       throw new NotFoundException('File not found');
     }
 
@@ -149,7 +260,7 @@ export class AgentsService {
       where: {
         id: fileId,
         deletedAt: null,
-        category: FileCategory.AGENT_LOGO,
+        category,
       },
       select: { storageKey: true, mimeType: true, originalName: true },
     });
@@ -175,6 +286,12 @@ export class AgentsService {
       ...(dto.address !== undefined ? { address: dto.address } : {}),
       ...(dto.description !== undefined
         ? { description: blankToNull(dto.description) }
+        : {}),
+      ...(dto.showcaseDescription !== undefined
+        ? { showcaseDescription: blankToNull(dto.showcaseDescription) }
+        : {}),
+      ...(dto.showWhatsapp !== undefined
+        ? { showWhatsapp: dto.showWhatsapp }
         : {}),
     };
 
@@ -252,6 +369,219 @@ export class AgentsService {
         .catch(() => undefined);
       throw error;
     }
+  }
+
+  async uploadCover(
+    userId: string,
+    file: { buffer: Buffer; originalname?: string },
+  ) {
+    await this.prisma.$transaction((tx) => lockActiveAgent(tx, userId));
+    const profile = await this.prisma.agentProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Agent profile not found');
+    }
+
+    const saved = await this.storage.save({
+      category: FileCategory.AGENT_COVER,
+      ownerId: profile.id,
+      originalName: file.originalname ?? 'cover',
+      bytes: file.buffer,
+    });
+
+    try {
+      const previousKey = await this.prisma.$transaction(async (tx) => {
+        await lockActiveAgent(tx, userId);
+        const current = await tx.agentProfile.findUnique({
+          where: { id: profile.id },
+          select: { coverFile: { select: { id: true, storageKey: true } } },
+        });
+        await tx.agentProfile.update({
+          where: { id: profile.id },
+          data: { coverFileId: saved.id },
+        });
+
+        if (!current?.coverFile) {
+          return null;
+        }
+
+        await tx.storedFile.update({
+          where: { id: current.coverFile.id },
+          data: { deletedAt: new Date() },
+        });
+
+        return current.coverFile.storageKey;
+      });
+
+      if (previousKey) {
+        await this.storage.discard(previousKey);
+      }
+
+      return { coverUrl: publicFileUrl(saved.id) };
+    } catch (error) {
+      await this.storage.discard(saved.storageKey);
+      await this.prisma.storedFile
+        .update({ where: { id: saved.id }, data: { deletedAt: new Date() } })
+        .catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async removeCover(userId: string) {
+    const previousKey = await this.prisma.$transaction(async (tx) => {
+      await lockActiveAgent(tx, userId);
+      const current = await tx.agentProfile.findUnique({
+        where: { userId },
+        select: { coverFile: { select: { id: true, storageKey: true } } },
+      });
+
+      if (!current?.coverFile) {
+        return null;
+      }
+
+      await tx.agentProfile.update({
+        where: { userId },
+        data: { coverFileId: null },
+      });
+      await tx.storedFile.update({
+        where: { id: current.coverFile.id },
+        data: { deletedAt: new Date() },
+      });
+
+      return current.coverFile.storageKey;
+    });
+
+    if (previousKey) {
+      await this.storage.discard(previousKey);
+    }
+
+    return { coverUrl: null };
+  }
+
+  async getOwnedShowcase(userId: string) {
+    const profile = await this.prisma.agentProfile.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        user: { select: { role: true, isActive: true } },
+      },
+    });
+
+    if (!profile || profile.user.role !== Role.AGENT) {
+      throw new ForbiddenException('Agent profile not found');
+    }
+
+    if (!profile.user.isActive) {
+      throw new UnauthorizedException('Unauthorized');
+    }
+
+    return this.presentOwnedShowcase(profile.id);
+  }
+
+  async replaceShowcase(userId: string, propertyIds: string[]) {
+    if (propertyIds.length > showcaseLimit) {
+      throw new BadRequestException('At most 4 showcase properties');
+    }
+
+    if (new Set(propertyIds).size !== propertyIds.length) {
+      throw new BadRequestException('Duplicate showcase property');
+    }
+
+    const profileId = await this.prisma.$transaction(async (tx) => {
+      const lockedId = await lockActiveAgent(tx, userId);
+      const visible = propertyIds.length
+        ? await tx.property.findMany({
+            where: {
+              id: { in: propertyIds },
+              ...publicPropertyWhere,
+              agentProfileId: lockedId,
+              sellerType: PropertySellerType.AGENT,
+            },
+            select: { id: true },
+          })
+        : [];
+
+      if (visible.length !== propertyIds.length) {
+        throw new NotFoundException('Property not found');
+      }
+
+      await tx.agentShowcaseProperty.deleteMany({
+        where: { agentProfileId: lockedId },
+      });
+
+      if (propertyIds.length > 0) {
+        await tx.agentShowcaseProperty.createMany({
+          data: propertyIds.map((propertyId, index) => ({
+            agentProfileId: lockedId,
+            propertyId,
+            sortOrder: index + 1,
+          })),
+        });
+      }
+
+      return lockedId;
+    });
+
+    return this.presentOwnedShowcase(profileId);
+  }
+
+  async removeShowcaseProperty(userId: string, propertyId: string) {
+    const profileId = await this.prisma.$transaction(async (tx) => {
+      const lockedId = await lockActiveAgent(tx, userId);
+      const current = await tx.agentShowcaseProperty.findUnique({
+        where: {
+          agentProfileId_propertyId: {
+            agentProfileId: lockedId,
+            propertyId,
+          },
+        },
+        select: { id: true },
+      });
+
+      if (!current) {
+        throw new NotFoundException('Property not found');
+      }
+
+      await tx.agentShowcaseProperty.delete({ where: { id: current.id } });
+      const remaining = await tx.agentShowcaseProperty.findMany({
+        where: { agentProfileId: lockedId },
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        select: { id: true },
+      });
+
+      for (const [index, row] of remaining.entries()) {
+        await tx.agentShowcaseProperty.update({
+          where: { id: row.id },
+          data: { sortOrder: index + 1 },
+        });
+      }
+
+      return lockedId;
+    });
+
+    return this.presentOwnedShowcase(profileId);
+  }
+
+  async getPublicShowcaseIds(slug: string) {
+    const profile = await this.prisma.agentProfile.findFirst({
+      where: { slug, isActive: true, user: { isActive: true } },
+      select: { id: true },
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Agent profile not found');
+    }
+
+    const rows = await this.prisma.agentShowcaseProperty.findMany({
+      where: { agentProfileId: profile.id },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      select: { propertyId: true },
+    });
+
+    return rows.map((row) => row.propertyId);
   }
 
   async listForAdmin(query: ListAgentsQueryDto) {
@@ -659,6 +989,117 @@ export class AgentsService {
       points,
     };
   }
+
+  private async publicStatistics(profileId: string) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ published: number; sold: number; rented: number }>
+    >`
+      SELECT
+        COUNT(*) FILTER (
+          WHERE status = 'ACTIVE'
+            AND "moderationStatus" = 'ALLOWED'
+            AND "deletedAt" IS NULL
+        )::int AS published,
+        COUNT(*) FILTER (
+          WHERE status = 'SOLD'
+            AND "moderationStatus" = 'ALLOWED'
+            AND "deletedAt" IS NULL
+        )::int AS sold,
+        COUNT(*) FILTER (
+          WHERE status = 'RENTED'
+            AND "moderationStatus" = 'ALLOWED'
+            AND "deletedAt" IS NULL
+        )::int AS rented
+      FROM properties
+      WHERE "agentProfileId" = ${profileId}::uuid
+        AND "sellerType" = 'AGENT'
+    `;
+    const row = rows[0] ?? { published: 0, sold: 0, rented: 0 };
+    const published = Number(row.published);
+    const sold = Number(row.sold);
+    const rented = Number(row.rented);
+
+    return {
+      published,
+      sold,
+      rented,
+      portfolio: published + sold + rented,
+    };
+  }
+
+  private async resolvePublicLocation(city?: string, district?: string) {
+    if (district && !city) {
+      throw new BadRequestException('City is required when district is set');
+    }
+
+    if (!city) {
+      return { empty: false, city: null, district: null };
+    }
+
+    const cityRow = await this.prisma.city.findFirst({
+      where: { name: { equals: city, mode: 'insensitive' } },
+      select: { id: true },
+    });
+
+    if (!cityRow) {
+      return { empty: true, city: null, district: null };
+    }
+
+    if (!district) {
+      return { empty: false, city, district: null };
+    }
+
+    const districtRow = await this.prisma.district.findFirst({
+      where: {
+        cityId: cityRow.id,
+        name: { equals: district, mode: 'insensitive' },
+      },
+      select: { id: true },
+    });
+
+    if (!districtRow) {
+      return { empty: true, city: null, district: null };
+    }
+
+    return { empty: false, city, district };
+  }
+
+  private async presentOwnedShowcase(profileId: string) {
+    const rows = await this.prisma.agentShowcaseProperty.findMany({
+      where: { agentProfileId: profileId },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      select: {
+        propertyId: true,
+        sortOrder: true,
+        property: {
+          select: {
+            title: true,
+            status: true,
+            moderationStatus: true,
+            deletedAt: true,
+            sellerType: true,
+            agentProfile: {
+              select: {
+                isActive: true,
+                user: { select: { isActive: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return {
+      items: rows.map((row) => ({
+        propertyId: row.propertyId,
+        sortOrder: row.sortOrder,
+        publiclyVisible: isPublicShowcaseProperty(row.property),
+        title: row.property.title,
+        status: row.property.status,
+        moderationStatus: row.property.moderationStatus,
+      })),
+    };
+  }
 }
 
 function adminLogo(profileId: string, fileId: string | null) {
@@ -684,6 +1125,95 @@ function withLogo<T extends { logoFileId: string | null }>(
   toUrl: (fileId: string | null) => string | null = publicFileUrl,
 ) {
   const { logoFileId, ...rest } = row;
+  const coverFileId =
+    'coverFileId' in rest
+      ? (rest as { coverFileId: string | null }).coverFileId
+      : undefined;
 
-  return { ...rest, logoUrl: toUrl(logoFileId) };
+  if ('coverFileId' in rest) {
+    delete (rest as { coverFileId?: string | null }).coverFileId;
+  }
+
+  return {
+    ...rest,
+    logoUrl: toUrl(logoFileId),
+    ...(coverFileId !== undefined ? { coverUrl: toUrl(coverFileId) } : {}),
+  };
+}
+
+function presentAgent(row: {
+  id: string;
+  slug: string;
+  companyName: string;
+  phone: string;
+  email: string;
+  city: string;
+  district: string;
+  address: string;
+  description: string | null;
+  showcaseDescription: string | null;
+  showWhatsapp: boolean;
+  logoFileId: string | null;
+  coverFileId: string | null;
+  createdAt: Date;
+}) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    companyName: row.companyName,
+    logoUrl: publicFileUrl(row.logoFileId),
+    coverUrl: publicFileUrl(row.coverFileId),
+    showcaseDescription: row.showcaseDescription,
+    description: row.description,
+    city: row.city,
+    district: row.district,
+    address: row.address,
+    phone: row.phone,
+    email: row.email,
+    showWhatsapp: row.showWhatsapp,
+    createdAt: row.createdAt,
+  };
+}
+
+function presentPublicCard(row: {
+  id: string;
+  slug: string;
+  companyName: string;
+  city: string;
+  district: string;
+  description: string | null;
+  showcaseDescription: string | null;
+  logoFileId: string | null;
+  coverFileId: string | null;
+}) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    companyName: row.companyName,
+    logoUrl: publicFileUrl(row.logoFileId),
+    coverUrl: publicFileUrl(row.coverFileId),
+    city: row.city,
+    district: row.district,
+    summary: cardSummary(row.showcaseDescription, row.description),
+  };
+}
+
+function isPublicShowcaseProperty(row: {
+  status: string;
+  moderationStatus: string;
+  deletedAt: Date | null;
+  sellerType: string;
+  agentProfile: {
+    isActive: boolean;
+    user: { isActive: boolean } | null;
+  } | null;
+}) {
+  return isPubliclyVisible({
+    deletedAt: row.deletedAt,
+    status: row.status,
+    moderationStatus: row.moderationStatus,
+    sellerType: row.sellerType,
+    ownerUser: null,
+    agentProfile: row.agentProfile,
+  });
 }

@@ -12,6 +12,7 @@ import type {
   UpdateUserPropertyStatusRequest,
   UploadedPropertyImage,
   UserPropertyDetail,
+  UserPortfolioSummary,
   UserPropertyRecord,
 } from '@/types/api';
 
@@ -105,6 +106,15 @@ export const userPropertiesService = {
     return request<DeletedPropertyImageResponse>(
       `/user-properties/${propertyId}/images/${imageId}`,
       { method: 'DELETE' },
+      { auth: true },
+    );
+  },
+
+  getMyUserPropertySummary: (): Promise<UserPortfolioSummary> => {
+    assertApiMode();
+    return request<UserPortfolioSummary>(
+      '/user-properties/me/summary',
+      {},
       { auth: true },
     );
   },

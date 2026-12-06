@@ -105,14 +105,21 @@ model AgentProfile {
   city        String
   district    String
   address     String
-  description String?
-  logoFileId  String?  @unique @db.Uuid
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  logoFile    StoredFile? @relation(fields: [logoFileId], references: [id], onDelete: SetNull)
-  properties  Property[]
+  description         String?
+  // Short storefront line. The detailed firm text stays in description.
+  showcaseDescription String?  @db.VarChar(180)
+  // Firm contact preference. The phone is not assumed to be a WhatsApp number.
+  showWhatsapp        Boolean  @default(false)
+  logoFileId          String?  @unique @db.Uuid
+  coverFileId         String?  @unique @db.Uuid
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  user                User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logoFile            StoredFile? @relation("AgentLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  coverFile           StoredFile? @relation("AgentCover", fields: [coverFileId], references: [id], onDelete: SetNull)
+  properties          Property[]
+  showcaseProperties  AgentShowcaseProperty[]
 
   @@index([isActive, createdAt])
   @@map("agent_profiles")
@@ -214,6 +221,7 @@ model Property {
   neighborhood   Neighborhood?  @relation(fields: [neighborhoodId], references: [id], onDelete: Restrict)
   images         PropertyImage[]
   favorites      Favorite[]
+  showcaseEntries AgentShowcaseProperty[]
 
   @@index([agentProfileId, createdAt])
   @@index([ownerUserId, deletedAt])
@@ -235,6 +243,7 @@ enum FileVisibility {
 
 enum FileCategory {
   AGENT_LOGO
+  AGENT_COVER
   AGENT_TAX_DOCUMENT
   AGENT_AUTHORIZATION_DOCUMENT
   PROPERTY_IMAGE
@@ -271,7 +280,8 @@ model StoredFile {
   category     FileCategory
   createdAt    DateTime                   @default(now())
   deletedAt    DateTime?
-  logoProfile  AgentProfile?
+  logoProfile  AgentProfile? @relation("AgentLogo")
+  coverProfile AgentProfile? @relation("AgentCover")
   documents    AgentApplicationDocument[]
   images       PropertyImage[]
 
@@ -308,6 +318,24 @@ model PropertyImage {
 
   @@index([propertyId, sortOrder])
   @@map("property_images")
+}
+
+// Firm storefront picks. Separate from the site-wide listing order.
+// A row stays when the property later leaves the public catalog so the owner
+// can see it and remove it. Public reads apply publicPropertyWhere again.
+model AgentShowcaseProperty {
+  id             String       @id @default(uuid()) @db.Uuid
+  agentProfileId String       @db.Uuid
+  propertyId     String       @db.Uuid
+  sortOrder      Int
+  createdAt      DateTime     @default(now())
+  agentProfile   AgentProfile @relation(fields: [agentProfileId], references: [id], onDelete: Cascade)
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([agentProfileId, propertyId])
+  @@unique([agentProfileId, sortOrder])
+  @@index([propertyId])
+  @@map("agent_showcase_properties")
 }
 
 model City {

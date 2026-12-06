@@ -881,4 +881,6 @@ FAZ 4.2.2 ortak ilan oluşturma sözleşmesi `docs/property-creation-and-publish
 
 FAZ 4.1 admin grafiklerini sadeleştirir. Kullanıcı rol grafiği yalnız bireysel kullanıcı ve emlak danışmanını gösterir. Başvuru durum pastası, emlakçı durum ve portföy grafikleri, ilan durum, moderasyon ve kesişim grafikleri kaldırıldı. Grafik tarih seçimi sayfa başlığının sağına taşındı; özel aralık yalnız arayüzden kalktı. Başvuru listesinden ilçe filtresi kalktı, oluşturulma bitişi üst satıra alındı. Emlakçı paneli `AgentShell` kullanır. Favoriler `/favoriler` üzerinden admin ile aynı ortak sayfadadır. Backend sözleşmesi, hazards kaynakları ve Docker portları değişmedi. Canlı emlakçı oturumu bu notta doğrulanmadı.
 
+FAZ 4.3 bireysel paneli `UserShell` içine alır. Sidebar yalnız Genel Bakış, İlanlarım, Yeni İlan ve Hesap Bilgilerim gösterir. Favoriler menüsü yoktur; `/hesabim/favoriler` ortak `/favoriler` sayfasına döner. İlan listesi ve özet sahip kapsamlı `GET /user-properties/me` ile `GET /user-properties/me/summary` sözleşmesini kullanır. Bireysel durum geçişi `ACTIVE` ↔ `INACTIVE` olarak kalır. Ortak `PropertyEditor` kopyalanmaz. FAZ 4.2.5 emlakçı profil kabulü bu notla tamamlanmış sayılmaz.
+
 

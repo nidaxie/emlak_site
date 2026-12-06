@@ -290,6 +290,57 @@ describe('User properties (e2e)', () => {
     expect(idsOf(agentMine)).not.toContain(text(body.id));
   });
 
+  it('summarizes and filters only the current user listings', async () => {
+    const user = await createAccount();
+    const other = await createAccount();
+    const city = label('UserSummary');
+    const mine = await postUserProperty(user.token, city);
+    const foreign = await postUserProperty(other.token, city);
+    const title = text(responseData(mine).title);
+    const found = await http()
+      .get('/api/v1/user-properties/me')
+      .query({ search: title.slice(0, 12), sort: 'oldest', limit: 20 })
+      .set('Authorization', `Bearer ${user.token}`);
+    const missed = await http()
+      .get('/api/v1/user-properties/me')
+      .query({ search: 'olmayan-ilan-basligi' })
+      .set('Authorization', `Bearer ${user.token}`);
+    const summary = await http()
+      .get('/api/v1/user-properties/me/summary')
+      .set('Authorization', `Bearer ${user.token}`);
+    const otherSummary = await http()
+      .get('/api/v1/user-properties/me/summary')
+      .set('Authorization', `Bearer ${other.token}`);
+
+    expect(found.status).toBe(200);
+    expect(listItems(found).map((item) => item.id)).toEqual([
+      text(responseData(mine).id),
+    ]);
+    expect(listItems(missed)).toEqual([]);
+    expect(summary.status).toBe(200);
+    expect(summary.body).toEqual({
+      total: 1,
+      publiclyVisible: 0,
+      inactive: 0,
+      sold: 0,
+      rented: 0,
+      blocked: 0,
+      draft: 1,
+    });
+    expect(otherSummary.body).toEqual({
+      total: 1,
+      publiclyVisible: 0,
+      inactive: 0,
+      sold: 0,
+      rented: 0,
+      blocked: 0,
+      draft: 1,
+    });
+    expect(text(responseData(foreign).id)).not.toBe(
+      text(responseData(mine).id),
+    );
+  });
+
   it('returns an editable detail and persists safe updates', async () => {
     const user = await createAccount();
     const city = label('UserEdit');

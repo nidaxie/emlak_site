@@ -35,6 +35,7 @@ import type {
   PaginatedResponse,
   PropertyCard,
   PropertyDetail,
+  PublicAgentListQuery,
   PublicPropertyListQuery,
 } from '@/types/api';
 
@@ -46,13 +47,17 @@ export const keys = {
   agentPortfolio: (q: AgentPortfolioQuery) => ['agent-portfolio', q] as const,
   myProperty: (id: string) => ['my-property', id] as const,
   userProperties: (q: MyPropertyListQuery) => ['user-properties', q] as const,
+  userPortfolio: ['user-portfolio'] as const,
   userProperty: (id: string) => ['user-property', id] as const,
   agentMe: ['agent-me'] as const,
+  myShowcase: ['agent-me-showcase'] as const,
   cities: ['cities'] as const,
   districts: (id: string) => ['districts', id] as const,
   neighborhoods: (id: string) => ['neighborhoods', id] as const,
   favorites: ['favorites'] as const,
+  publicAgents: (q: PublicAgentListQuery) => ['public-agents', q] as const,
   agent: (slug: string) => ['agent', slug] as const,
+  agentShowcase: (slug: string) => ['agent-showcase', slug] as const,
   agentProperties: (slug: string, q: AgentPropertyListQuery) =>
     ['agent-properties', slug, q] as const,
   me: ['me'] as const,
@@ -154,6 +159,13 @@ export const useFavorites = (page = 1, limit = 20, enabled = true) =>
     enabled,
   });
 
+export const useUserPortfolio = (enabled = true) =>
+  useQuery({
+    queryKey: keys.userPortfolio,
+    queryFn: () => userPropertiesApi.getMyUserPropertySummary(),
+    enabled,
+  });
+
 export const useMyUserProperties = (q: MyPropertyListQuery, enabled = true) =>
   useQuery({
     queryKey: keys.userProperties(q),
@@ -172,6 +184,7 @@ export const useInvalidateUserProperties = () => {
   const qc = useQueryClient();
   return (propertyId?: string) => {
     void qc.invalidateQueries({ queryKey: ['user-properties'] });
+    void qc.invalidateQueries({ queryKey: keys.userPortfolio });
     void qc.invalidateQueries({ queryKey: keys.properties });
     void qc.invalidateQueries({ queryKey: keys.favorites });
     if (propertyId) {
@@ -209,6 +222,19 @@ export const useMyAgentProfile = (enabled = true) =>
     enabled,
   });
 
+export const useMyShowcase = (enabled = true) =>
+  useQuery({
+    queryKey: keys.myShowcase,
+    queryFn: agentsApi.getMyShowcase,
+    enabled,
+  });
+
+export const usePublicAgents = (q: PublicAgentListQuery) =>
+  useQuery({
+    queryKey: keys.publicAgents(q),
+    queryFn: () => agentsApi.listPublicAgents(q),
+  });
+
 export const useAgent = (slug: string) =>
   useQuery({
     queryKey: keys.agent(slug),
@@ -216,11 +242,22 @@ export const useAgent = (slug: string) =>
     enabled: !!slug,
   });
 
-export const useAgentProperties = (slug: string, q: AgentPropertyListQuery) =>
+export const useAgentProperties = (
+  slug: string,
+  q: AgentPropertyListQuery,
+  enabled = true,
+) =>
   useQuery({
     queryKey: keys.agentProperties(slug, q),
     queryFn: () => publicMarketplaceData.agentProperties(slug, q),
-    enabled: !!slug,
+    enabled: enabled && !!slug,
+  });
+
+export const useAgentShowcase = (slug: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.agentShowcase(slug),
+    queryFn: () => publicMarketplaceData.showcase(slug),
+    enabled: enabled && !!slug,
   });
 
 export const useMe = () =>
@@ -274,6 +311,7 @@ export function useToggleFavorite() {
         qc.cancelQueries({ queryKey: keys.properties }),
         qc.cancelQueries({ queryKey: keys.property(id) }),
         qc.cancelQueries({ queryKey: ['agent-properties'] }),
+        qc.cancelQueries({ queryKey: ['agent-showcase'] }),
       ]);
 
       const previousFavorites = qc.getQueriesData<FavoriteListResponse>({
@@ -290,6 +328,9 @@ export function useToggleFavorite() {
       >({
         queryKey: ['agent-properties'],
       });
+      const previousShowcase = qc.getQueriesData<{ items: PropertyCard[] }>({
+        queryKey: ['agent-showcase'],
+      });
 
       qc.setQueriesData<PaginatedResponse<PropertyCard>>(
         { queryKey: keys.properties },
@@ -299,6 +340,18 @@ export function useToggleFavorite() {
       qc.setQueriesData<PaginatedResponse<PropertyCard>>(
         { queryKey: ['agent-properties'] },
         (old) => updatePaginatedCardFavorite(old, id, nextFavorite),
+      );
+      qc.setQueriesData<{ items: PropertyCard[] }>(
+        { queryKey: ['agent-showcase'] },
+        (old) =>
+          old
+            ? {
+                ...old,
+                items: old.items.map((item) =>
+                  item.id === id ? { ...item, isFavorite: nextFavorite } : item,
+                ),
+              }
+            : old,
       );
 
       if (previousDetail) {
@@ -329,6 +382,7 @@ export function useToggleFavorite() {
         previousProperties,
         previousDetail,
         previousAgentProperties,
+        previousShowcase,
       };
     },
     onError: (error, variables, context) => {
@@ -343,6 +397,9 @@ export function useToggleFavorite() {
           qc.setQueryData(keys.property(variables.id), context.previousDetail);
         }
         context.previousAgentProperties.forEach(([key, data]) =>
+          qc.setQueryData(key, data),
+        );
+        context.previousShowcase.forEach(([key, data]) =>
           qc.setQueryData(key, data),
         );
       }
@@ -369,6 +426,7 @@ export function useToggleFavorite() {
       qc.invalidateQueries({ queryKey: keys.properties });
       qc.invalidateQueries({ queryKey: keys.property(variables.id) });
       qc.invalidateQueries({ queryKey: ['agent-properties'] });
+      qc.invalidateQueries({ queryKey: ['agent-showcase'] });
     },
   });
 }
@@ -380,6 +438,9 @@ export const useInvalidateMarketplace = () => {
     qc.invalidateQueries({ queryKey: ['agent-portfolio'] });
     qc.invalidateQueries({ queryKey: ['properties'] });
     qc.invalidateQueries({ queryKey: ['agent-properties'] });
+    qc.invalidateQueries({ queryKey: ['agent-showcase'] });
+    qc.invalidateQueries({ queryKey: ['public-agents'] });
+    qc.invalidateQueries({ queryKey: ['agent'] });
     qc.invalidateQueries({ queryKey: ['favorites'] });
     if (propertyId) {
       qc.invalidateQueries({ queryKey: keys.property(propertyId) });
@@ -468,6 +529,8 @@ export const useUpdateAdminAgentStatus = (id: string, slug?: string) => {
       void qc.invalidateQueries({ queryKey: ['admin-audit-summary'] });
       if (slug) void qc.invalidateQueries({ queryKey: keys.agent(slug) });
       void qc.invalidateQueries({ queryKey: ['agent-properties'] });
+      void qc.invalidateQueries({ queryKey: ['agent-showcase'] });
+      void qc.invalidateQueries({ queryKey: ['public-agents'] });
       void qc.invalidateQueries({ queryKey: ['properties'] });
       void qc.invalidateQueries({ queryKey: ['property'] });
       void qc.invalidateQueries({ queryKey: ['favorites'] });
@@ -563,6 +626,9 @@ export function invalidateAdminPropertySurfaces(
   void qc.invalidateQueries({ queryKey: ['properties'] });
   void qc.invalidateQueries({ queryKey: ['property'] });
   void qc.invalidateQueries({ queryKey: ['agent-properties'] });
+  void qc.invalidateQueries({ queryKey: ['agent-showcase'] });
+  void qc.invalidateQueries({ queryKey: ['public-agents'] });
+  void qc.invalidateQueries({ queryKey: ['agent'] });
   void qc.invalidateQueries({ queryKey: ['favorites'] });
   void qc.invalidateQueries({ queryKey: ['my-properties'] });
   void qc.invalidateQueries({ queryKey: ['my-property'] });

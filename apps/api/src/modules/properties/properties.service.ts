@@ -53,9 +53,9 @@ import {
 } from './property-visibility';
 import { StorageService } from '../storage/storage.service';
 import { agentListOrder, agentListWhere } from './agent-portfolio-query';
+import { userListOrder, userListWhere } from './user-portfolio-query';
 import { ListAdminPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { ListAgentPropertiesQueryDto } from './dto/list-properties-query.dto';
-import { ListMyPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { ListPublicPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
@@ -390,19 +390,14 @@ export class PropertiesService {
     return this.publishOwned(userId, id, 'individual');
   }
 
-  async listMineForUser(userId: string, query: ListMyPropertiesQueryDto) {
+  async listMineForUser(userId: string, query: ListAgentPropertiesQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const where = {
-      sellerType: PropertySellerType.INDIVIDUAL,
-      ownerUserId: userId,
-      deletedAt: null,
-      ...(query.status ? { status: query.status } : {}),
-    };
+    const where = userListWhere(userId, query);
     const [items, total] = await Promise.all([
       this.prisma.property.findMany({
         where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: userListOrder(query.sort),
         skip: (page - 1) * limit,
         take: limit,
         select: { ...managedSelect, images: listCoverSelect },
@@ -418,6 +413,46 @@ export class PropertiesService {
       page,
       limit,
       total,
+    };
+  }
+
+  async userPortfolioSummary(userId: string) {
+    const owned = {
+      sellerType: PropertySellerType.INDIVIDUAL,
+      ownerUserId: userId,
+      deletedAt: null,
+    };
+    const [total, publiclyVisible, inactive, sold, rented, blocked, draft] =
+      await Promise.all([
+        this.prisma.property.count({ where: owned }),
+        this.prisma.property.count({
+          where: { AND: [owned, publicPropertyWhere] },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.INACTIVE },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.SOLD },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.RENTED },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, moderationStatus: ModerationStatus.BLOCKED },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.DRAFT },
+        }),
+      ]);
+
+    return {
+      total,
+      publiclyVisible,
+      inactive,
+      sold,
+      rented,
+      blocked,
+      draft,
     };
   }
 
@@ -537,9 +572,13 @@ export class PropertiesService {
     assertRangeOrder(minPrice, maxPrice, 'Invalid price range');
     assertRangeOrder(minArea, maxArea, 'Invalid area range');
 
+    const title = query.search?.trim();
     const where = {
       ...publicPropertyWhere,
       ...(scope.agentProfileId ? { agentProfileId: scope.agentProfileId } : {}),
+      ...(title
+        ? { title: { contains: title, mode: 'insensitive' as const } }
+        : {}),
       ...(query.listingType ? { listingType: query.listingType } : {}),
       ...(query.propertyType ? { propertyType: query.propertyType } : {}),
       ...(query.city ? { city: { name: query.city } } : {}),
@@ -624,6 +663,33 @@ export class PropertiesService {
     const favoriteIds = await this.favoriteIds(userId, [property.id]);
 
     return presentPublic(property, true, favoriteIds.has(property.id));
+  }
+
+  async presentPublicCards(propertyIds: string[], userId?: string) {
+    if (propertyIds.length === 0) {
+      return [];
+    }
+
+    const items = await this.prisma.property.findMany({
+      where: { id: { in: propertyIds }, ...publicPropertyWhere },
+      select: { ...publicSelect, images: coverSelect },
+    });
+    const favoriteIds = await this.favoriteIds(
+      userId,
+      items.map((item) => item.id),
+    );
+    const byId = new Map(
+      items.map((item) => [
+        item.id,
+        presentPublic(item, false, favoriteIds.has(item.id)),
+      ]),
+    );
+
+    return propertyIds.flatMap((id) => {
+      const card = byId.get(id);
+
+      return card ? [card] : [];
+    });
   }
 
   async assertPublic(propertyId: string) {
@@ -1696,7 +1762,11 @@ function buildPatch(dto: UpdatePropertyDto) {
   };
 }
 
-function orderBy(sort: 'newest' | 'price_asc' | 'price_desc') {
+function orderBy(sort: 'newest' | 'oldest' | 'price_asc' | 'price_desc') {
+  if (sort === 'oldest') {
+    return [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
+  }
+
   if (sort === 'price_asc') {
     return [{ price: 'asc' as const }, { id: 'asc' as const }];
   }

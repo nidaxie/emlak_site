@@ -26,6 +26,7 @@ export type FileVisibility = 'PUBLIC' | 'PRIVATE';
 
 export type FileCategory =
   | 'AGENT_LOGO'
+  | 'AGENT_COVER'
   | 'AGENT_TAX_DOCUMENT'
   | 'AGENT_AUTHORIZATION_DOCUMENT'
   | 'PROPERTY_IMAGE';
@@ -47,7 +48,7 @@ export type AuditAction =
   | 'AGENT_DOCUMENT_REPLACED'
   | 'PROPERTY_IMAGE_DELETED_BY_ADMIN';
 
-export type PropertySort = 'newest' | 'price_asc' | 'price_desc';
+export type PropertySort = 'newest' | 'oldest' | 'price_asc' | 'price_desc';
 
 export interface ApiError {
   statusCode: number;
@@ -193,6 +194,7 @@ export interface PropertyDetail extends Omit<PropertyCard, 'agent'> {
 }
 
 export interface PublicPropertyListQuery extends PageQuery {
+  search?: string;
   listingType?: ListingType;
   propertyType?: PropertyType;
   city?: string;
@@ -340,6 +342,16 @@ export interface AgentPortfolioQuery {
   bucket?: 'day' | 'month';
 }
 
+export interface UserPortfolioSummary {
+  total: number;
+  publiclyVisible: number;
+  inactive: number;
+  sold: number;
+  rented: number;
+  blocked: number;
+  draft: number;
+}
+
 export interface AgentPortfolioSummary {
   total: number;
   publiclyVisible: number;
@@ -378,6 +390,33 @@ export interface DeletedPropertyImageResponse {
   id: string;
 }
 
+export interface PublicAgentStatistics {
+  published: number;
+  sold: number;
+  rented: number;
+  portfolio: number;
+}
+
+export type PublicAgentSort = 'newest' | 'name_asc' | 'name_desc' | 'listings';
+
+export interface PublicAgentListQuery extends PageQuery {
+  search?: string;
+  city?: string;
+  district?: string;
+  sort?: PublicAgentSort;
+}
+
+export interface PublicAgentCard {
+  id: string;
+  slug: string;
+  companyName: string;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  city: string;
+  district: string;
+  summary: string | null;
+}
+
 export interface AgentPublicProfile {
   slug: string;
   companyName: string;
@@ -387,12 +426,22 @@ export interface AgentPublicProfile {
   district: string;
   description: string | null;
   logoUrl: string | null;
+  id?: string;
+  coverUrl?: string | null;
+  showcaseDescription?: string | null;
+  address?: string;
+  showWhatsapp?: boolean;
+  createdAt?: string;
+  statistics?: PublicAgentStatistics;
 }
 
 export interface AgentProfile extends AgentPublicProfile {
   id: string;
   taxNumber: string;
   address: string;
+  showcaseDescription: string | null;
+  showWhatsapp: boolean;
+  coverUrl: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -404,10 +453,29 @@ export interface UpdateAgentProfileRequest {
   email?: string;
   address?: string;
   description?: string;
+  showcaseDescription?: string;
+  showWhatsapp?: boolean;
 }
 
 export interface AgentLogoResponse {
   logoUrl: string;
+}
+
+export interface AgentCoverResponse {
+  coverUrl: string | null;
+}
+
+export interface OwnedShowcaseItem {
+  propertyId: string;
+  sortOrder: number;
+  publiclyVisible: boolean;
+  title: string;
+  status: PropertyStatus;
+  moderationStatus: 'ALLOWED' | 'BLOCKED';
+}
+
+export interface OwnedShowcaseResponse {
+  items: OwnedShowcaseItem[];
 }
 
 export interface AgentApplication {
