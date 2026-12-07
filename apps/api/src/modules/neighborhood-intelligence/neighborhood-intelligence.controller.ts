@@ -1,10 +1,20 @@
-import { Controller, Get } from '@nestjs/common';
+
+import { Controller, Get, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { Role } from '../../generated/prisma/client';
+
 import { NeighborhoodIntelligenceService } from './neighborhood-intelligence.service';
+import { PoiService } from './poi/poi.service';
 
 @Controller('neighborhood-intelligence')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.ADMIN)
 export class NeighborhoodIntelligenceController {
   constructor(
     private readonly intelligence: NeighborhoodIntelligenceService,
+    private readonly poiService: PoiService,
   ) {}
 
   @Get()
@@ -14,7 +24,12 @@ export class NeighborhoodIntelligenceController {
 
   @Get('poi/categories')
   poiCategories() {
-    return this.intelligence.overview().modules.poi;
+    return this.poiService.categories();
+  }
+
+  @Get('poi/stats')
+  poiStats() {
+    return this.poiService.stats();
   }
 
   @Get('demographics/categories')

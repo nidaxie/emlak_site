@@ -65,8 +65,8 @@ model AuthSession {
 // are partial unique indexes in SQL. Prisma cannot express those predicates.
 // submittedAt stays null while the row is DRAFT and is set when it is submitted.
 model AgentApplication {
-  id                  String            @id @default(uuid()) @db.Uuid
-  userId              String            @db.Uuid
+  id                  String                     @id @default(uuid()) @db.Uuid
+  userId              String                     @db.Uuid
   companyName         String
   authorizedFirstName String
   authorizedLastName  String
@@ -77,15 +77,15 @@ model AgentApplication {
   district            String
   address             String
   description         String?
-  status              ApplicationStatus @default(DRAFT)
+  status              ApplicationStatus          @default(DRAFT)
   submittedAt         DateTime?
   rejectionReason     String?
-  reviewedById        String?           @db.Uuid
+  reviewedById        String?                    @db.Uuid
   reviewedAt          DateTime?
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
-  user                User              @relation("UserApplications", fields: [userId], references: [id], onDelete: Cascade)
-  reviewedBy          User?             @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+  user                User                       @relation("UserApplications", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy          User?                      @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   documents           AgentApplicationDocument[]
 
   @@index([userId, createdAt])
@@ -95,9 +95,9 @@ model AgentApplication {
 }
 
 model AgentProfile {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @unique @db.Uuid
-  slug        String   @unique
+  id          String      @id @default(uuid()) @db.Uuid
+  userId      String      @unique @db.Uuid
+  slug        String      @unique
   companyName String
   phone       String
   email       String
@@ -106,11 +106,11 @@ model AgentProfile {
   district    String
   address     String
   description String?
-  logoFileId  String?  @unique @db.Uuid
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logoFileId  String?     @unique @db.Uuid
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   logoFile    StoredFile? @relation(fields: [logoFileId], references: [id], onDelete: SetNull)
   properties  Property[]
 
@@ -167,51 +167,51 @@ enum PropertySellerType {
 // INDIVIDUAL => ownerUserId IS NOT NULL AND agentProfileId IS NULL
 // AGENT => agentProfileId IS NOT NULL AND ownerUserId IS NULL
 model Property {
-  id             String             @id @default(uuid()) @db.Uuid
-  sellerType     PropertySellerType
-  ownerUserId    String?            @db.Uuid
-  agentProfileId String?            @db.Uuid
-  title          String
-  description    String
-  listingType    ListingType
-  propertyType   PropertyType
-  status           PropertyStatus   @default(ACTIVE)
-  moderationStatus ModerationStatus @default(ALLOWED)
+  id               String                                 @id @default(uuid()) @db.Uuid
+  sellerType       PropertySellerType
+  ownerUserId      String?                                @db.Uuid
+  agentProfileId   String?                                @db.Uuid
+  title            String
+  description      String
+  listingType      ListingType
+  propertyType     PropertyType
+  status           PropertyStatus                         @default(ACTIVE)
+  moderationStatus ModerationStatus                       @default(ALLOWED)
   moderationReason String?
   moderatedAt      DateTime?
-  moderatedById    String?          @db.Uuid
-  price            Decimal          @db.Decimal(14, 2)
-  currency       Currency       @default(TRY)
-  grossAreaM2    Decimal        @db.Decimal(10, 2)
-  netAreaM2      Decimal?       @db.Decimal(10, 2)
-  rooms          Int
-  livingRooms    Int
-  buildingAge    Int?
-  floor          Int?
-  totalFloors    Int?
-  heatingType    HeatingType?
-  cityId         String         @db.Uuid
-  districtId     String         @db.Uuid
-  neighborhoodId String         @db.Uuid
-  address        String
-  latitude       Decimal?       @db.Decimal(9, 6)
-  longitude      Decimal?       @db.Decimal(9, 6)
-  location       Unsupported("geography(Point, 4326)")? @default(dbgenerated("(st_setsrid(st_makepoint((0)::double precision, (0)::double precision), 4326))::geography"))
-  isFurnished    Boolean        @default(false)
-  hasBalcony     Boolean        @default(false)
-  hasElevator    Boolean        @default(false)
-  hasParking     Boolean        @default(false)
-  inSite         Boolean        @default(false)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  deletedAt      DateTime?
-  ownerUser      User?          @relation("IndividualPropertyOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
-  agentProfile   AgentProfile?  @relation(fields: [agentProfileId], references: [id], onDelete: Cascade)
-  city           City           @relation(fields: [cityId], references: [id], onDelete: Restrict)
-  district       District       @relation(fields: [districtId], references: [id], onDelete: Restrict)
-  neighborhood   Neighborhood   @relation(fields: [neighborhoodId], references: [id], onDelete: Restrict)
-  images         PropertyImage[]
-  favorites      Favorite[]
+  moderatedById    String?                                @db.Uuid
+  price            Decimal                                @db.Decimal(14, 2)
+  currency         Currency                               @default(TRY)
+  grossAreaM2      Decimal                                @db.Decimal(10, 2)
+  netAreaM2        Decimal?                               @db.Decimal(10, 2)
+  rooms            Int
+  livingRooms      Int
+  buildingAge      Int?
+  floor            Int?
+  totalFloors      Int?
+  heatingType      HeatingType?
+  cityId           String                                 @db.Uuid
+  districtId       String                                 @db.Uuid
+  neighborhoodId   String                                 @db.Uuid
+  address          String
+  latitude         Decimal?                               @db.Decimal(9, 6)
+  longitude        Decimal?                               @db.Decimal(9, 6)
+  location         Unsupported("geography(Point, 4326)")? @default(dbgenerated("(st_setsrid(st_makepoint((0)::double precision, (0)::double precision), 4326))::geography"))
+  isFurnished      Boolean                                @default(false)
+  hasBalcony       Boolean                                @default(false)
+  hasElevator      Boolean                                @default(false)
+  hasParking       Boolean                                @default(false)
+  inSite           Boolean                                @default(false)
+  createdAt        DateTime                               @default(now())
+  updatedAt        DateTime                               @updatedAt
+  deletedAt        DateTime?
+  ownerUser        User?                                  @relation("IndividualPropertyOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  agentProfile     AgentProfile?                          @relation(fields: [agentProfileId], references: [id], onDelete: Cascade)
+  city             City                                   @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  district         District                               @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  neighborhood     Neighborhood                           @relation(fields: [neighborhoodId], references: [id], onDelete: Restrict)
+  images           PropertyImage[]
+  favorites        Favorite[]
 
   @@index([agentProfileId, createdAt])
   @@index([ownerUserId, deletedAt])
@@ -340,6 +340,8 @@ model Neighborhood {
   pois         NeighborhoodPoi[]
   demographics NeighborhoodDemographic[]
   analyses     NeighborhoodAnalysis[]
+  boundary     NeighborhoodBoundary?
+
   @@unique([districtId, name])
   @@index([districtId])
   @@map("neighborhoods")
@@ -381,41 +383,57 @@ model Favorite {
 // YUVA Neighborhood Intelligence
 
 model NeighborhoodDataSource {
-  id           String   @id @default(uuid()) @db.Uuid
-  sourceKey    String   @unique
-  name         String
-  provider     String
-  sourceUrl    String?
-  license      String?
+  id            String    @id @default(uuid()) @db.Uuid
+  sourceKey     String    @unique
+  name          String
+  provider      String
+  sourceUrl     String?
+  license       String?
   lastFetchedAt DateTime?
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  pois          NeighborhoodPoi[]
-  demographics  NeighborhoodDemographic[]
+  pois         NeighborhoodPoi[]
+  demographics NeighborhoodDemographic[]
 
   @@map("neighborhood_data_sources")
 }
 
+model NeighborhoodBoundary {
+  id             String                                       @id @default(uuid()) @db.Uuid
+  neighborhoodId String                                       @unique @db.Uuid
+  osmFeatureId   String                                       @unique
+  geometry       Unsupported("geometry(MultiPolygon, 4326)")?
+  source         String                                       @default("OpenStreetMap")
+  sourceLicense  String                                       @default("ODbL-1.0")
+  lastVerifiedAt DateTime                                     @default(now())
+  createdAt      DateTime                                     @default(now())
+  updatedAt      DateTime                                     @updatedAt
+
+  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id], onDelete: Cascade)
+
+  @@map("neighborhood_boundaries")
+}
+
 model NeighborhoodPoi {
-  id             String   @id @default(uuid()) @db.Uuid
-  sourceId       String   @db.Uuid
+  id             String                                 @id @default(uuid()) @db.Uuid
+  sourceId       String                                 @db.Uuid
   externalId     String?
   category       String
   name           String
   address        String?
-  latitude       Decimal  @db.Decimal(10, 7)
-  longitude      Decimal  @db.Decimal(10, 7)
+  latitude       Decimal                                @db.Decimal(10, 7)
+  longitude      Decimal                                @db.Decimal(10, 7)
   location       Unsupported("geography(Point, 4326)")?
-  neighborhoodId String?  @db.Uuid
-  isActive       Boolean  @default(true)
+  neighborhoodId String?                                @db.Uuid
+  isActive       Boolean                                @default(true)
   lastVerifiedAt DateTime?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime                               @default(now())
+  updatedAt      DateTime                               @updatedAt
 
   source       NeighborhoodDataSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
-  neighborhood Neighborhood? @relation(fields: [neighborhoodId], references: [id], onDelete: SetNull)
+  neighborhood Neighborhood?          @relation(fields: [neighborhoodId], references: [id], onDelete: SetNull)
 
   @@unique([sourceId, externalId])
   @@index([category, isActive])
@@ -434,7 +452,7 @@ model NeighborhoodDemographic {
   periodYear     Int
   createdAt      DateTime @default(now())
 
-  neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id], onDelete: Cascade)
+  neighborhood Neighborhood           @relation(fields: [neighborhoodId], references: [id], onDelete: Cascade)
   source       NeighborhoodDataSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
 
   @@unique([neighborhoodId, sourceId, metricKey, periodYear])
@@ -443,17 +461,17 @@ model NeighborhoodDemographic {
 }
 
 model NeighborhoodAnalysis {
-  id                  String   @id @default(uuid()) @db.Uuid
-  neighborhoodId      String   @db.Uuid
-  overallScore        Decimal? @db.Decimal(5, 2)
-  accessibilityScore  Decimal? @db.Decimal(5, 2)
-  socialScore         Decimal? @db.Decimal(5, 2)
-  environmentalScore  Decimal? @db.Decimal(5, 2)
-  hazardScore         Decimal? @db.Decimal(5, 2)
-  dataCoverage        Decimal? @db.Decimal(5, 2)
-  methodologyVersion  String
-  indicators          Json
-  calculatedAt        DateTime @default(now())
+  id                 String   @id @default(uuid()) @db.Uuid
+  neighborhoodId     String   @db.Uuid
+  overallScore       Decimal? @db.Decimal(5, 2)
+  accessibilityScore Decimal? @db.Decimal(5, 2)
+  socialScore        Decimal? @db.Decimal(5, 2)
+  environmentalScore Decimal? @db.Decimal(5, 2)
+  hazardScore        Decimal? @db.Decimal(5, 2)
+  dataCoverage       Decimal? @db.Decimal(5, 2)
+  methodologyVersion String
+  indicators         Json
+  calculatedAt       DateTime @default(now())
 
   neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id], onDelete: Cascade)
 

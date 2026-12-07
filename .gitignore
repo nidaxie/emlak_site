@@ -42,3 +42,13 @@ docker-data/
 # ignore apps/api/src/modules/storage.
 /storage/
 apps/api/storage/
+
+# Local database backups
+*.dump
+*.backup
+*.sql.gz
+
+# Local data exports
+yuva-poi-coordinates.csv
+yuva-*-candidates.csv
+yuva-*-geometries*.geojson
