@@ -43,3 +43,13 @@ docker-data/
 /storage/
 apps/api/storage/
 /yuva-e2e-storage/
+
+# Local database backups
+*.dump
+*.backup
+*.sql.gz
+
+# Local data exports
+yuva-poi-coordinates.csv
+yuva-*-candidates.csv
+yuva-*-geometries*.geojson

@@ -11,6 +11,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { FavoritesModule } from './modules/favorites/favorites.module';
 import { LocationsModule } from './modules/locations/locations.module';
+import { NeighborhoodIntelligenceModule } from './modules/neighborhood-intelligence/neighborhood-intelligence.module';
 import { PropertiesModule } from './modules/properties/properties.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { UsersModule } from './modules/users/users.module';
@@ -37,6 +38,7 @@ import { UsersModule } from './modules/users/users.module';
     PropertiesModule,
     FavoritesModule,
     LocationsModule,
+    NeighborhoodIntelligenceModule,
   ],
 })
 export class AppModule {}
