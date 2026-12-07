@@ -35,30 +35,37 @@ export class LocalAdminService implements OnModuleInit {
     }
 
     const normalizedEmail = normalizeEmail(email);
-    const existing = await this.prisma.user.findUnique({
-      where: { email: normalizedEmail },
-      select: { role: true },
-    });
 
-    if (!existing) {
-      await this.prisma.user.create({
-        data: {
-          email: normalizedEmail,
-          passwordHash: await this.passwords.hash(password),
-          role: Role.ADMIN,
-          isActive: true,
-        },
+    try {
+      const existing = await this.prisma.user.findUnique({
+        where: { email: normalizedEmail },
+        select: { role: true },
       });
-      this.logger.log(`Local admin account is ready for ${normalizedEmail}`);
-      return;
-    }
 
-    if (existing.role === Role.ADMIN) {
-      return;
-    }
+      if (!existing) {
+        await this.prisma.user.create({
+          data: {
+            email: normalizedEmail,
+            passwordHash: await this.passwords.hash(password),
+            role: Role.ADMIN,
+            isActive: true,
+          },
+        });
+        this.logger.log(`Local admin account is ready for ${normalizedEmail}`);
+        return;
+      }
 
-    this.logger.error(
-      `Local admin bootstrap skipped: ${normalizedEmail} already exists with role ${existing.role}. The role was not changed.`,
-    );
+      if (existing.role === Role.ADMIN) {
+        return;
+      }
+
+      this.logger.error(
+        `Local admin bootstrap skipped: ${normalizedEmail} already exists with role ${existing.role}. The role was not changed.`,
+      );
+    } catch {
+      this.logger.error(
+        'Local admin bootstrap skipped because the database is unavailable',
+      );
+    }
   }
 }

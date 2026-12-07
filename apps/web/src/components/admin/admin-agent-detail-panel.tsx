@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useRoute } from 'wouter';
+import { adminReturnHref } from '@/components/admin/admin-list-memory';
 import { ArrowLeft, BadgeCheck, Building2, Home, PauseCircle } from 'lucide-react';
 import { AdminAgentLogo } from '@/components/admin/admin-agent-logo';
 import {
@@ -106,7 +107,7 @@ export function AdminAgentDetailPanel() {
   if (agent.error && !agent.data) {
     const missing = agent.error instanceof ApiRequestError && agent.error.status === 404;
     return missing
-      ? <EmptyState title="Emlakçı bulunamadı" text="Bu kimlikle kayıtlı bir emlakçı profili yok." href="/admin/emlakcilar" action="Emlakçı listesine dön" />
+      ? <EmptyState title="Emlakçı bulunamadı" text="Bu kimlikle kayıtlı bir emlakçı profili yok." href={adminReturnHref('agents', '/admin/emlakcilar')} action="Emlakçı listesine dön" />
       : <ErrorState retry={() => { void agent.refetch(); }} message={showError(agent.error)} />;
   }
 
@@ -137,7 +138,7 @@ export function AdminAgentDetailPanel() {
 
   return (
     <div className="grid min-w-0 gap-5">
-      <Link href="/admin/emlakcilar" className="inline-flex w-fit items-center gap-2 text-sm font-semibold text-primary">
+      <Link href={adminReturnHref('agents', '/admin/emlakcilar')} className="inline-flex w-fit items-center gap-2 text-sm font-semibold text-primary">
         <ArrowLeft size={15} /> Listeye dön
       </Link>
       <header className="surface grid min-w-0 gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
@@ -149,7 +150,7 @@ export function AdminAgentDetailPanel() {
             <p className="mt-1 break-words text-sm text-[#4B5563]">
               {textOrBlank(profile.city)}, {textOrBlank(profile.district)}
             </p>
-            <p className="mt-2 text-sm text-[#4B5563]">Kayıt: {formatUtcDate(profile.createdAt)} UTC</p>
+            <p className="mt-2 text-sm text-[#4B5563]">Kayıt: {formatUtcDate(profile.createdAt)}</p>
           </div>
         </div>
         <div className="grid min-w-0 gap-3">
@@ -203,7 +204,7 @@ export function AdminAgentDetailPanel() {
           </p>
           {errorMsg && <p role="alert" className="text-sm text-destructive" data-testid="text-admin-agent-error">{errorMsg}</p>}
           <DialogFooter className="gap-2 sm:justify-end">
-            <button type="button" disabled={status.isPending} onClick={() => setOpen(false)} className="h-10 rounded-lg border border-border px-4 text-sm font-semibold">
+            <button type="button" disabled={status.isPending} onClick={() => setOpen(false)} className="h-10 rounded-xl border border-border px-4 text-sm font-semibold">
               İptal
             </button>
             <button
@@ -211,7 +212,7 @@ export function AdminAgentDetailPanel() {
               disabled={!reasonValid || status.isPending}
               data-testid="button-confirm-agent-status"
               onClick={submit}
-              className="h-10 rounded-lg bg-primary px-4 text-sm font-bold text-white disabled:opacity-50"
+              className="h-10 rounded-xl bg-primary px-4 text-sm font-bold text-white disabled:opacity-50"
             >
               {status.isPending ? 'Güncelleniyor…' : profile.isActive ? 'Profili Askıya Al' : 'Profili Yeniden Aktifleştir'}
             </button>
@@ -227,7 +228,7 @@ function StatusChip({ label, active, account = false }: { label: string; active:
     ? 'bg-emerald-100 text-emerald-900'
     : account
       ? 'bg-[#f4f3ed] text-[#4B5563]'
-      : 'bg-rose-100 text-rose-900';
+      : 'bg-orange-100 text-orange-900';
 
   return <span className={`rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{label}</span>;
 }
@@ -235,10 +236,10 @@ function StatusChip({ label, active, account = false }: { label: string; active:
 function VisibilityNote({ profile }: { profile: AdminAgent }) {
   const visible = profile.isActive && profile.user.isActive;
   const text = visible
-    ? 'Public erişim açık. Profil ve bağlı kullanıcı hesabı birlikte aktiftir. Yalnız mevcut public görünürlük kurallarını karşılayan ilanlar görünür.'
+    ? 'Yayın açık. Profil ve bağlı kullanıcı hesabı birlikte aktiftir. Yalnız mevcut yayın kurallarını karşılayan ilanlar görünür.'
     : !profile.isActive
-      ? 'Public erişim kapalı. Profil askıdadır. İlanların kayıtlı statüleri bu durumdan bağımsızdır.'
-      : 'Public erişim kapalı. Profil aktif olsa da bağlı kullanıcı hesabı pasiftir.';
+      ? 'Yayın kapalı. Profil askıdadır. İlanların kayıtlı durumları bu durumdan bağımsızdır.'
+      : 'Yayın kapalı. Profil aktif olsa da bağlı kullanıcı hesabı pasiftir.';
 
   return <p className="max-w-md text-sm leading-5 text-[#1F2933]">{text}</p>;
 }
@@ -246,8 +247,8 @@ function VisibilityNote({ profile }: { profile: AdminAgent }) {
 function EffectCopy({ suspending }: { suspending: boolean }) {
   const lines = suspending
     ? [
-        'Emlakçı profili public erişime kapanır.',
-        'Uygun profesyonel ilanlar public erişime kapanır.',
+        'Emlakçı profili yayından kalkar.',
+        'Uygun profesyonel ilanlar yayından kalkar.',
         'İlanların kendi kayıtlı statüleri değişmez.',
         'Kullanıcı hesabı otomatik pasife alınmaz ve rol değişmez.',
         'Emlakçı yazma işlemleri kısıtlanır.',
@@ -255,8 +256,8 @@ function EffectCopy({ suspending }: { suspending: boolean }) {
       ]
     : [
         'Profil yeniden aktif hale gelir.',
-        'Bağlı kullanıcı hesabı pasifse public erişim açılmaz.',
-        'Yalnız mevcut public görünürlük kurallarını karşılayan ilanlar tekrar görünebilir.',
+        'Bağlı kullanıcı hesabı pasifse profil yayına açılmaz.',
+        'Yalnız mevcut yayın kurallarını karşılayan ilanlar tekrar görünebilir.',
         'Kullanıcı hesabı ve ilan statüleri bu işlemle değişmez.',
       ];
 
@@ -273,7 +274,7 @@ function Stats({ profile }: { profile: AdminAgent }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <MetricCard label="Toplam ilan" value={countText(listing.total)} hint="Silinmemiş profesyonel ilanlar" tone={adminPalette.brand} icon={<Building2 size={18} />} testId="stat-agent-listings-total" />
-      <MetricCard label="Yayındaki ilan" value={countText(listing.publiclyVisible)} hint="Public görünür alt küme" tone={adminPalette.positive} icon={<BadgeCheck size={18} />} testId="stat-agent-listings-public" />
+      <MetricCard label="Yayındaki ilan" value={countText(listing.publiclyVisible)} hint="Yayında olan ilanlar" tone={adminPalette.positive} icon={<BadgeCheck size={18} />} testId="stat-agent-listings-public" />
       <MetricCard label="Aktif statü" value={countText(listing.active)} hint="Kayıtlı ACTIVE ilanlar" tone={adminPalette.positive} icon={<Home size={18} />} testId="stat-agent-listings-active" />
       <MetricCard label="Pasif statü" value={countText(listing.inactive)} hint="Kayıtlı pasif ilanlar" tone={adminPalette.neutral} icon={<PauseCircle size={18} />} testId="stat-agent-listings-inactive" />
       <MetricCard label="Satıldı" value={countText(listing.sold)} hint="Satış kaydı, ciro değildir" tone={listingStatusColor.sold} icon={<Home size={18} />} testId="stat-agent-listings-sold" />
@@ -304,11 +305,11 @@ function Charts({ profile }: { profile: AdminAgent }) {
     <section className="grid min-w-0 gap-4 xl:grid-cols-3">
       <ChartFrame title="İlan durumları" description="Kayıtlı profesyonel ilan statüleri." testId="chart-agent-status">
         {emptyPortfolio
-          ? <ChartMessage title="İlan yok" text={`Public görünür ilan: ${countText(listing.publiclyVisible)}.`} />
+          ? <ChartMessage title="İlan yok" text={`Yayındaki ilan: ${countText(listing.publiclyVisible)}.`} />
           : (
             <>
               <DonutChart center={countText(listing.total)} unit="İlan" slices={statusSlices} />
-              <p className="mt-3 text-sm text-[#4B5563]">Public görünür: {countText(listing.publiclyVisible)}. Ayrı bir statü dilimi değildir.</p>
+              <p className="mt-3 text-sm text-[#4B5563]">Yayındaki ilan: {countText(listing.publiclyVisible)}. Ayrı bir ilan durumu değildir.</p>
             </>
           )}
       </ChartFrame>

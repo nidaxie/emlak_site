@@ -181,8 +181,18 @@ describe('Admin properties (e2e)', () => {
       .set(auth(token))
       .send(propertyBody(await place(cityName), title));
     expect(created.status).toBe(201);
+    const id = text(responseData(created).id);
+    const image = await http()
+      .post(`/api/v1/user-properties/${id}/images`)
+      .set(auth(token))
+      .attach('file', png, { filename: 'cover.png', contentType: 'image/png' });
+    expect(image.status).toBe(201);
+    const published = await http()
+      .post(`/api/v1/user-properties/${id}/publish`)
+      .set(auth(token));
+    expect(published.status).toBe(201);
 
-    return text(responseData(created).id);
+    return id;
   }
 
   async function postAgent(token: string, cityName: string, title: string) {
@@ -191,8 +201,18 @@ describe('Admin properties (e2e)', () => {
       .set(auth(token))
       .send(propertyBody(await place(cityName), title));
     expect(created.status).toBe(201);
+    const id = text(responseData(created).id);
+    const image = await http()
+      .post(`/api/v1/properties/${id}/images`)
+      .set(auth(token))
+      .attach('file', png, { filename: 'cover.png', contentType: 'image/png' });
+    expect(image.status).toBe(201);
+    const published = await http()
+      .post(`/api/v1/properties/${id}/publish`)
+      .set(auth(token));
+    expect(published.status).toBe(201);
 
-    return text(responseData(created).id);
+    return id;
   }
 
   it('rejects anonymous, user, and agent access to admin property routes', async () => {
@@ -655,7 +675,7 @@ describe('Admin properties (e2e)', () => {
     const sellers = nested(body.sellerTypes);
     const listings = nested(body.listingTypes);
     const types = nested(body.propertyTypes);
-    const statusSum = ['ACTIVE', 'INACTIVE', 'SOLD', 'RENTED'].reduce(
+    const statusSum = ['DRAFT', 'ACTIVE', 'INACTIVE', 'SOLD', 'RENTED'].reduce(
       (sum, key) => sum + numberOf(statuses[key]),
       0,
     );

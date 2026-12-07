@@ -7,6 +7,7 @@ import {
 
 export const visibilityReason = {
   PROPERTY_DELETED: 'PROPERTY_DELETED',
+  PROPERTY_DRAFT: 'PROPERTY_DRAFT',
   PROPERTY_INACTIVE: 'PROPERTY_INACTIVE',
   PROPERTY_SOLD: 'PROPERTY_SOLD',
   PROPERTY_RENTED: 'PROPERTY_RENTED',
@@ -55,6 +56,10 @@ export function visibilityReasonsFor(row: VisibilityInput): VisibilityReason[] {
 
   if (row.deletedAt) {
     reasons.push(visibilityReason.PROPERTY_DELETED);
+  }
+
+  if (row.status === PropertyStatus.DRAFT) {
+    reasons.push(visibilityReason.PROPERTY_DRAFT);
   }
 
   if (row.status === PropertyStatus.INACTIVE) {

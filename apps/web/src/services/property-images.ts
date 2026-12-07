@@ -23,10 +23,12 @@ export const propertyImagesService = {
   uploadPropertyImage: (
     propertyId: string,
     file: File,
+    clientImageId?: string,
   ): Promise<UploadedPropertyImage> => {
     assertApiModeForPropertyImages();
     const body = new FormData();
     body.append('file', file);
+    if (clientImageId) body.append('clientImageId', clientImageId);
     return request<UploadedPropertyImage>(
       `/properties/${propertyId}/images`,
       {

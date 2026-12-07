@@ -9,6 +9,7 @@ import { PrismaService } from '../src/database/prisma/prisma.service';
 import { Role } from '../src/generated/prisma/enums';
 
 const password = 'password123';
+const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
 
 describe('Public web backend (e2e)', () => {
   let app: INestApplication<App>;
@@ -160,8 +161,21 @@ describe('Public web backend (e2e)', () => {
         ...extra,
       });
     expect(created.status).toBe(201);
+    const id = text(record(created.body).id);
+    const image = await http()
+      .post(`/api/v1/properties/${id}/images`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', jpeg, {
+        filename: 'cover.jpg',
+        contentType: 'image/jpeg',
+      });
+    expect(image.status).toBe(201);
+    const published = await http()
+      .post(`/api/v1/properties/${id}/publish`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(published.status).toBe(201);
 
-    return text(record(created.body).id);
+    return id;
   }
 
   it('lets every active role favorite a public listing and keeps the action idempotent', async () => {

@@ -18,13 +18,17 @@ import type { PropertyCard } from '@/types/api';
 import { useAuth } from '@/hooks/auth-context';
 import { useToggleFavorite } from '@/hooks/use-api';
 
-export const money = (value: string) =>
-  new Intl.NumberFormat('tr-TR', {
+export const money = (value: string | number | null | undefined) => {
+  if (value == null || value === '') return 'Fiyat yok';
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return 'Fiyat yok';
+  return new Intl.NumberFormat('tr-TR', {
     style: 'currency',
     currency: 'TRY',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(Number(value));
+  }).format(amount);
+};
 
 export const area = (value: string | null | undefined) =>
   value == null

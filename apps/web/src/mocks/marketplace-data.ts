@@ -532,7 +532,7 @@ export function listMockProperties(
     livingRooms?: number;
     minArea?: string;
     maxArea?: string;
-    sort?: 'newest' | 'price_asc' | 'price_desc';
+    sort?: 'newest' | 'oldest' | 'price_asc' | 'price_desc';
   },
   agentSlug?: string,
 ): PaginatedResponse<ReturnType<typeof cardFromDetail>> {
@@ -557,6 +557,7 @@ export function listMockProperties(
   );
 
   const sorted = [...filtered].sort((a, b) => {
+    if (query.sort === 'oldest') return Date.parse(a.createdAt) - Date.parse(b.createdAt);
     if (query.sort === 'price_asc') return Number(a.price) - Number(b.price);
     if (query.sort === 'price_desc') return Number(b.price) - Number(a.price);
     return Date.parse(b.createdAt) - Date.parse(a.createdAt);

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useRoute } from 'wouter';
+import { adminReturnHref } from '@/components/admin/admin-list-memory';
 import { ArrowLeft, Building2, FileText, MapPin, Phone, ShieldCheck, UserRound } from 'lucide-react';
 import { ChartMessage, InitialsAvatar, personName } from '@/components/admin/admin-charts';
+import { auditHistoryHref } from '@/components/admin/audit-labels';
 import { adminPalette, applicationStatusColor } from '@/components/admin/palette';
 import { formatUtcDate } from '@/components/admin/utc-range';
 import { ErrorState, inputClass, labels } from '@/components/market-ui';
@@ -88,7 +90,9 @@ export function AdminApplicationDetailPanel() {
       queryClient.invalidateQueries({ queryKey: ['admin-user-summary'] }),
       queryClient.invalidateQueries({ queryKey: ['admin-user'] }),
       queryClient.invalidateQueries({ queryKey: ['admin-agents'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin-agent-summary'] }),
       queryClient.invalidateQueries({ queryKey: ['admin-audit-logs'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin-audit-summary'] }),
     ]);
   };
 
@@ -178,7 +182,7 @@ export function AdminApplicationDetailPanel() {
 
   return (
     <div className="grid min-w-0 gap-5">
-      <Link href="/admin/basvurular" className="inline-flex items-center gap-2 text-sm font-semibold text-[#4B5563]"><ArrowLeft size={15} /> Başvuru listesine dön</Link>
+      <Link href={adminReturnHref('applications', '/admin/basvurular')} className="inline-flex items-center gap-2 text-sm font-semibold text-[#4B5563]"><ArrowLeft size={15} /> Başvuru listesine dön</Link>
       <Summary record={record} />
       <Lifecycle record={record} />
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -221,8 +225,8 @@ export function AdminApplicationDetailPanel() {
           </ul>
           <p className="text-sm text-[#4B5563]">Belge yüklenmiş olması, belgenin içeriğinin doğrulandığı anlamına gelmez. Onay sunucu kurallarına bağlıdır.</p>
           <DialogFooter>
-            <button type="button" className="h-11 rounded-xl border border-border px-4 font-semibold" disabled={deciding} onClick={() => setDialog(null)}>Vazgeç</button>
-            <button type="button" className="h-11 rounded-xl bg-primary px-4 font-bold text-white disabled:opacity-60" data-testid="button-confirm-approve" disabled={deciding} onClick={() => approve.mutate()}>{approve.isPending ? 'Onaylanıyor…' : 'Onayla'}</button>
+            <button type="button" className="h-10 rounded-xl border border-border px-4 text-sm font-semibold" disabled={deciding} onClick={() => setDialog(null)}>Vazgeç</button>
+            <button type="button" className="h-10 rounded-xl bg-primary px-4 text-sm font-bold text-white disabled:opacity-60" data-testid="button-confirm-approve" disabled={deciding} onClick={() => approve.mutate()}>{approve.isPending ? 'Onaylanıyor…' : 'Onayla'}</button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -236,10 +240,10 @@ export function AdminApplicationDetailPanel() {
           <textarea id="reject-reason" className={`${inputClass} h-28 py-3`} data-testid="textarea-reject-reason" value={reason} maxLength={500} onChange={(event) => { setReason(event.target.value); setReasonError(''); }} />
           {reasonError && <p role="alert" className="text-sm text-destructive">{reasonError}</p>}
           <DialogFooter>
-            <button type="button" className="h-11 rounded-xl border border-border px-4 font-semibold" disabled={deciding} onClick={() => setDialog(null)}>Vazgeç</button>
+            <button type="button" className="h-10 rounded-xl border border-border px-4 text-sm font-semibold" disabled={deciding} onClick={() => setDialog(null)}>Vazgeç</button>
             <button
               type="button"
-              className="h-11 rounded-xl border border-destructive/40 px-4 font-bold text-destructive disabled:opacity-40"
+              className="h-10 rounded-xl border border-destructive/40 px-4 text-sm font-bold text-destructive disabled:opacity-40"
               data-testid="button-confirm-reject"
               disabled={deciding}
               onClick={() => {
@@ -274,8 +278,9 @@ function Summary({ record }: { record: AdminAgentApplication }) {
           <p className="mt-1 text-sm text-[#4B5563]">Vergi numarası: <span className="font-mono">{record.taxNumber}</span></p>
           {record.submittedAt && <p className="mt-1 text-sm text-[#4B5563]">İncelemeye gönderilme: {formatUtcDate(record.submittedAt)}</p>}
           <p className="mt-1 text-sm text-[#4B5563]">İnceleyen: {record.reviewedBy ? personName(record.reviewedBy) : 'Kayıtlı inceleyen yok'}</p>
+          <Link href={auditHistoryHref('AGENT_APPLICATION', record.id)} className="mt-3 inline-flex text-sm font-bold text-primary">İşlem kayıtları</Link>
         </div>
-        <span className="w-fit rounded-full px-3 py-1 text-xs font-semibold text-white" data-testid="badge-admin-app-status" style={{ background: applicationStatusColor[record.status] }}>{statusLabels[record.status]}</span>
+        <span className="w-fit rounded-full bg-[#f4f3ed] px-3 py-1 text-xs font-semibold" data-testid="badge-admin-app-status" style={{ color: record.status === 'DRAFT' ? adminPalette.neutralText : applicationStatusColor[record.status] }}>{statusLabels[record.status]}</span>
       </div>
     </section>
   );

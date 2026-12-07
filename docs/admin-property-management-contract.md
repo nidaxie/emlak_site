@@ -52,7 +52,7 @@ Bütün `/admin/properties` yolları aktif `ADMIN` ister. Oturumsuz `401`, `USER
 
 Yanıt `{ items, page, limit, total }`. Varsayılan sıra `createdAt DESC, id DESC`. `limit` en fazla 100. Varsayılan sayfa silinmemiş kayıtlardır. `deleted=true` yalnız silinmiş kayıtları döndürür ve bu toplam normal toplama karışmaz.
 
-Filtreler birlikte AND olur. Arama alanları OR olur: başlık, UUID, bireysel ad/soyad/e-posta, firma adı, emlakçı kullanıcısının adı/soyadı/e-postası. Arama trim edilir, en fazla 120 karakterdir ve en fazla dört kelimeye ayrılır. Ad ve soyad ters sırada da aranır.
+Filtreler birlikte AND olur. Arama alanları OR olur: başlık, UUID, bireysel ad/soyad/e-posta, firma adı, emlakçı kullanıcısının adı/soyadı/e-postası. Arama trim edilir, en fazla 120 karakterdir ve en fazla dört kelimeye ayrılır. Ad ve soyad ters sırada da aranır. Dört kelime sınırı içinde her bölme noktası denenir. `Mehmet Ali` ad ve `Yilmaz` soyad, `Mehmet Ali Yilmaz` aramasıyla eşleşir.
 
 Korunan filtreler: `ownerUserId`, `agentUserId`. Ek filtreler: `search`, `sellerType`, `status`, `moderationStatus`, `publiclyVisible`, `listingType`, `propertyType`, `city`, `cityId`, `districtId`, `neighborhoodId`, `agentProfileId`, `createdFrom`, `createdTo`, `minPrice`, `maxPrice`, `page`, `limit`, `sort`. `sort` yalnız `newest` kabul eder. Geçersiz enum, UUID, tarih, ters tarih, ters fiyat ve limit `400` döner.
 
@@ -94,7 +94,7 @@ Mevcut ilan, sahip ve emlakçı alanları durur. Ek olarak moderasyon alanları,
 
 `images.url` mevcut public adrestir ve mevcut admin galerisi bunu kullanır. Public olmayan ilanda bu adres `404` verir. `images.adminUrl` ve `images.fileId` private erişim içindir.
 
-`managementEvents` son 10 kayıttır. Sıra `createdAt DESC, id DESC`. `total` ayrıdır. Kapsam: moderasyon, admin ilan silme, eski `PROPERTY_DEACTIVATED_BY_ADMIN` ve bu ilana ait admin görsel silme. Eksik metadata uydurulmaz. Aktör adı üretilmez; `actorUserId` döner. Tam liste için `GET /admin/audit-logs?entityType=PROPERTY&entityId={id}`. Görsel silme kaydının `entityType` değeri `PROPERTY_IMAGE` olduğu için bu filtre onu kapsamaz; detaydaki `managementEvents` kapsar.
+`managementEvents` son 10 kayıttır. Sıra `createdAt DESC, id DESC`. `total` ayrıdır. Kapsam: moderasyon, admin ilan silme, eski `PROPERTY_DEACTIVATED_BY_ADMIN` ve bu ilana ait admin görsel silme. Eksik metadata uydurulmaz. Aktör adı üretilmez; `actorUserId` döner. Tam liste için `GET /admin/audit-logs?entityType=PROPERTY&entityId={id}` doğrudan ilan kayıtlarını döner. Görsel kayıtları `includeRelated=true` ile, metadata `propertyId` eşleşmesi üzerinden eklenir. `managementEvents` yanıtı değişmedi ve görsel silmeyi kendi sorgusuyla getirmeye devam eder.
 
 ## Moderasyon
 
@@ -138,7 +138,7 @@ Profesyonel ilanda `ownerUserId` yerine `agentProfileId` bulunur. Güncelleme ve
 
 `DELETE /admin/properties/:id` gerekçe ister, `deletedAt` yazar, `status` ve `moderationStatus` alanlarını değiştirmez, görselleri diskten toplu silmez ve favorileri ayrıca silmez. Kayıt public olmaktan çıkar. İkinci silme `404` döner.
 
-`DELETE /admin/properties/:id/images/:imageId` mevcut admin işlemidir. Gerekçe gövdesi yoktur ve depolama nesnesini `discard` ile kaldırır. FAZ 3.5.2 bu yüzden yeni bir gerekçeli görsel silme ekranı eklemedi. Audit `PROPERTY_IMAGE_DELETED_BY_ADMIN` ve metadata `{ propertyId }` yazar. Kapak silinirse mevcut kapak seçimi korunur. Yayın engelinin yerine geçmez.
+`DELETE /admin/properties/:id/images/:imageId` mevcut admin işlemidir. Gövde `reason` ister; trim sonrası 3–500 karakterdir. Veritabanı ve audit aynı transaction içindedir. Fiziksel `discard` commit sonrasındadır ve hata yutulur; transaction geri alınırsa dosya silinmez. Audit `PROPERTY_IMAGE_DELETED_BY_ADMIN`, aktör, görsel `entityId`, metadata `propertyId` ve `reason` yazar. Yeni silme ekranı yoktur. Kapak silinirse mevcut kapak seçimi korunur. Yayın engelinin yerine geçmez.
 
 ## Private görsel
 

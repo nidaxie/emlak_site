@@ -218,10 +218,29 @@ describe('Admin users (e2e)', () => {
   async function postIndividual(token: string, cityName: string) {
     const place = await ensurePlace(cityName);
 
-    return http()
+    const created = await http()
       .post('/api/v1/user-properties')
       .set('Authorization', `Bearer ${token}`)
       .send(propertyBody(place));
+
+    if (created.status !== 201) return created;
+
+    const id = text(responseData(created).id);
+    const image = await http()
+      .post(`/api/v1/user-properties/${id}/images`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', jpeg, {
+        filename: 'cover.jpg',
+        contentType: 'image/jpeg',
+      });
+
+    if (image.status !== 201) return image;
+
+    const published = await http()
+      .post(`/api/v1/user-properties/${id}/publish`)
+      .set('Authorization', `Bearer ${token}`);
+
+    return published.status === 201 ? created : published;
   }
 
   it('searches names and email, filters, and pages in a stable order', async () => {
@@ -396,6 +415,19 @@ describe('Admin users (e2e)', () => {
     expect(rented.status).toBe(201);
     expect(removed.status).toBe(201);
     expect(agentListing.status).toBe(201);
+    const agentListingId = text(responseData(agentListing).id);
+    const agentImage = await http()
+      .post(`/api/v1/properties/${agentListingId}/images`)
+      .set('Authorization', `Bearer ${agentAccount.token}`)
+      .attach('file', jpeg, {
+        filename: 'cover.jpg',
+        contentType: 'image/jpeg',
+      });
+    const agentPublished = await http()
+      .post(`/api/v1/properties/${agentListingId}/publish`)
+      .set('Authorization', `Bearer ${agentAccount.token}`);
+    expect(agentImage.status).toBe(201);
+    expect(agentPublished.status).toBe(201);
 
     const inactiveId = text(responseData(inactive).id);
     const soldId = text(responseData(sold).id);
@@ -470,6 +502,7 @@ describe('Admin users (e2e)', () => {
     });
     expect(nested(responseData(detail).individualListings)).toEqual({
       total: 4,
+      draft: 0,
       active: 1,
       inactive: 1,
       sold: 1,
@@ -1048,6 +1081,18 @@ describe('Admin users (e2e)', () => {
       .set('Authorization', `Bearer ${agent.token}`)
       .send(propertyBody(await ensurePlace(agentCity)));
     const agentPropertyId = text(responseData(agentCreated).id);
+    const agentImage = await http()
+      .post(`/api/v1/properties/${agentPropertyId}/images`)
+      .set('Authorization', `Bearer ${agent.token}`)
+      .attach('file', jpeg, {
+        filename: 'cover.jpg',
+        contentType: 'image/jpeg',
+      });
+    const agentPublished = await http()
+      .post(`/api/v1/properties/${agentPropertyId}/publish`)
+      .set('Authorization', `Bearer ${agent.token}`);
+    expect(agentImage.status).toBe(201);
+    expect(agentPublished.status).toBe(201);
     const logo = await http()
       .post('/api/v1/agents/me/logo')
       .set('Authorization', `Bearer ${agent.token}`)

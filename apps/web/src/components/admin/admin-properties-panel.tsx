@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
+import { markAdminDetail, saveAdminList, takeAdminListState } from '@/components/admin/admin-list-memory';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Ban,
@@ -29,18 +30,9 @@ import {
   propertyTypeLabel,
   reasonLabel,
 } from '@/components/admin/admin-property-copy';
-import { adminPalette, listingStatusColor } from '@/components/admin/palette';
+import { ChartPeriodPicker, periodPhrase, type ChartPreset } from '@/components/admin/chart-period';
+import { adminPalette } from '@/components/admin/palette';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import {
-  customRange,
   formatUtcBucket,
   formatUtcDate,
   listDateOrder,
@@ -74,7 +66,7 @@ import type {
 
 const numberFormat = new Intl.NumberFormat('tr-TR');
 const propertyTypes: PropertyType[] = ['APARTMENT', 'HOUSE', 'VILLA', 'LAND', 'WORKPLACE'];
-const statuses: PropertyStatus[] = ['ACTIVE', 'INACTIVE', 'SOLD', 'RENTED'];
+const statuses: PropertyStatus[] = ['ACTIVE', 'INACTIVE', 'SOLD', 'RENTED', 'DRAFT'];
 
 function countText(value: number) {
   return numberFormat.format(value);
@@ -124,41 +116,74 @@ function ownerName(property: AdminProperty) {
   return 'Ad belirtilmemiş';
 }
 
+type PropertyListMemory = {
+  searchInput: string;
+  searchValue: string;
+  page: number;
+  limit: number;
+  sellerType: string;
+  status: string;
+  moderationStatus: string;
+  publiclyVisible: string;
+  listingType: string;
+  propertyType: string;
+  cityId: string;
+  districtId: string;
+  neighborhoodId: string;
+  minPrice: string;
+  maxPrice: string;
+  createdFrom: string;
+  createdTo: string;
+  deleted: 'false' | 'true';
+  advanced: boolean;
+};
+
 export function AdminPropertiesPanel() {
   const searchText = useSearch();
   const [, setLocation] = useLocation();
+  const [restored] = useState(() => takeAdminListState<PropertyListMemory>('properties'));
   const url = new URLSearchParams(searchText);
   const ownerUserId = url.get('ownerUserId') ?? '';
   const agentUserId = url.get('agentUserId') ?? '';
   const agentProfileId = url.get('agentProfileId') ?? '';
-  const [searchInput, setSearchInput] = useState('');
-  const [searchValue, setSearchValue] = useState('');
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
-  const [sellerType, setSellerType] = useState('');
-  const [status, setStatus] = useState('');
-  const [moderationStatus, setModerationStatus] = useState('');
-  const [publiclyVisible, setPubliclyVisible] = useState('');
-  const [listingType, setListingType] = useState('');
-  const [propertyType, setPropertyType] = useState('');
-  const [cityId, setCityId] = useState('');
-  const [districtId, setDistrictId] = useState('');
-  const [neighborhoodId, setNeighborhoodId] = useState('');
-  const [minPrice, setMinPrice] = useState('');
-  const [maxPrice, setMaxPrice] = useState('');
-  const [createdFrom, setCreatedFrom] = useState('');
-  const [createdTo, setCreatedTo] = useState('');
-  const [deleted, setDeleted] = useState<'false' | 'true'>('false');
-  const [advanced, setAdvanced] = useState(false);
-  const [preset, setPreset] = useState<'7' | '30' | '90' | '12' | 'custom'>('30');
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
+  const urlText = (key: string) => url.get(key) ?? '';
+  const urlSeller = url.get('sellerType');
+  const urlStatus = url.get('status');
+  const urlListing = url.get('listingType');
+  const urlDeleted = url.get('deleted');
+  const [searchInput, setSearchInput] = useState(restored?.searchInput ?? urlText('search'));
+  const [searchValue, setSearchValue] = useState(restored?.searchValue ?? urlText('search'));
+  const [page, setPage] = useState(restored?.page ?? (Math.max(1, Number(url.get('page') ?? '1') || 1)));
+  const [limit, setLimit] = useState(restored?.limit ?? (Number(url.get('limit')) || 20));
+  const [sellerType, setSellerType] = useState(restored?.sellerType ?? (urlSeller === 'INDIVIDUAL' || urlSeller === 'AGENT' ? urlSeller : ''));
+  const [status, setStatus] = useState(restored?.status ?? (urlStatus === 'ACTIVE' || urlStatus === 'INACTIVE' || urlStatus === 'SOLD' || urlStatus === 'RENTED' || urlStatus === 'DRAFT' ? urlStatus : ''));
+  const initialModeration = url.get('moderationStatus');
+  const initialVisible = url.get('publiclyVisible');
+  const [moderationStatus, setModerationStatus] = useState(
+    restored?.moderationStatus ?? (initialModeration === 'ALLOWED' || initialModeration === 'BLOCKED' ? initialModeration : ''),
+  );
+  const [publiclyVisible, setPubliclyVisible] = useState(
+    restored?.publiclyVisible ?? (initialVisible === 'true' || initialVisible === 'false' ? initialVisible : ''),
+  );
+  const [listingType, setListingType] = useState(restored?.listingType ?? (urlListing === 'SALE' || urlListing === 'RENT' ? urlListing : ''));
+  const [propertyType, setPropertyType] = useState(restored?.propertyType ?? urlText('propertyType'));
+  const [cityId, setCityId] = useState(restored?.cityId ?? urlText('cityId'));
+  const [districtId, setDistrictId] = useState(restored?.districtId ?? urlText('districtId'));
+  const [neighborhoodId, setNeighborhoodId] = useState(restored?.neighborhoodId ?? urlText('neighborhoodId'));
+  const [minPrice, setMinPrice] = useState(restored?.minPrice ?? urlText('minPrice'));
+  const [maxPrice, setMaxPrice] = useState(restored?.maxPrice ?? urlText('maxPrice'));
+  const [createdFrom, setCreatedFrom] = useState(restored?.createdFrom ?? urlText('createdFrom'));
+  const [createdTo, setCreatedTo] = useState(restored?.createdTo ?? urlText('createdTo'));
+  const [deleted, setDeleted] = useState<'false' | 'true'>(restored?.deleted ?? (urlDeleted === 'true' ? 'true' : 'false'));
+  const [advanced, setAdvanced] = useState(restored?.advanced ?? false);
+  const [preset, setPreset] = useState<ChartPreset>('30');
   const [dialog, setDialog] = useState<'block' | 'unblock' | 'delete' | null>(null);
   const [selected, setSelected] = useState<AdminProperty | null>(null);
   const [reason, setReason] = useState('');
   const [actionError, setActionError] = useState('');
   const [message, setMessage] = useState('');
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const pageResetKey = useRef<string | null>(null);
   const qc = useQueryClient();
   const { toast } = useToast();
 
@@ -168,6 +193,50 @@ export function AdminPropertiesPanel() {
   }, [searchInput]);
 
   useEffect(() => {
+    const query = new URLSearchParams();
+    if (searchValue) query.set('search', searchValue);
+    if (sellerType) query.set('sellerType', sellerType);
+    if (status) query.set('status', status);
+    if (moderationStatus) query.set('moderationStatus', moderationStatus);
+    if (publiclyVisible) query.set('publiclyVisible', publiclyVisible);
+    if (listingType) query.set('listingType', listingType);
+    if (propertyType) query.set('propertyType', propertyType);
+    if (cityId) query.set('cityId', cityId);
+    if (districtId) query.set('districtId', districtId);
+    if (neighborhoodId) query.set('neighborhoodId', neighborhoodId);
+    if (minPrice.trim()) query.set('minPrice', minPrice.trim());
+    if (maxPrice.trim()) query.set('maxPrice', maxPrice.trim());
+    if (createdFrom) query.set('createdFrom', createdFrom);
+    if (createdTo) query.set('createdTo', createdTo);
+    if (deleted === 'true') query.set('deleted', 'true');
+    if (page > 1) query.set('page', String(page));
+    if (limit !== 20) query.set('limit', String(limit));
+    if (ownerUserId) query.set('ownerUserId', ownerUserId);
+    if (agentUserId) query.set('agentUserId', agentUserId);
+    if (agentProfileId) query.set('agentProfileId', agentProfileId);
+    const next = query.toString();
+    saveAdminList('properties', next ? `?${next}` : '', {
+      searchInput, searchValue, page, limit, sellerType, status, moderationStatus, publiclyVisible,
+      listingType, propertyType, cityId, districtId, neighborhoodId, minPrice, maxPrice,
+      createdFrom, createdTo, deleted, advanced,
+    });
+  }, [
+    searchInput, searchValue, page, limit, sellerType, status, moderationStatus, publiclyVisible,
+    listingType, propertyType, cityId, districtId, neighborhoodId, minPrice, maxPrice,
+    createdFrom, createdTo, deleted, advanced, ownerUserId, agentUserId, agentProfileId,
+  ]);
+
+  useEffect(() => {
+    const key = JSON.stringify([
+      searchValue, sellerType, status, moderationStatus, publiclyVisible, listingType,
+      propertyType, cityId, districtId, neighborhoodId, minPrice, maxPrice,
+      createdFrom, createdTo, deleted, ownerUserId, agentUserId, agentProfileId, limit,
+    ]);
+    if (pageResetKey.current === null || pageResetKey.current === key) {
+      pageResetKey.current = key;
+      return;
+    }
+    pageResetKey.current = key;
     setPage(1);
   }, [
     searchValue, sellerType, status, moderationStatus, publiclyVisible, listingType,
@@ -191,7 +260,7 @@ export function AdminPropertiesPanel() {
     deleted,
     ...(searchValue ? { search: searchValue } : {}),
     ...(sellerType === 'INDIVIDUAL' || sellerType === 'AGENT' ? { sellerType } : {}),
-    ...(status === 'ACTIVE' || status === 'INACTIVE' || status === 'SOLD' || status === 'RENTED' ? { status } : {}),
+    ...(status === 'ACTIVE' || status === 'INACTIVE' || status === 'SOLD' || status === 'RENTED' || status === 'DRAFT' ? { status } : {}),
     ...(moderationStatus === 'ALLOWED' || moderationStatus === 'BLOCKED' ? { moderationStatus } : {}),
     ...(publiclyVisible === 'true' || publiclyVisible === 'false' ? { publiclyVisible } : {}),
     ...(listingType === 'SALE' || listingType === 'RENT' ? { listingType } : {}),
@@ -208,18 +277,12 @@ export function AdminPropertiesPanel() {
     ...(agentProfileId ? { agentProfileId } : {}),
   });
   const cards = useAdminPropertySummary({});
-  const rangeResult = useMemo(() => {
-    if (preset === 'custom') return customRange(customFrom, customTo);
-    return { ok: true as const, range: presetRange(preset) };
-  }, [preset, customFrom, customTo]);
-  const range = rangeResult.ok ? rangeResult.range : null;
-  const customProblem = rangeResult.ok ? null : rangeResult.message;
-  const series = useAdminPropertySummary(
-    range
-      ? { createdFrom: range.from, createdTo: range.to, bucket: range.bucket }
-      : { createdFrom: '1970-01-01', createdTo: '1970-01-01', bucket: 'day' },
-    Boolean(range),
-  );
+  const range = useMemo(() => presetRange(preset), [preset]);
+  const series = useAdminPropertySummary({
+    createdFrom: range.from,
+    createdTo: range.to,
+    bucket: range.bucket,
+  });
   const cities = useApiCities();
   const districts = useApiDistricts(cityId);
   const neighborhoods = useApiNeighborhoods(districtId);
@@ -301,12 +364,15 @@ export function AdminPropertiesPanel() {
 
   return (
     <div className="grid min-w-0 gap-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h2 className="font-display text-3xl font-extrabold text-[#1F2933]">İlan Yönetimi</h2>
           <p className="mt-1 text-sm text-[#4B5563]">Bireysel ve profesyonel ilanları inceleyin, yönetin ve denetleyin.</p>
         </div>
-        <a href="#ilan-listesi" className="text-sm font-semibold text-primary">İlan listesine geç</a>
+        <div className="flex flex-col items-start gap-2 lg:items-end">
+          <ChartPeriodPicker preset={preset} onChange={setPreset} />
+          <a href="#ilan-listesi" className="text-sm font-semibold text-primary">İlan listesine geç</a>
+        </div>
       </header>
       <Cards summary={cards.data} loading={cards.isLoading && !cards.data} error={cards.error} retry={() => { void cards.refetch(); }} />
       <Charts
@@ -316,12 +382,6 @@ export function AdminPropertiesPanel() {
         series={series.data?.created ?? null}
         seriesLoading={series.isLoading && !series.data}
         preset={preset}
-        customFrom={customFrom}
-        customTo={customTo}
-        customProblem={customProblem}
-        onPreset={setPreset}
-        onCustomFrom={setCustomFrom}
-        onCustomTo={setCustomTo}
       />
       <section id="ilan-listesi" className="grid min-w-0 gap-3" aria-labelledby="admin-property-list-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -490,9 +550,9 @@ function Cards({
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
       <MetricCard label="Toplam İlan" value={countText(summary.total)} hint="Silinmemiş ilanlar" tone={adminPalette.info} icon={<Home size={18} />} testId="metric-property-total" />
-      <MetricCard label="Yayındaki İlan" value={countText(summary.publiclyVisible)} hint="Gerçek public görünürlük" tone={adminPalette.positive} icon={<Eye size={18} />} testId="metric-property-visible" />
+      <MetricCard label="Yayındaki İlan" value={countText(summary.publiclyVisible)} hint="Yayındaki ilanlar" tone={adminPalette.positive} icon={<Eye size={18} />} testId="metric-property-visible" />
       <MetricCard label="Engellenen İlan" value={countText(summary.moderation.BLOCKED)} hint="Admin yayın engeli" tone={adminPalette.danger} icon={<Ban size={18} />} testId="metric-property-blocked" />
-      <MetricCard label="Bireysel İlan" value={countText(summary.sellerTypes.INDIVIDUAL)} hint="SellerType bireysel" tone={adminPalette.pending} icon={<UserRound size={18} />} testId="metric-property-individual" />
+      <MetricCard label="Bireysel İlan" value={countText(summary.sellerTypes.INDIVIDUAL)} hint="Bireysel ilanlar" tone={adminPalette.pending} icon={<UserRound size={18} />} testId="metric-property-individual" />
       <MetricCard label="Profesyonel İlan" value={countText(summary.sellerTypes.AGENT)} hint="Emlakçı ilan adedi" tone={adminPalette.analytic} icon={<Building2 size={18} />} testId="metric-property-agent" />
       <MetricCard label="Satıldı / Kiralandı" value={countText(closed)} hint={`${countText(summary.statuses.SOLD)} satıldı · ${countText(summary.statuses.RENTED)} kiralandı`} tone="#2F8F8A" icon={<CheckCircle2 size={18} />} testId="metric-property-closed" />
     </div>
@@ -506,132 +566,62 @@ function Charts({
   series,
   seriesLoading,
   preset,
-  customFrom,
-  customTo,
-  customProblem,
-  onPreset,
-  onCustomFrom,
-  onCustomTo,
 }: {
   summary: AdminPropertySummary | undefined;
   loading: boolean;
   error: unknown;
   series: AdminPropertySummary['created'];
   seriesLoading: boolean;
-  preset: '7' | '30' | '90' | '12' | 'custom';
-  customFrom: string;
-  customTo: string;
-  customProblem: string | null;
-  onPreset: (value: '7' | '30' | '90' | '12' | 'custom') => void;
-  onCustomFrom: (value: string) => void;
-  onCustomTo: (value: string) => void;
+  preset: ChartPreset;
 }) {
   if (loading) return <div className="surface h-56 skeleton" />;
   if (error || !summary) return null;
-  const statusSlices = [
-    { key: 'ACTIVE', label: 'Aktif', value: summary.statuses.ACTIVE, color: listingStatusColor.active },
-    { key: 'INACTIVE', label: 'Pasif', value: summary.statuses.INACTIVE, color: listingStatusColor.inactive },
-    { key: 'SOLD', label: 'Satıldı', value: summary.statuses.SOLD, color: listingStatusColor.sold },
-    { key: 'RENTED', label: 'Kiralandı', value: summary.statuses.RENTED, color: listingStatusColor.rented },
-  ];
   const cityRows = [
     ...summary.cities.items.map((city) => ({ label: city.name, count: city.count })),
     ...(summary.cities.otherCount > 0 ? [{ label: 'Diğer', count: summary.cities.otherCount }] : []),
     ...(summary.cities.blankCount > 0 ? [{ label: 'Belirtilmemiş', count: summary.cities.blankCount }] : []),
   ];
-  const cross = statuses.map((status) => ({
-    label: propertyStatusLabel[status],
-    allowed: summary.statusModeration[status].allowed,
-    blocked: summary.statusModeration[status].blocked,
-  }));
   return (
-    <div className="grid min-w-0 gap-3">
-      <div className="grid min-w-0 gap-3 xl:grid-cols-2">
-        <ChartFrame title="İlan durumları" description="Silinmemiş ilanların kendi durum dağılımı." testId="chart-property-status">
-          <DonutChart slices={statusSlices} center={countText(summary.total)} unit="İlan" />
-        </ChartFrame>
-        <ChartFrame title="Moderasyon" description="Yayın engeli, ilan durumundan ayrıdır." testId="chart-property-moderation">
-          <DonutChart
-            slices={[
-              { key: 'ALLOWED', label: 'Yayın engeli yok', value: summary.moderation.ALLOWED, color: adminPalette.positive },
-              { key: 'BLOCKED', label: 'Yayın engellendi', value: summary.moderation.BLOCKED, color: adminPalette.danger },
-            ]}
-            center={countText(summary.moderation.BLOCKED)}
-            unit="İlan"
-          />
-        </ChartFrame>
-      </div>
-      <ChartFrame title="Yeni ilanlar" description="Oluşturulma tarihine göre. Aralık global kartları değiştirmez." testId="chart-property-created">
-        <div className="mb-3 flex flex-wrap items-end gap-2">
-          {(['7', '30', '90', '12', 'custom'] as const).map((item) => (
-            <button key={item} type="button" className={`h-9 rounded-lg px-3 text-sm font-semibold ${preset === item ? 'bg-primary text-white' : 'bg-[#f4f3ed] text-[#1F2933]'}`} onClick={() => onPreset(item)}>
-              {item === '7' ? 'Son 7 gün' : item === '30' ? 'Son 30 gün' : item === '90' ? 'Son 90 gün' : item === '12' ? 'Son 12 ay' : 'Özel'}
-            </button>
-          ))}
-          {preset === 'custom' && (
-            <>
-              <input className={inputClass} type="date" aria-label="Grafik başlangıcı" value={customFrom} onChange={(event) => onCustomFrom(event.target.value)} />
-              <input className={inputClass} type="date" aria-label="Grafik bitişi" value={customTo} onChange={(event) => onCustomTo(event.target.value)} />
-            </>
-          )}
-        </div>
-        {customProblem && <p role="alert" className="mb-3 text-sm text-destructive">{customProblem}</p>}
-        {customProblem ? null : seriesLoading ? <div className="skeleton h-56" /> : series ? (
+    <div className="grid min-w-0 gap-3 lg:grid-cols-2">
+      <ChartFrame className="lg:col-span-2" title="Yeni ilanlar" description={`${periodPhrase(preset)} oluşturulan ilanlar.`} testId="chart-property-created">
+        {seriesLoading ? <div className="skeleton h-56" /> : series ? (
           <RegistrationChart
             seriesName="Yeni ilan"
             points={series.points.map((point) => ({ label: formatUtcBucket(point.bucketStart, series.bucket), count: point.count }))}
           />
-        ) : <ChartMessage title="Aralık seçilmedi" text="Geçerli bir başlangıç ve bitiş tarihi seçildiğinde grafik yüklenir." />}
+        ) : <ChartMessage title="Seri yok" text="Bu aralık için ilan serisi dönmedi." />}
       </ChartFrame>
-      <div className="grid min-w-0 gap-3 xl:grid-cols-2">
-        <ChartFrame title="İlan sahibi" description="İlan adedi. Emlakçı profili sayısı değildir." testId="chart-property-seller">
-          <DonutChart
-            slices={[
-              { key: 'INDIVIDUAL', label: 'Bireysel', value: summary.sellerTypes.INDIVIDUAL, color: adminPalette.pending },
-              { key: 'AGENT', label: 'Profesyonel', value: summary.sellerTypes.AGENT, color: adminPalette.analytic },
-            ]}
-            center={countText(summary.total)}
-            unit="İlan"
+      <ChartFrame title="İlan sahibi" description="İlan adedi. Emlakçı profili sayısı değildir." testId="chart-property-seller">
+        <DonutChart
+          slices={[
+            { key: 'INDIVIDUAL', label: 'Bireysel', value: summary.sellerTypes.INDIVIDUAL, color: adminPalette.pending },
+            { key: 'AGENT', label: 'Profesyonel', value: summary.sellerTypes.AGENT, color: adminPalette.analytic },
+          ]}
+          center={countText(summary.total)}
+          unit="İlan"
+        />
+      </ChartFrame>
+      <ChartFrame title="Satılık ve kiralık" description="İlan türü. Satıldı veya kiralandı sonucu değildir." testId="chart-property-listing">
+        <DonutChart
+          slices={[
+            { key: 'SALE', label: 'Satılık', value: summary.listingTypes.SALE, color: adminPalette.info },
+            { key: 'RENT', label: 'Kiralık', value: summary.listingTypes.RENT, color: '#2F8F8A' },
+          ]}
+          center={countText(summary.listingTypes.SALE + summary.listingTypes.RENT)}
+          unit="İlan"
+        />
+      </ChartFrame>
+      <ChartFrame title="Emlak türleri" description="Silinmemiş ilanların tür dağılımı." testId="chart-property-type">
+        {summary.total === 0 ? <ChartMessage title="İlan yok" text="Gösterilecek emlak türü bulunmuyor." /> : (
+          <CountBarChart
+            seriesName="İlan"
+            color={adminPalette.brand}
+            rows={propertyTypes.map((type) => ({ label: propertyTypeLabel[type], count: summary.propertyTypes[type] }))}
           />
-        </ChartFrame>
-        <ChartFrame title="Satılık ve kiralık" description="İlan türü. Satıldı veya kiralandı sonucu değildir." testId="chart-property-listing">
-          <DonutChart
-            slices={[
-              { key: 'SALE', label: 'Satılık', value: summary.listingTypes.SALE, color: adminPalette.info },
-              { key: 'RENT', label: 'Kiralık', value: summary.listingTypes.RENT, color: '#2F8F8A' },
-            ]}
-            center={countText(summary.listingTypes.SALE + summary.listingTypes.RENT)}
-            unit="İlan"
-          />
-        </ChartFrame>
-        <ChartFrame title="Emlak türleri" description="Silinmemiş ilanların tür dağılımı." testId="chart-property-type">
-          {summary.total === 0 ? <ChartMessage title="İlan yok" text="Gösterilecek emlak türü bulunmuyor." /> : (
-            <CountBarChart
-              seriesName="İlan"
-              color={adminPalette.brand}
-              rows={propertyTypes.map((type) => ({ label: propertyTypeLabel[type], count: summary.propertyTypes[type] }))}
-            />
-          )}
-        </ChartFrame>
-        <ChartFrame title="Şehirler" description={`${countText(summary.cities.distinctCount)} farklı şehir. Sıra backend sonucudur.`} testId="chart-property-cities">
-          {cityRows.length === 0 ? <ChartMessage title="Şehir yok" text="Konum dağılımı bulunmuyor." /> : <CountBarChart seriesName="İlan" color={adminPalette.info} rows={cityRows} />}
-        </ChartFrame>
-      </div>
-      <ChartFrame title="Durum ve moderasyon" description="Her ilan durumu içinde yayın engeli olan ve olmayan ilanlar." testId="chart-property-cross">
-        {summary.total === 0 ? <ChartMessage title="İlan yok" text="Kesişim gösterilecek ilan bulunmuyor." /> : (
-          <div className="h-56 min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={cross} margin={{ left: 0, right: 8 }}>
-                <CartesianGrid vertical={false} stroke="#E5E7EB" />
-                <XAxis dataKey="label" tick={{ fill: adminPalette.neutralText, fontSize: 12 }} />
-                <YAxis allowDecimals={false} width={32} tick={{ fill: adminPalette.neutralText, fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="allowed" name="Engel yok" stackId="moderation" fill={adminPalette.positive} />
-                <Bar dataKey="blocked" name="Engellendi" stackId="moderation" fill={adminPalette.danger} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
         )}
+      </ChartFrame>
+      <ChartFrame title="Şehirler" description="Kayıtlı şehirlere göre ilan sayısı." testId="chart-property-cities">
+        {cityRows.length === 0 ? <ChartMessage title="Şehir yok" text="Konum dağılımı bulunmuyor." /> : <CountBarChart seriesName="İlan" color={adminPalette.info} rows={cityRows} />}
       </ChartFrame>
     </div>
   );
@@ -647,7 +637,6 @@ function PropertyRow({
   onMenu: (button: HTMLButtonElement) => void;
 }) {
   const blocked = property.moderationStatus === 'BLOCKED';
-  const rooms = property.propertyType === 'LAND' ? null : `${property.rooms}+${property.livingRooms}`;
   return (
     <tr data-testid={`row-admin-prop-${property.id}`}>
       <td>
@@ -655,18 +644,18 @@ function PropertyRow({
           <AdminPropertyImage
             propertyId={property.id}
             fileId={property.coverImage?.fileId ?? null}
-            alt={`${property.title} kapak fotoğrafı`}
+            alt={`${property.title?.trim() || 'Başlık yok'} kapak fotoğrafı`}
             className="h-16 w-[84px] shrink-0 rounded-lg"
             testId={`img-admin-property-cover-${property.id}`}
           />
           <div className="min-w-0">
-            <Link href={`/admin/ilanlar/${property.id}`} className="block truncate font-bold text-[#1F2933]" title={property.title} data-testid={`link-admin-prop-${property.id}`}>
-              {property.title}
+            <Link href={`/admin/ilanlar/${property.id}`} className="block truncate font-bold text-[#1F2933]" title={property.title || 'Başlık yok'} data-testid={`link-admin-prop-${property.id}`} onClick={() => markAdminDetail('properties')}>
+              {property.title?.trim() || 'Başlık yok'}
             </Link>
             <p className="truncate text-xs text-[#4B5563]">
-              {propertyTypeLabel[property.propertyType]}
-              {rooms ? ` · ${rooms}` : ''}
-              {` · ${property.grossAreaM2} m²`}
+              {property.propertyType ? propertyTypeLabel[property.propertyType] : 'Tip yok'}
+              {property.rooms != null && property.livingRooms != null && property.propertyType !== 'LAND' ? ` · ${property.rooms}+${property.livingRooms}` : ''}
+              {property.grossAreaM2 ? ` · ${property.grossAreaM2} m²` : ''}
             </p>
           </div>
         </div>
@@ -687,7 +676,7 @@ function PropertyRow({
       </td>
       <td>
         <b>{money(property.price)}</b>
-        <small className="block text-[#4B5563]">{listingTypeLabel[property.listingType]} · {property.district}, {property.city}</small>
+        <small className="block text-[#4B5563]">{property.listingType ? listingTypeLabel[property.listingType] : 'Tür yok'} · {[property.district, property.city].filter(Boolean).join(', ') || 'Konum yok'}</small>
       </td>
       <td>
         <div className="flex flex-wrap gap-1">
@@ -710,13 +699,13 @@ function PropertyRow({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem asChild>
-              <Link href={`/admin/ilanlar/${property.id}`}>Detayı görüntüle</Link>
+              <Link href={`/admin/ilanlar/${property.id}`} onClick={() => markAdminDetail('properties')}>Detayı görüntüle</Link>
             </DropdownMenuItem>
             {!property.deletedAt && blocked && <DropdownMenuItem onSelect={() => onAction('unblock', property)}>Yayın engelini kaldır</DropdownMenuItem>}
             {!property.deletedAt && !blocked && <DropdownMenuItem onSelect={() => onAction('block', property)}>Yayınını engelle</DropdownMenuItem>}
             {property.publiclyVisible && !property.deletedAt && (
               <DropdownMenuItem asChild>
-                <a href={`/ilan/${property.id}`} target="_blank" rel="noreferrer">Public ilanı görüntüle</a>
+                <a href={`/ilan/${property.id}`} target="_blank" rel="noreferrer">İlan sayfasını aç</a>
               </DropdownMenuItem>
             )}
             {!property.deletedAt && <DropdownMenuItem onSelect={() => onAction('delete', property)}>İlanı sil</DropdownMenuItem>}

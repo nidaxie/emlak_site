@@ -98,12 +98,14 @@ export const adminPropertiesService = {
   deletePropertyImage: (
     id: string,
     imageId: string,
+    reason: string,
   ): Promise<DeletedPropertyImageResponse> => {
     assertApiModeForAdminProperties();
     return request<DeletedPropertyImageResponse>(
       `/admin/properties/${id}/images/${imageId}`,
       {
         method: 'DELETE',
+        body: JSON.stringify({ reason: reason.trim() }),
       },
       { auth: true },
     );

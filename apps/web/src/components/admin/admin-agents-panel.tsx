@@ -1,20 +1,19 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
+import { markAdminDetail, saveAdminList, takeAdminListState } from '@/components/admin/admin-list-memory';
 import { BadgeCheck, Building2, Home, PauseCircle } from 'lucide-react';
 import { AdminAgentLogo } from '@/components/admin/admin-agent-logo';
 import {
-  ActivityBarChart,
   ChartFrame,
   ChartMessage,
-  CountBarChart,
-  DonutChart,
   MetricCard,
+  percentLabel,
   personName,
   RegistrationChart,
 } from '@/components/admin/admin-charts';
-import { adminPalette, listingStatusColor } from '@/components/admin/palette';
+import { ChartPeriodPicker, periodPhrase, type ChartPreset } from '@/components/admin/chart-period';
+import { adminPalette } from '@/components/admin/palette';
 import {
-  customRange,
   formatUtcBucket,
   formatUtcDate,
   listDateOrder,
@@ -48,31 +47,43 @@ function countText(value: number) {
   return numberFormat.format(value);
 }
 
+type AgentListMemory = {
+  searchInput: string;
+  query: string;
+  profileActive: '' | 'true' | 'false';
+  accountActive: '' | 'true' | 'false';
+  city: string;
+  district: string;
+  createdFrom: string;
+  createdTo: string;
+  page: number;
+};
+
 export function AdminAgentsPanel() {
   const search = useSearch();
   const [, navigate] = useLocation();
-  const userId = new URLSearchParams(search).get('userId') ?? '';
-  const [searchInput, setSearchInput] = useState('');
-  const [query, setQuery] = useState('');
-  const [profileActive, setProfileActive] = useState<'' | 'true' | 'false'>('');
-  const [accountActive, setAccountActive] = useState<'' | 'true' | 'false'>('');
-  const [city, setCity] = useState('');
-  const [district, setDistrict] = useState('');
-  const [createdFrom, setCreatedFrom] = useState('');
-  const [createdTo, setCreatedTo] = useState('');
-  const [page, setPage] = useState(1);
-  const [preset, setPreset] = useState<'7' | '30' | '90' | '12' | 'custom'>('30');
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
+  const [restored] = useState(() => takeAdminListState<AgentListMemory>('agents'));
+  const params = new URLSearchParams(search);
+  const initialProfile = params.get('isActive');
+  const initialAccount = params.get('userIsActive');
+  const userId = params.get('userId') ?? '';
+  const initialQuery = params.get('search') ?? '';
+  const [searchInput, setSearchInput] = useState(restored?.searchInput ?? initialQuery);
+  const [query, setQuery] = useState(restored?.query ?? initialQuery);
+  const [profileActive, setProfileActive] = useState<'' | 'true' | 'false'>(
+    restored?.profileActive ?? (initialProfile === 'true' || initialProfile === 'false' ? initialProfile : ''),
+  );
+  const [accountActive, setAccountActive] = useState<'' | 'true' | 'false'>(
+    restored?.accountActive ?? (initialAccount === 'true' || initialAccount === 'false' ? initialAccount : ''),
+  );
+  const [city, setCity] = useState(restored?.city ?? params.get('city') ?? '');
+  const [district, setDistrict] = useState(restored?.district ?? params.get('district') ?? '');
+  const [createdFrom, setCreatedFrom] = useState(restored?.createdFrom ?? params.get('createdFrom') ?? '');
+  const [createdTo, setCreatedTo] = useState(restored?.createdTo ?? params.get('createdTo') ?? '');
+  const [page, setPage] = useState(restored?.page ?? (Math.max(1, Number(params.get('page') ?? '1') || 1)));
+  const [preset, setPreset] = useState<ChartPreset>('30');
   const dateWarning = listDateOrder(createdFrom, createdTo);
-  const range = useMemo(() => {
-    if (preset === 'custom') {
-      const custom = customRange(customFrom, customTo);
-      return custom.ok ? custom.range : null;
-    }
-
-    return presetRange(preset);
-  }, [preset, customFrom, customTo]);
+  const range = useMemo(() => presetRange(preset), [preset]);
   const summary = useAdminAgentSummary({});
   const series = useAdminAgentSummary(
     range
@@ -95,6 +106,23 @@ export function AdminAgentsPanel() {
     },
     !dateWarning,
   );
+
+  useEffect(() => {
+    const queryText = new URLSearchParams();
+    if (query) queryText.set('search', query);
+    if (profileActive) queryText.set('isActive', profileActive);
+    if (accountActive) queryText.set('userIsActive', accountActive);
+    if (city.trim()) queryText.set('city', city.trim());
+    if (district.trim()) queryText.set('district', district.trim());
+    if (userId) queryText.set('userId', userId);
+    if (createdFrom) queryText.set('createdFrom', createdFrom);
+    if (createdTo) queryText.set('createdTo', createdTo);
+    if (page > 1) queryText.set('page', String(page));
+    const next = queryText.toString();
+    saveAdminList('agents', next ? `?${next}` : '', {
+      searchInput, query, profileActive, accountActive, city, district, createdFrom, createdTo, page,
+    });
+  }, [searchInput, query, profileActive, accountActive, city, district, createdFrom, createdTo, page, userId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -123,31 +151,20 @@ export function AdminAgentsPanel() {
 
   return (
     <div className="grid min-w-0 gap-5">
-      <header>
-        <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Emlakçı yönetimi</p>
-        <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">Emlakçı Yönetimi</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-[#4B5563]">
-          Emlakçı profillerini, hesap durumlarını ve ilan portföylerini yönetin.
-        </p>
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Emlakçı yönetimi</p>
+          <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">Emlakçı Yönetimi</h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-[#4B5563]">
+            Emlakçı profillerini, hesap durumlarını ve ilan portföylerini yönetin.
+          </p>
+        </div>
+        <ChartPeriodPicker preset={preset} onChange={setPreset} />
       </header>
       <SummarySection summary={summary} />
-      <section className="grid min-w-0 gap-4 xl:grid-cols-2">
-        <ProfileDonut summary={summary} />
-        <AccountStack summary={summary} />
-      </section>
-      <ChartRangeControls
-        preset={preset}
-        customFrom={customFrom}
-        customTo={customTo}
-        onPreset={setPreset}
-        onCustomFrom={setCustomFrom}
-        onCustomTo={setCustomTo}
-        range={range}
-      />
-      <CreatedSeries series={series} range={range} />
-      <section className="grid min-w-0 gap-4 xl:grid-cols-2">
+      <section className="grid min-w-0 items-stretch gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <CreatedSeries series={series} range={range} preset={preset} />
         <CityChart summary={summary} />
-        <PortfolioChart summary={summary} />
       </section>
       <section className="grid min-w-0 gap-4" aria-labelledby="admin-agent-list-title">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -264,9 +281,7 @@ export function AdminAgentsPanel() {
             />
           </label>
         </div>
-        <p className="text-xs text-[#4B5563]">
-          Şehir ve ilçe, kayıtlı firma metin alanlarıdır. Oluşturulma tarihi UTC gün sınırlarını kullanır. Zaman grafiği bu listeyi değiştirmez.
-        </p>
+        <p className="text-xs text-[#4B5563]">Grafik aralığı bu listeyi değiştirmez.</p>
         {dateWarning && <p role="alert" className="text-sm text-destructive">{dateWarning}</p>}
         {dateWarning ? null : agents.isLoading ? (
           <div className="surface p-6"><div className="skeleton h-48" /></div>
@@ -314,7 +329,7 @@ function SummarySection({ summary }: { summary: ReturnType<typeof useAdminAgentS
       <MetricCard
         label="Aktif Profil"
         value={countText(data.active)}
-        hint={`${countText(data.publiclyVisible)} profil public görünür`}
+        hint={`${countText(data.publiclyVisible)} yayında olan profil`}
         tone={adminPalette.positive}
         icon={<BadgeCheck size={20} />}
         testId="stat-admin-agents-active"
@@ -322,15 +337,15 @@ function SummarySection({ summary }: { summary: ReturnType<typeof useAdminAgentS
       <MetricCard
         label="Askıdaki Profil"
         value={countText(data.suspended)}
-        hint="Public erişime kapalı profiller"
-        tone={adminPalette.danger}
+        hint="Askıya alınan profiller"
+        tone={adminPalette.suspended}
         icon={<PauseCircle size={20} />}
         testId="stat-admin-agents-suspended"
       />
       <MetricCard
         label="Profesyonel İlan"
         value={countText(data.listingSummary.total)}
-        hint={`${countText(data.listingSummary.publiclyVisible)} ilan public görünür`}
+        hint={`${countText(data.listingSummary.publiclyVisible)} yayındaki ilan`}
         tone={adminPalette.info}
         icon={<Home size={20} />}
         testId="stat-admin-agents-listings"
@@ -339,106 +354,23 @@ function SummarySection({ summary }: { summary: ReturnType<typeof useAdminAgentS
   );
 }
 
-function ProfileDonut({ summary }: { summary: ReturnType<typeof useAdminAgentSummary> }) {
-  return (
-    <ChartFrame
-      title="Profil durum dağılımı"
-      description="Aktif ve askıdaki profiller. Public görünür profil, aktif profilin alt kümesidir."
-      testId="chart-admin-agent-profile"
-    >
-      <ChartBody query={summary} empty="Profil özeti yüklenemedi.">
-        {(data) => (
-          <>
-            <DonutChart
-              center={countText(data.total)}
-              unit="Profil"
-              slices={[
-                { key: 'active', label: 'Aktif profil', value: data.active, color: adminPalette.positive },
-                { key: 'suspended', label: 'Askıdaki profil', value: data.suspended, color: adminPalette.danger },
-              ]}
-            />
-            <p className="mt-3 text-sm text-[#4B5563]">
-              Public görünür profil: {countText(data.publiclyVisible)}
-            </p>
-          </>
-        )}
-      </ChartBody>
-    </ChartFrame>
-  );
-}
-
-function AccountStack({ summary }: { summary: ReturnType<typeof useAdminAgentSummary> }) {
-  return (
-    <ChartFrame
-      title="Profil ve kullanıcı hesabı"
-      description="Profil aktifliği ile bağlı kullanıcı hesabının aktifliği birbirinden bağımsızdır."
-      testId="chart-admin-agent-accounts"
-    >
-      <ChartBody query={summary} empty="Hesap dağılımı yüklenemedi.">
-        {(data) => {
-          const accounts = data.profileAccounts;
-          const summed =
-            accounts.activeProfileActiveAccount +
-            accounts.activeProfileInactiveAccount +
-            accounts.suspendedProfileActiveAccount +
-            accounts.suspendedProfileInactiveAccount;
-
-          return (
-            <>
-              <div className="overflow-x-auto">
-                <div className="min-w-[420px]">
-                  <ActivityBarChart
-                    yWidth={148}
-                    activeName="Aktif kullanıcı hesabı"
-                    inactiveName="Pasif kullanıcı hesabı"
-                    rows={[
-                      {
-                        label: 'Aktif profiller',
-                        active: accounts.activeProfileActiveAccount,
-                        inactive: accounts.activeProfileInactiveAccount,
-                      },
-                      {
-                        label: 'Askıdaki profiller',
-                        active: accounts.suspendedProfileActiveAccount,
-                        inactive: accounts.suspendedProfileInactiveAccount,
-                      },
-                    ]}
-                  />
-                </div>
-              </div>
-              <ul className="mt-3 grid gap-1 text-sm text-[#1F2933]">
-                <li>Aktif profil, aktif hesap: {countText(accounts.activeProfileActiveAccount)}</li>
-                <li>Aktif profil, pasif hesap: {countText(accounts.activeProfileInactiveAccount)}</li>
-                <li>Askıdaki profil, aktif hesap: {countText(accounts.suspendedProfileActiveAccount)}</li>
-                <li>Askıdaki profil, pasif hesap: {countText(accounts.suspendedProfileInactiveAccount)}</li>
-              </ul>
-              {summed !== data.total && (
-                <p role="alert" className="mt-2 text-sm text-destructive">Dört durumun toplamı genel profil sayısıyla örtüşmüyor.</p>
-              )}
-            </>
-          );
-        }}
-      </ChartBody>
-    </ChartFrame>
-  );
-}
-
 function CreatedSeries({
   series,
   range,
+  preset,
 }: {
   series: ReturnType<typeof useAdminAgentSummary>;
-  range: ChartRange | null;
+  range: ChartRange;
+  preset: ChartPreset;
 }) {
   return (
     <ChartFrame
+      className="h-full"
       title="Yeni emlakçı profilleri"
-      description="Seçilen aralıkta oluşturulan emlakçı profilleri. Başvuru tarihi veya son aktivasyon tarihi değildir."
+      description={`${periodPhrase(preset)} oluşturulan emlakçı profilleri.`}
       testId="chart-admin-agent-created"
     >
-      {!range ? (
-        <ChartMessage title="Aralık geçersiz" text="Zaman serisi için geçerli bir UTC aralığı seçin. Global sayaçlar değişmez." />
-      ) : series.isLoading && !series.data ? (
+      {series.isLoading && !series.data ? (
         <div className="skeleton h-56" />
       ) : series.error ? (
         <ErrorState retry={() => { void series.refetch(); }} message="Zaman serisi yüklenemedi. Global sayaçlar duruyor." />
@@ -452,7 +384,7 @@ function CreatedSeries({
             }))}
           />
           <p className="mt-3 text-sm text-[#4B5563]">
-            {range.label}: {countText(series.data.created.total)} yeni profil. Kovalar UTC başlangıcıdır.
+            {range.label}: {countText(series.data.created.total)} yeni profil.
           </p>
         </>
       ) : (
@@ -462,72 +394,75 @@ function CreatedSeries({
   );
 }
 
+function cityMatchKey(city: string) {
+  return city.trim().toLocaleLowerCase('tr-TR');
+}
+
+function cityDistributionRows(cities: AdminAgentSummary['cities']) {
+  const named = new Map<string, { label: string; labelCount: number; count: number }>();
+
+  for (const item of cities.items) {
+    const label = item.city.trim();
+    if (!label || item.count <= 0) continue;
+    const key = cityMatchKey(label);
+    const current = named.get(key);
+    if (!current) {
+      named.set(key, { label, labelCount: item.count, count: item.count });
+      continue;
+    }
+    current.count += item.count;
+    if (
+      item.count > current.labelCount
+      || (item.count === current.labelCount && label.localeCompare(current.label, 'tr') < 0)
+    ) {
+      current.label = label;
+      current.labelCount = item.count;
+    }
+  }
+
+  const rows = [...named.entries()].map(([key, row]) => ({ key: `city:${key}`, label: row.label, count: row.count }));
+  if (cities.otherCount > 0) rows.push({ key: 'other', label: 'Diğer', count: cities.otherCount });
+  if (cities.blankCount > 0) rows.push({ key: 'blank', label: 'Belirtilmemiş', count: cities.blankCount });
+  rows.sort((left, right) => right.count - left.count || left.label.localeCompare(right.label, 'tr'));
+
+  return rows;
+}
+
 function CityChart({ summary }: { summary: ReturnType<typeof useAdminAgentSummary> }) {
   return (
     <ChartFrame
+      className="h-full"
       title="Şehir dağılımı"
-      description="Kayıtlı firma şehir alanına dayanır. İlanların bulunduğu şehirler veya koordinat dağılımı değildir."
+      description="Emlakçıların kayıtlı oldukları şehirlere göre dağılımı."
       testId="chart-admin-agent-cities"
     >
       <ChartBody query={summary} empty="Şehir dağılımı yüklenemedi.">
         {(data) => {
-          const rows = [
-            ...data.cities.items.map((item) => ({ label: item.city, count: item.count })),
-            ...(data.cities.otherCount > 0 ? [{ label: 'Diğer', count: data.cities.otherCount }] : []),
-            ...(data.cities.blankCount > 0 ? [{ label: 'Belirtilmemiş', count: data.cities.blankCount }] : []),
-          ];
+          const rows = cityDistributionRows(data.cities);
+          const total = rows.reduce((sum, row) => sum + row.count, 0);
 
-          if (rows.length === 0) {
+          if (rows.length === 0 || total <= 0) {
             return <ChartMessage title="Şehir kaydı yok" text="Adlandırılmış veya boş şehir sayacı bulunmuyor." />;
           }
 
           return (
-            <>
-              <CountBarChart rows={rows} seriesName="Profil" color={adminPalette.info} yWidth={188} />
-              <p className="mt-3 text-sm text-[#4B5563]">
-                Farklı şehir yazımı: {countText(data.cities.distinctCount)}. Benzer yazımlar birleştirilmez.
-              </p>
-            </>
-          );
-        }}
-      </ChartBody>
-    </ChartFrame>
-  );
-}
-
-function PortfolioChart({ summary }: { summary: ReturnType<typeof useAdminAgentSummary> }) {
-  return (
-    <ChartFrame
-      title="Profesyonel ilan portföyü"
-      description="Bütün emlakçı profillerinin silinmemiş profesyonel ilanları. Bireysel ilanlar dahil değildir."
-      testId="chart-admin-agent-portfolio"
-    >
-      <ChartBody query={summary} empty="Portföy özeti yüklenemedi.">
-        {(data) => {
-          const listing = data.listingSummary;
-          const slices = [
-            { key: 'active', label: 'Aktif', value: listing.active, color: listingStatusColor.active },
-            { key: 'inactive', label: 'Pasif', value: listing.inactive, color: listingStatusColor.inactive },
-            { key: 'sold', label: 'Satıldı', value: listing.sold, color: listingStatusColor.sold },
-            { key: 'rented', label: 'Kiralandı', value: listing.rented, color: listingStatusColor.rented },
-          ];
-
-          if (slices.every((slice) => slice.value === 0)) {
-            return (
-              <ChartMessage
-                title="Profesyonel ilan yok"
-                text={`Public görünür ilan: ${countText(listing.publiclyVisible)}.`}
-              />
-            );
-          }
-
-          return (
-            <>
-              <DonutChart center={countText(listing.total)} unit="İlan" slices={slices} />
-              <p className="mt-3 text-sm text-[#4B5563]">
-                Public görünür ilan: {countText(listing.publiclyVisible)}. Bu sayı ayrı bir ilan kategorisi değildir.
-              </p>
-            </>
+            <ul className="grid min-w-0 gap-3">
+              {rows.map((row) => {
+                const share = Math.min(100, (row.count / total) * 100);
+                return (
+                  <li key={row.key} className="min-w-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="min-w-0 break-words text-sm font-semibold text-[#1F2933]">{row.label}</span>
+                      <span className="shrink-0 text-sm font-bold tabular-nums text-[#1F2933]">{countText(row.count)}</span>
+                    </div>
+                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E6EEF7]" aria-hidden>
+                      <div className="h-full rounded-full" style={{ width: `${share}%`, backgroundColor: adminPalette.info }} />
+                    </div>
+                    <p className="mt-1 text-xs text-[#4B5563]">{percentLabel(row.count, total)}</p>
+                  </li>
+                );
+              })}
+            </ul>
           );
         }}
       </ChartBody>
@@ -588,7 +523,7 @@ function AgentTable({ items }: { items: AdminAgentListItem[] }) {
                 <small className="break-all">{agent.email || 'E-posta belirtilmemiş'}</small>
               </td>
               <td>
-                <span className={`block text-xs font-semibold ${agent.isActive ? 'text-emerald-800' : 'text-rose-800'}`}>
+                <span className={`block text-xs font-semibold ${agent.isActive ? 'text-emerald-800' : 'text-orange-800'}`}>
                   Profil: {agent.isActive ? 'Aktif' : 'Askıda'}
                 </span>
                 <span className={`block text-xs font-semibold ${agent.user.isActive ? 'text-emerald-800' : 'text-[#4B5563]'}`}>
@@ -601,7 +536,7 @@ function AgentTable({ items }: { items: AdminAgentListItem[] }) {
               </td>
               <td>{formatUtcDate(agent.createdAt)}</td>
               <td>
-                <Link href={`/admin/emlakcilar/${agent.id}`} className="text-sm font-bold text-primary" data-testid={`link-admin-agent-${agent.id}`}>
+                <Link href={`/admin/emlakcilar/${agent.id}`} className="text-sm font-bold text-primary" data-testid={`link-admin-agent-${agent.id}`} onClick={() => markAdminDetail('agents')}>
                   Detay
                 </Link>
               </td>
@@ -609,69 +544,6 @@ function AgentTable({ items }: { items: AdminAgentListItem[] }) {
           ))}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-function ChartRangeControls({
-  preset,
-  customFrom,
-  customTo,
-  onPreset,
-  onCustomFrom,
-  onCustomTo,
-  range,
-}: {
-  preset: '7' | '30' | '90' | '12' | 'custom';
-  customFrom: string;
-  customTo: string;
-  onPreset: (preset: '7' | '30' | '90' | '12' | 'custom') => void;
-  onCustomFrom: (value: string) => void;
-  onCustomTo: (value: string) => void;
-  range: ChartRange | null;
-}) {
-  const custom = preset === 'custom' ? customRange(customFrom, customTo) : null;
-
-  return (
-    <div className="surface grid gap-3 p-4">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Yeni profil grafik aralığı">
-        {([
-          ['7', 'Son 7 gün'],
-          ['30', 'Son 30 gün'],
-          ['90', 'Son 90 gün'],
-          ['12', 'Son 12 ay'],
-          ['custom', 'Özel aralık'],
-        ] as const).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={preset === value}
-            onClick={() => onPreset(value)}
-            className={`rounded-full px-3 py-1.5 text-sm font-semibold ${preset === value ? 'bg-primary text-white' : 'bg-[#f4f3ed] text-[#1F2933]'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {preset === 'custom' && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm font-semibold">
-            UTC başlangıç
-            <input className={inputClass} type="date" value={customFrom} onChange={(event) => onCustomFrom(event.target.value)} />
-          </label>
-          <label className="grid gap-1 text-sm font-semibold">
-            UTC bitiş
-            <input className={inputClass} type="date" value={customTo} onChange={(event) => onCustomTo(event.target.value)} />
-          </label>
-        </div>
-      )}
-      <p className="text-xs text-[#4B5563]">
-        {range
-          ? `${range.label}. Bu seçim yalnız yeni profil zaman serisini değiştirir.`
-          : custom && !custom.ok
-            ? custom.message
-            : 'Özel aralık tamamlanınca zaman serisi istenir.'}
-      </p>
     </div>
   );
 }

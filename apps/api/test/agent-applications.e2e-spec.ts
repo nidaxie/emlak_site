@@ -1175,7 +1175,7 @@ describe('Agent applications and profiles (e2e)', () => {
       logoUrl: null,
     });
     expect(responseData(publicProfile).taxNumber).toBeUndefined();
-    expect(responseData(publicProfile).address).toBeUndefined();
+    expect(responseData(publicProfile).address).toBe('Yazir Mahallesi 1');
     expect(responseData(publicProfile).userId).toBeUndefined();
     expect(missingProfile.status).toBe(404);
     expect(userProfile.status).toBe(403);

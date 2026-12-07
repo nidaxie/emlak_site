@@ -13,7 +13,7 @@ export type ListingType = 'SALE' | 'RENT';
 export type PropertyType =
   'APARTMENT' | 'HOUSE' | 'VILLA' | 'LAND' | 'WORKPLACE';
 
-export type PropertyStatus = 'ACTIVE' | 'INACTIVE' | 'SOLD' | 'RENTED';
+export type PropertyStatus = 'ACTIVE' | 'INACTIVE' | 'SOLD' | 'RENTED' | 'DRAFT';
 
 export type HeatingType =
   'COMBI' | 'CENTRAL' | 'FLOOR_HEATING' | 'STOVE' | 'NONE' | 'OTHER';
@@ -26,6 +26,7 @@ export type FileVisibility = 'PUBLIC' | 'PRIVATE';
 
 export type FileCategory =
   | 'AGENT_LOGO'
+  | 'AGENT_COVER'
   | 'AGENT_TAX_DOCUMENT'
   | 'AGENT_AUTHORIZATION_DOCUMENT'
   | 'PROPERTY_IMAGE';
@@ -47,7 +48,7 @@ export type AuditAction =
   | 'AGENT_DOCUMENT_REPLACED'
   | 'PROPERTY_IMAGE_DELETED_BY_ADMIN';
 
-export type PropertySort = 'newest' | 'price_asc' | 'price_desc';
+export type PropertySort = 'newest' | 'oldest' | 'price_asc' | 'price_desc';
 
 export interface ApiError {
   statusCode: number;
@@ -193,6 +194,7 @@ export interface PropertyDetail extends Omit<PropertyCard, 'agent'> {
 }
 
 export interface PublicPropertyListQuery extends PageQuery {
+  search?: string;
   listingType?: ListingType;
   propertyType?: PropertyType;
   city?: string;
@@ -323,6 +325,46 @@ export interface DeletePropertyResponse {
 
 export interface MyPropertyListQuery extends PageQuery {
   status?: PropertyStatus;
+  search?: string;
+  listingType?: ListingType;
+  propertyType?: PropertyType;
+  city?: string;
+  moderationStatus?: 'ALLOWED' | 'BLOCKED';
+  publiclyVisible?: 'true' | 'false';
+  sort?: 'newest' | 'oldest' | 'price_asc' | 'price_desc';
+}
+
+export interface AgentPortfolioQuery {
+  createdFrom?: string;
+  createdTo?: string;
+  bucket?: 'day' | 'month';
+}
+
+export interface UserPortfolioSummary {
+  total: number;
+  publiclyVisible: number;
+  inactive: number;
+  sold: number;
+  rented: number;
+  blocked: number;
+  draft: number;
+}
+
+export interface AgentPortfolioSummary {
+  total: number;
+  publiclyVisible: number;
+  inactive: number;
+  sold: number;
+  rented: number;
+  blocked: number;
+  draft: number;
+  created: {
+    from: string;
+    to: string;
+    bucket: 'day' | 'month';
+    total: number;
+    points: Array<{ bucketStart: string; count: number }>;
+  } | null;
 }
 
 export interface UploadedPropertyImage extends PropertyImage {
@@ -346,6 +388,33 @@ export interface DeletedPropertyImageResponse {
   id: string;
 }
 
+export interface PublicAgentStatistics {
+  published: number;
+  sold: number;
+  rented: number;
+  portfolio: number;
+}
+
+export type PublicAgentSort = 'newest' | 'name_asc' | 'name_desc' | 'listings';
+
+export interface PublicAgentListQuery extends PageQuery {
+  search?: string;
+  city?: string;
+  district?: string;
+  sort?: PublicAgentSort;
+}
+
+export interface PublicAgentCard {
+  id: string;
+  slug: string;
+  companyName: string;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  city: string;
+  district: string;
+  summary: string | null;
+}
+
 export interface AgentPublicProfile {
   slug: string;
   companyName: string;
@@ -355,12 +424,22 @@ export interface AgentPublicProfile {
   district: string;
   description: string | null;
   logoUrl: string | null;
+  id?: string;
+  coverUrl?: string | null;
+  showcaseDescription?: string | null;
+  address?: string;
+  showWhatsapp?: boolean;
+  createdAt?: string;
+  statistics?: PublicAgentStatistics;
 }
 
 export interface AgentProfile extends AgentPublicProfile {
   id: string;
   taxNumber: string;
   address: string;
+  showcaseDescription: string | null;
+  showWhatsapp: boolean;
+  coverUrl: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -372,10 +451,29 @@ export interface UpdateAgentProfileRequest {
   email?: string;
   address?: string;
   description?: string;
+  showcaseDescription?: string;
+  showWhatsapp?: boolean;
 }
 
 export interface AgentLogoResponse {
   logoUrl: string;
+}
+
+export interface AgentCoverResponse {
+  coverUrl: string | null;
+}
+
+export interface OwnedShowcaseItem {
+  propertyId: string;
+  sortOrder: number;
+  publiclyVisible: boolean;
+  title: string;
+  status: PropertyStatus;
+  moderationStatus: 'ALLOWED' | 'BLOCKED';
+}
+
+export interface OwnedShowcaseResponse {
+  items: OwnedShowcaseItem[];
 }
 
 export interface AgentApplication {
@@ -470,6 +568,7 @@ export interface AdminListingCounts {
   inactive: number;
   sold: number;
   rented: number;
+  draft: number;
   publiclyVisible: number;
 }
 
@@ -716,6 +815,7 @@ export interface AdminAgentApplication extends AgentApplication {
 export interface AdminAgentApplicationListQuery extends PageQuery {
   search?: string;
   status?: ApplicationStatus;
+  submitted?: boolean;
   city?: string;
   district?: string;
   userId?: string;
@@ -866,9 +966,101 @@ export interface AuditLog {
   createdAt: string;
 }
 
+export type AuditModule = 'USER' | 'AGENT' | 'PROPERTY';
+
+export interface AdminAuditActor {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  role: 'USER' | 'AGENT' | 'ADMIN' | null;
+  isActive: boolean | null;
+  found: boolean;
+}
+
+export interface AdminAuditPropertyRef {
+  id: string;
+  title: string | null;
+  found: boolean;
+  deleted: boolean;
+}
+
+export interface AdminAuditApplicationRef {
+  id: string;
+  companyName: string;
+  found: boolean;
+}
+
+export interface AdminAuditTarget {
+  found: boolean;
+  deleted: boolean;
+  label: string | null;
+  documentType: string | null;
+  property: AdminAuditPropertyRef | null;
+  application: AdminAuditApplicationRef | null;
+}
+
+export interface AdminAuditChange {
+  field: 'moderationStatus' | 'isActive';
+  previous: string | boolean;
+  next: string | boolean;
+}
+
+export interface AdminAuditEntry extends AuditLog {
+  module: AuditModule | 'other';
+  actor: AdminAuditActor;
+  target: AdminAuditTarget;
+  reason: string | null;
+  changes: AdminAuditChange[];
+  related: {
+    propertyId: string | null;
+    applicationId: string | null;
+  };
+}
+
 export interface AuditLogListQuery extends PageQuery {
+  search?: string;
+  action?: AuditAction;
+  module?: AuditModule;
+  actorUserId?: string;
   entityType?: string;
   entityId?: string;
+  includeRelated?: boolean;
+  reason?: string;
+  createdFrom?: string;
+  createdTo?: string;
+}
+
+export interface AuditSummaryQuery {
+  createdFrom?: string;
+  createdTo?: string;
+  bucket?: 'day' | 'month';
+}
+
+export interface AuditSummary {
+  total: number;
+  today: number;
+  last7Days: number;
+  modules: Record<AuditModule | 'other', number>;
+  actions: Array<{ action: AuditAction; count: number }>;
+  actors: {
+    items: Array<{
+      actorUserId: string;
+      firstName: string | null;
+      lastName: string | null;
+      role: 'USER' | 'AGENT' | 'ADMIN' | null;
+      isActive: boolean | null;
+      found: boolean;
+      count: number;
+    }>;
+    otherCount: number;
+  };
+  created: {
+    from: string;
+    to: string;
+    bucket: 'day' | 'month';
+    total: number;
+    points: Array<{ bucketStart: string; count: number }>;
+  } | null;
 }
 
 export interface HealthResponse {

@@ -13,6 +13,11 @@ export const fileRules: Record<
     maxBytes: 5 * megabyte,
     mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
   },
+  AGENT_COVER: {
+    visibility: FileVisibility.PUBLIC,
+    maxBytes: 5 * megabyte,
+    mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+  },
   AGENT_TAX_DOCUMENT: {
     visibility: FileVisibility.PRIVATE,
     maxBytes: 10 * megabyte,
@@ -31,7 +36,7 @@ export const fileRules: Record<
 };
 
 const safeKey =
-  /^(?:agents|properties)\/[0-9a-f-]+\/(?:logo|documents|images)\/[0-9a-f-]+\.(?:jpg|png|webp|pdf)$/;
+  /^(?:agents|properties)\/[0-9a-f-]+\/(?:logo|cover|documents|images)\/[0-9a-f-]+\.(?:jpg|png|webp|pdf)$/;
 
 export type DetectedFile = {
   mimeType: string;
@@ -124,6 +129,10 @@ export function storageFolder(category: FileCategory, ownerId: string) {
 
   if (category === FileCategory.AGENT_LOGO) {
     return `agents/${ownerId}/logo`;
+  }
+
+  if (category === FileCategory.AGENT_COVER) {
+    return `agents/${ownerId}/cover`;
   }
 
   if (category === FileCategory.PROPERTY_IMAGE) {

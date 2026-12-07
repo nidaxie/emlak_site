@@ -86,6 +86,28 @@ describe('LocalAdminService', () => {
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
 
+  it('keeps starting when the database is unavailable', async () => {
+    const { service, prisma } = createService({
+      NODE_ENV: 'development',
+      ADMIN_EMAIL: 'admin@mail.com',
+      ADMIN_PASSWORD: 'admin123',
+    });
+    prisma.user.findUnique.mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+    await expect(service.onModuleInit()).resolves.toBeUndefined();
+
+    expect(prisma.user.create).not.toHaveBeenCalled();
+    expect(errorLog).toHaveBeenCalledWith(
+      'Local admin bootstrap skipped because the database is unavailable',
+    );
+    expect(errorLog).not.toHaveBeenCalledWith(
+      expect.stringContaining('admin123'),
+    );
+    expect(errorLog).not.toHaveBeenCalledWith(
+      expect.stringContaining('ECONNREFUSED'),
+    );
+  });
+
   it('does not change a USER or AGENT that already uses the email', async () => {
     const { service, prisma } = createService({
       NODE_ENV: 'development',

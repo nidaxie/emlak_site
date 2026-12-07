@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
+import { markAdminDetail, saveAdminList } from '@/components/admin/admin-list-memory';
 import { CheckCircle2, Clock3, FilePen, XCircle } from 'lucide-react';
 import {
   ChartFrame,
   ChartMessage,
-  DonutChart,
   InitialsAvatar,
   MetricCard,
   personName,
   RegistrationChart,
 } from '@/components/admin/admin-charts';
+import { ChartPeriodPicker, periodPhrase, type ChartPreset } from '@/components/admin/chart-period';
 import { adminPalette, applicationStatusColor } from '@/components/admin/palette';
 import {
-  customRange,
   formatUtcBucket,
   formatUtcDate,
   presetRange,
@@ -111,27 +111,16 @@ export function AdminApplicationsPanel() {
   const status = readStatus(params);
   const userId = params.get('userId') ?? '';
   const city = params.get('city') ?? '';
-  const district = params.get('district') ?? '';
   const createdFrom = params.get('createdFrom') ?? '';
   const createdTo = params.get('createdTo') ?? '';
   const page = Math.max(1, Number(params.get('page') ?? '1') || 1);
   const [searchInput, setSearchInput] = useState(params.get('search') ?? '');
   const [cityInput, setCityInput] = useState(city);
-  const [districtInput, setDistrictInput] = useState(district);
-  const [preset, setPreset] = useState<'7' | '30' | '90' | '12' | 'custom'>('30');
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
+  const [preset, setPreset] = useState<ChartPreset>('30');
   const dateWarning = createdFrom && createdTo && createdFrom > createdTo
     ? 'Oluşturulma başlangıcı, bitişten sonra olamaz.'
     : null;
-  const range = useMemo(() => {
-    if (preset === 'custom') {
-      const custom = customRange(customFrom, customTo);
-      return custom.ok ? custom.range : null;
-    }
-
-    return presetRange(preset);
-  }, [preset, customFrom, customTo]);
+  const range = useMemo(() => presetRange(preset), [preset]);
   const population = useAdminApplicationSummary({});
   const series = useAdminApplicationSummary(
     range ? { createdFrom: range.from, createdTo: range.to, bucket: range.bucket } : {},
@@ -145,7 +134,6 @@ export function AdminApplicationsPanel() {
       ...(userId ? { userId } : {}),
       ...(params.get('search') ? { search: params.get('search') ?? '' } : {}),
       ...(city ? { city } : {}),
-      ...(district ? { district } : {}),
       ...(!dateWarning && createdFrom ? { createdFrom } : {}),
       ...(!dateWarning && createdTo ? { createdTo } : {}),
     },
@@ -153,12 +141,14 @@ export function AdminApplicationsPanel() {
   );
 
   useEffect(() => {
+    saveAdminList('applications', search);
+  }, [search]);
+
+  useEffect(() => {
     const urlSearch = params.get('search') ?? '';
     const urlCity = params.get('city') ?? '';
-    const urlDistrict = params.get('district') ?? '';
     setSearchInput((current) => keepDraft(current, urlSearch, 'admin-app-search'));
     setCityInput((current) => keepDraft(current, urlCity, 'admin-app-city'));
-    setDistrictInput((current) => keepDraft(current, urlDistrict, 'admin-app-district'));
   }, [params]);
 
   useEffect(() => {
@@ -171,11 +161,11 @@ export function AdminApplicationsPanel() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      writePlaceParams(search, navigate, cityInput, districtInput);
+      writeCityParam(search, navigate, cityInput);
     }, 400);
 
     return () => window.clearTimeout(timer);
-  }, [cityInput, districtInput, search, navigate]);
+  }, [cityInput, search, navigate]);
 
   const replace = (mutate: (next: URLSearchParams) => void) => {
     const next = new URLSearchParams(search);
@@ -187,7 +177,6 @@ export function AdminApplicationsPanel() {
   const clearFilters = () => {
     setSearchInput('');
     setCityInput('');
-    setDistrictInput('');
     const next = new URLSearchParams();
 
     if (userId) {
@@ -203,12 +192,15 @@ export function AdminApplicationsPanel() {
 
   return (
     <div className="grid min-w-0 gap-5">
-      <header>
-        <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Emlakçı hesabı</p>
-        <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">Emlakçı Başvuruları</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#4B5563]">
-          Başvuruları, belgeleri ve inceleme süreçlerini yönetin.
-        </p>
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Emlakçı hesabı</p>
+          <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">Emlakçı Başvuruları</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#4B5563]">
+            Başvuruları, belgeleri ve inceleme süreçlerini yönetin.
+          </p>
+        </div>
+        <ChartPeriodPicker preset={preset} onChange={setPreset} />
       </header>
       <SummaryCards
         query={population}
@@ -218,15 +210,12 @@ export function AdminApplicationsPanel() {
           params.delete('page');
         })}
       />
-      <section className="grid min-w-0 gap-4 lg:grid-cols-2">
-        <StatusChart query={population} />
-        <CreatedChart query={series} range={range} preset={preset} customFrom={customFrom} customTo={customTo} onPreset={setPreset} onCustomFrom={setCustomFrom} onCustomTo={setCustomTo} />
-      </section>
+      <CreatedChart query={series} range={range} preset={preset} />
       <section id="basvuru-listesi" className="grid min-w-0 gap-4" aria-labelledby="admin-app-list-title">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h3 id="admin-app-list-title" className="font-display text-2xl font-bold">
-              {status === 'PENDING' && !params.get('search') && !city && !district ? 'İnceleme kuyruğu' : 'Başvuru listesi'}
+              {status === 'PENDING' && !params.get('search') && !city ? 'İnceleme kuyruğu' : 'Başvuru listesi'}
             </h3>
             <p className="mt-1 text-sm text-[#4B5563]">
               {applications.data ? `${applications.data.total} başvuru bulundu.` : 'Liste toplamı sunucudaki filtrelenmiş kayıtlardan gelir.'}
@@ -241,8 +230,8 @@ export function AdminApplicationsPanel() {
             Kullanıcı filtresi açık. <Link href="/admin/basvurular" className="font-semibold text-primary">Filtreyi kaldır</Link>
           </p>
         )}
-        <div className="surface grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
-          <label className="grid gap-1 text-sm font-semibold md:col-span-2 xl:col-span-4">
+        <div className="surface grid gap-3 p-4">
+          <label className="grid gap-1 text-sm font-semibold">
             Arama
             <input
               className={inputClass}
@@ -253,60 +242,60 @@ export function AdminApplicationsPanel() {
               onChange={(event) => setSearchInput(event.target.value)}
             />
           </label>
-          <label className="grid gap-1 text-sm font-semibold">
-            Durum
-            <select
-              className={inputClass}
-              aria-label="Başvuru durumu filtresi"
-              data-testid="select-admin-apps-status"
-              value={status}
-              onChange={(event) => replace((next) => {
-                next.set('status', event.target.value || 'ALL');
-                next.delete('page');
-              })}
-            >
-              <option value="">Tümü</option>
-              {statuses.map((item) => <option key={item} value={item}>{statusLabels[item]}</option>)}
-            </select>
-          </label>
-          <label className="grid gap-1 text-sm font-semibold">
-            Şehir
-            <input id="admin-app-city" className={inputClass} aria-label="Şehir filtresi" data-testid="input-admin-apps-city" value={cityInput} onChange={(event) => setCityInput(event.target.value)} />
-          </label>
-          <label className="grid gap-1 text-sm font-semibold">
-            İlçe
-            <input id="admin-app-district" className={inputClass} aria-label="İlçe filtresi" data-testid="input-admin-apps-district" value={districtInput} onChange={(event) => setDistrictInput(event.target.value)} />
-          </label>
-          <label className="grid gap-1 text-sm font-semibold">
-            Oluşturulma başlangıcı
-            <input
-              className={inputClass}
-              type="date"
-              data-testid="input-admin-apps-from"
-              value={createdFrom}
-              onChange={(event) => replace((next) => {
-                if (event.target.value) next.set('createdFrom', event.target.value);
-                else next.delete('createdFrom');
-                next.delete('page');
-              })}
-            />
-          </label>
-          <label className="grid gap-1 text-sm font-semibold">
-            Oluşturulma bitişi
-            <input
-              className={inputClass}
-              type="date"
-              data-testid="input-admin-apps-to"
-              value={createdTo}
-              onChange={(event) => replace((next) => {
-                if (event.target.value) next.set('createdTo', event.target.value);
-                else next.delete('createdTo');
-                next.delete('page');
-              })}
-            />
-          </label>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <label className="grid gap-1 text-sm font-semibold">
+              Durum
+              <select
+                className={inputClass}
+                aria-label="Başvuru durumu filtresi"
+                data-testid="select-admin-apps-status"
+                value={status}
+                onChange={(event) => replace((next) => {
+                  next.set('status', event.target.value || 'ALL');
+                  next.delete('district');
+                  next.delete('page');
+                })}
+              >
+                <option value="">Tümü</option>
+                {statuses.map((item) => <option key={item} value={item}>{statusLabels[item]}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">
+              Şehir
+              <input id="admin-app-city" className={inputClass} aria-label="Şehir filtresi" data-testid="input-admin-apps-city" value={cityInput} onChange={(event) => setCityInput(event.target.value)} />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">
+              Oluşturulma başlangıcı
+              <input
+                className={inputClass}
+                type="date"
+                data-testid="input-admin-apps-from"
+                value={createdFrom}
+                onChange={(event) => replace((next) => {
+                  if (event.target.value) next.set('createdFrom', event.target.value);
+                  else next.delete('createdFrom');
+                  next.delete('district');
+                  next.delete('page');
+                })}
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">
+              Oluşturulma bitişi
+              <input
+                className={inputClass}
+                type="date"
+                data-testid="input-admin-apps-to"
+                value={createdTo}
+                onChange={(event) => replace((next) => {
+                  if (event.target.value) next.set('createdTo', event.target.value);
+                  else next.delete('createdTo');
+                  next.delete('district');
+                  next.delete('page');
+                })}
+              />
+            </label>
+          </div>
         </div>
-        <p className="text-xs text-[#4B5563]">Liste tarihi başvurunun oluşturulma günüdür ve UTC sınırlarını kullanır. Grafik aralığı bu listeyi değiştirmez. Şehir ve ilçe, başvuruda kayıtlı adla eşleşir.</p>
         {dateWarning && <p role="alert" className="text-sm text-destructive">{dateWarning}</p>}
         {dateWarning ? null : applications.isLoading ? (
           <div className="surface p-6"><div className="skeleton h-48" /></div>
@@ -344,30 +333,26 @@ function keepDraft(current: string, urlValue: string, fieldId: string) {
   return urlValue;
 }
 
-function writePlaceParams(
+function writeCityParam(
   search: string,
   navigate: (to: string, options?: { replace?: boolean }) => void,
   city: string,
-  district: string,
 ) {
   const params = new URLSearchParams(search);
   let changed = false;
 
-  for (const [key, value] of [['city', city], ['district', district]] as const) {
-    const next = value.trim();
-    const current = params.get(key) ?? '';
-
-    if (next === current) {
-      continue;
-    }
-
+  if (params.has('district')) {
+    params.delete('district');
     changed = true;
+  }
 
-    if (next) {
-      params.set(key, next);
-    } else {
-      params.delete(key);
-    }
+  const next = city.trim();
+  const current = params.get('city') ?? '';
+
+  if (next !== current) {
+    changed = true;
+    if (next) params.set('city', next);
+    else params.delete('city');
   }
 
   if (!changed) {
@@ -463,90 +448,32 @@ function pendingHint(summary: AdminAgentApplicationSummary) {
   return waitingLabel(summary.oldestPending.submittedAt) ?? 'İnceleme kuyruğu';
 }
 
-function StatusChart({ query }: { query: ReturnType<typeof useAdminApplicationSummary> }) {
-  return (
-    <ChartFrame title="Başvuru durum dağılımı" description="Kayıtlı başvuruların güncel durumu. Geçmiş onay veya ret işlem sayısı değildir." testId="chart-app-status">
-      {query.isLoading && !query.data ? <div className="skeleton h-48" /> : query.error && !query.data ? (
-        <ChartMessage title="Grafik verisi bulunamadı" text="Durum dağılımı yüklenemedi." action={<button type="button" onClick={() => { void query.refetch(); }} className="mt-3 text-sm font-bold text-primary">Yeniden dene</button>} />
-      ) : query.data && query.data.total === 0 ? (
-        <ChartMessage title="Henüz başvuru yok" text="Başvuru oluşturulduğunda dağılım burada görünür." />
-      ) : query.data ? (
-        <DonutChart
-          unit="Başvuru"
-          center={String(query.data.total)}
-          slices={statuses.map((item) => ({
-            key: item,
-            label: statusLabels[item],
-            value: query.data?.statuses[item] ?? 0,
-            color: applicationStatusColor[item],
-          }))}
-        />
-      ) : null}
-    </ChartFrame>
-  );
-}
-
 function CreatedChart({
   query,
   range,
   preset,
-  customFrom,
-  customTo,
-  onPreset,
-  onCustomFrom,
-  onCustomTo,
 }: {
   query: ReturnType<typeof useAdminApplicationSummary>;
-  range: ChartRange | null;
-  preset: '7' | '30' | '90' | '12' | 'custom';
-  customFrom: string;
-  customTo: string;
-  onPreset: (preset: '7' | '30' | '90' | '12' | 'custom') => void;
-  onCustomFrom: (value: string) => void;
-  onCustomTo: (value: string) => void;
+  range: ChartRange;
+  preset: ChartPreset;
 }) {
   const series = query.data?.created;
   const summed = series?.points.reduce((sum, point) => sum + point.count, 0);
   const mismatch = series && summed !== undefined && summed !== series.total;
-  const custom = preset === 'custom' ? customRange(customFrom, customTo) : null;
 
   return (
-    <ChartFrame title="Yeni Oluşturulan Başvurular" description={range ? `${range.label} · oluşturulma tarihi, UTC ${range.bucket === 'day' ? 'gün' : 'ay'} kovaları` : 'Geçerli bir aralık seçin.'} testId="chart-app-created">
-      <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Grafik tarih aralığı">
-        {([
-          ['7', 'Son 7 gün'],
-          ['30', 'Son 30 gün'],
-          ['90', 'Son 90 gün'],
-          ['12', 'Son 12 ay'],
-          ['custom', 'Özel aralık'],
-        ] as const).map(([value, label]) => (
-          <button key={value} type="button" aria-pressed={preset === value} onClick={() => onPreset(value)} className={`rounded-full px-3 py-1.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${preset === value ? 'bg-primary text-white' : 'bg-[#f4f3ed] text-[#1F2933]'}`}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {preset === 'custom' && (
-        <div className="mb-3 grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm font-semibold">UTC başlangıç<input className={inputClass} type="date" value={customFrom} onChange={(event) => onCustomFrom(event.target.value)} /></label>
-          <label className="grid gap-1 text-sm font-semibold">UTC bitiş<input className={inputClass} type="date" value={customTo} onChange={(event) => onCustomTo(event.target.value)} /></label>
-        </div>
-      )}
-      <p className="mb-3 text-xs text-[#4B5563]">
-        {range ? `${formatUtcDate(`${range.from}T00:00:00.000Z`)} – ${formatUtcDate(`${range.to}T00:00:00.000Z`)}. Bu grafik durum sayaçlarını değiştirmez.` : custom && !custom.ok ? custom.message : 'Grafik aralığı seçin.'}
-      </p>
-      {!range ? (
-        <ChartMessage title="Aralık uygulanmadı" text="Seçilen tarih aralığı API limitine uymuyor." />
-      ) : query.isLoading && !query.data ? (
+    <ChartFrame title="Yeni Başvurular" description={`${periodPhrase(preset)} oluşturulan başvurular.`} testId="chart-app-created">
+      {query.isLoading && !query.data ? (
         <div className="skeleton h-56" />
       ) : query.error && !query.data ? (
         <ChartMessage title="Grafik verisi bulunamadı" text="Oluşturulma eğilimi yüklenemedi. Sahte sıfır gösterilmiyor." action={<button type="button" onClick={() => { void query.refetch(); }} className="mt-3 text-sm font-bold text-primary">Yeniden dene</button>} />
       ) : series ? (
         <>
           {query.error && <p role="alert" className="mb-3 text-sm text-[#4B5563]">Oluşturulma eğilimi güncellenemedi. Son başarılı seri gösteriliyor.</p>}
-          <p className="mb-3 text-sm font-semibold text-[#1F2933]" data-testid="text-app-created-total">{range.label}: {series.total} yeni oluşturulan başvuru</p>
-          {mismatch && <p role="alert" className="mb-3 text-sm text-destructive">Seri toplamı kova sayılarıyla örtüşmüyor. Değerler değiştirilmedi.</p>}
-          {series.total === 0 && <p className="mb-3 text-sm text-[#4B5563]">Bu aralıkta yeni başvuru yok. Sıfırlar API kova değerleridir.</p>}
-          <RegistrationChart seriesName="Yeni oluşturulan başvuru" points={series.points.map((point) => ({ label: formatUtcBucket(point.bucketStart, series.bucket), count: point.count }))} />
+          <p className="mb-3 text-sm font-semibold text-[#1F2933]" data-testid="text-app-created-total">{range.label}: {series.total} yeni başvuru</p>
+          {mismatch && <p role="alert" className="mb-3 text-sm text-destructive">Seri toplamı günlük sayılarla örtüşmüyor. Değerler değiştirilmedi.</p>}
+          {series.total === 0 && <p className="mb-3 text-sm text-[#4B5563]">Bu aralıkta yeni başvuru yok.</p>}
+          <RegistrationChart seriesName="Yeni başvuru" points={series.points.map((point) => ({ label: formatUtcBucket(point.bucketStart, series.bucket), count: point.count }))} />
         </>
       ) : (
         <ChartMessage title="Zaman serisi yok" text="Özet yanıtı oluşturulma serisi döndürmedi." />
@@ -604,7 +531,7 @@ function ApplicationTable({ items }: { items: AdminAgentApplicationListItem[] })
                 <td><StatusBadge status={item.status} /></td>
                 <td>{item.reviewedBy ? personName(item.reviewedBy) : '—'}</td>
                 <td>
-                  <Link href={`/admin/basvurular/${item.id}`} className="text-sm font-bold text-primary" data-testid={`link-admin-app-${item.id}`}>
+                  <Link href={`/admin/basvurular/${item.id}`} className="text-sm font-bold text-primary" data-testid={`link-admin-app-${item.id}`} onClick={() => markAdminDetail('applications')}>
                     {item.status === 'PENDING' ? 'İncele' : 'Detay'}
                   </Link>
                 </td>
@@ -619,7 +546,7 @@ function ApplicationTable({ items }: { items: AdminAgentApplicationListItem[] })
 
 function StatusBadge({ status }: { status: ApplicationStatus }) {
   return (
-    <span className="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold text-white" style={{ background: applicationStatusColor[status] }}>
+    <span className="inline-flex rounded-full bg-[#f4f3ed] px-2.5 py-1 text-xs font-semibold" style={{ color: status === 'DRAFT' ? adminPalette.neutralText : applicationStatusColor[status] }}>
       {statusLabels[status]}
     </span>
   );

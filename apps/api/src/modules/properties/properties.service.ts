@@ -52,11 +52,14 @@ import {
   visibilityReasonsFor,
 } from './property-visibility';
 import { StorageService } from '../storage/storage.service';
+import { agentListOrder, agentListWhere } from './agent-portfolio-query';
+import { userListOrder, userListWhere } from './user-portfolio-query';
 import { ListAdminPropertiesQueryDto } from './dto/list-properties-query.dto';
-import { ListMyPropertiesQueryDto } from './dto/list-properties-query.dto';
+import { ListAgentPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { ListPublicPropertiesQueryDto } from './dto/list-properties-query.dto';
-import { CreatePropertyDto } from './dto/create-property.dto';
+import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
+import { assertPublishable, draftColumns } from './property-publication';
 import {
   assertAreaPair,
   assertFloors,
@@ -208,45 +211,23 @@ export class PropertiesService {
     private readonly storage: StorageService,
   ) {}
 
-  async create(userId: string, dto: CreatePropertyDto) {
-    const data = propertyData(dto);
-    const created = await this.prisma.$transaction(async (tx) => {
-      const agentProfileId = await this.lockProfile(tx, userId);
-      await assertLocation(tx, dto.cityId, dto.districtId, dto.neighborhoodId);
-
-      return tx.property.create({
-        data: {
-          ...data,
-          sellerType: PropertySellerType.AGENT,
-          ownerUserId: null,
-          agentProfileId,
-          status: PropertyStatus.ACTIVE,
-          currency: Currency.TRY,
-        },
-        select: managedSelect,
-      });
-    });
-
-    this.logger.log(
-      `property created propertyId=${created.id} userId=${userId}`,
-    );
-
-    return presentManaged(created);
+  async create(userId: string, dto: SavePropertyDraftDto) {
+    return this.saveDraft(userId, dto, 'agent');
   }
 
-  async listMine(userId: string, query: ListMyPropertiesQueryDto) {
+  async publish(userId: string, id: string) {
+    return this.publishOwned(userId, id, 'agent');
+  }
+
+  async listMine(userId: string, query: ListAgentPropertiesQueryDto) {
     const profileId = await this.profileId(userId);
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const where = {
-      agentProfileId: profileId,
-      deletedAt: null,
-      ...(query.status ? { status: query.status } : {}),
-    };
+    const where = agentListWhere(profileId, query);
     const [items, total] = await Promise.all([
       this.prisma.property.findMany({
         where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: agentListOrder(query.sort),
         skip: (page - 1) * limit,
         take: limit,
         select: { ...managedSelect, images: listCoverSelect },
@@ -262,6 +243,53 @@ export class PropertiesService {
       page,
       limit,
       total,
+    };
+  }
+
+  async portfolioSummary(userId: string, query: PropertySummaryQueryDto) {
+    const profileId = await this.profileId(userId);
+    const owned = { agentProfileId: profileId, deletedAt: null };
+    const [
+      total,
+      publiclyVisible,
+      inactive,
+      sold,
+      rented,
+      blocked,
+      draft,
+      created,
+    ] = await Promise.all([
+      this.prisma.property.count({ where: owned }),
+      this.prisma.property.count({
+        where: { AND: [owned, publicPropertyWhere] },
+      }),
+      this.prisma.property.count({
+        where: { ...owned, status: PropertyStatus.INACTIVE },
+      }),
+      this.prisma.property.count({
+        where: { ...owned, status: PropertyStatus.SOLD },
+      }),
+      this.prisma.property.count({
+        where: { ...owned, status: PropertyStatus.RENTED },
+      }),
+      this.prisma.property.count({
+        where: { ...owned, moderationStatus: ModerationStatus.BLOCKED },
+      }),
+      this.prisma.property.count({
+        where: { ...owned, status: PropertyStatus.DRAFT },
+      }),
+      this.portfolioSeries(profileId, query),
+    ]);
+
+    return {
+      total,
+      publiclyVisible,
+      inactive,
+      sold,
+      rented,
+      blocked,
+      draft,
+      created,
     };
   }
 
@@ -319,6 +347,10 @@ export class PropertiesService {
         throw new ConflictException('Invalid status transition');
       }
 
+      if (status === PropertyStatus.ACTIVE) {
+        await this.assertReadyToActivate(tx, id);
+      }
+
       return tx.property.update({
         where: { id },
         data: { status },
@@ -350,45 +382,22 @@ export class PropertiesService {
     return deleted;
   }
 
-  async createForUser(userId: string, dto: CreatePropertyDto) {
-    const data = propertyData(dto);
-    const created = await this.prisma.$transaction(async (tx) => {
-      await this.lockIndividualUser(tx, userId);
-      await assertLocation(tx, dto.cityId, dto.districtId, dto.neighborhoodId);
-
-      return tx.property.create({
-        data: {
-          ...data,
-          sellerType: PropertySellerType.INDIVIDUAL,
-          ownerUserId: userId,
-          agentProfileId: null,
-          status: PropertyStatus.ACTIVE,
-          currency: Currency.TRY,
-        },
-        select: managedSelect,
-      });
-    });
-
-    this.logger.log(
-      `individual property created propertyId=${created.id} userId=${userId}`,
-    );
-
-    return presentManaged(created);
+  async createForUser(userId: string, dto: SavePropertyDraftDto) {
+    return this.saveDraft(userId, dto, 'individual');
   }
 
-  async listMineForUser(userId: string, query: ListMyPropertiesQueryDto) {
+  async publishForUser(userId: string, id: string) {
+    return this.publishOwned(userId, id, 'individual');
+  }
+
+  async listMineForUser(userId: string, query: ListAgentPropertiesQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const where = {
-      sellerType: PropertySellerType.INDIVIDUAL,
-      ownerUserId: userId,
-      deletedAt: null,
-      ...(query.status ? { status: query.status } : {}),
-    };
+    const where = userListWhere(userId, query);
     const [items, total] = await Promise.all([
       this.prisma.property.findMany({
         where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: userListOrder(query.sort),
         skip: (page - 1) * limit,
         take: limit,
         select: { ...managedSelect, images: listCoverSelect },
@@ -404,6 +413,46 @@ export class PropertiesService {
       page,
       limit,
       total,
+    };
+  }
+
+  async userPortfolioSummary(userId: string) {
+    const owned = {
+      sellerType: PropertySellerType.INDIVIDUAL,
+      ownerUserId: userId,
+      deletedAt: null,
+    };
+    const [total, publiclyVisible, inactive, sold, rented, blocked, draft] =
+      await Promise.all([
+        this.prisma.property.count({ where: owned }),
+        this.prisma.property.count({
+          where: { AND: [owned, publicPropertyWhere] },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.INACTIVE },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.SOLD },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.RENTED },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, moderationStatus: ModerationStatus.BLOCKED },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.DRAFT },
+        }),
+      ]);
+
+    return {
+      total,
+      publiclyVisible,
+      inactive,
+      sold,
+      rented,
+      blocked,
+      draft,
     };
   }
 
@@ -470,6 +519,10 @@ export class PropertiesService {
         throw new ConflictException('Invalid status transition');
       }
 
+      if (status === PropertyStatus.ACTIVE) {
+        await this.assertReadyToActivate(tx, id);
+      }
+
       return tx.property.update({
         where: { id },
         data: { status },
@@ -519,9 +572,13 @@ export class PropertiesService {
     assertRangeOrder(minPrice, maxPrice, 'Invalid price range');
     assertRangeOrder(minArea, maxArea, 'Invalid area range');
 
+    const title = query.search?.trim();
     const where = {
       ...publicPropertyWhere,
       ...(scope.agentProfileId ? { agentProfileId: scope.agentProfileId } : {}),
+      ...(title
+        ? { title: { contains: title, mode: 'insensitive' as const } }
+        : {}),
       ...(query.listingType ? { listingType: query.listingType } : {}),
       ...(query.propertyType ? { propertyType: query.propertyType } : {}),
       ...(query.city ? { city: { name: query.city } } : {}),
@@ -606,6 +663,33 @@ export class PropertiesService {
     const favoriteIds = await this.favoriteIds(userId, [property.id]);
 
     return presentPublic(property, true, favoriteIds.has(property.id));
+  }
+
+  async presentPublicCards(propertyIds: string[], userId?: string) {
+    if (propertyIds.length === 0) {
+      return [];
+    }
+
+    const items = await this.prisma.property.findMany({
+      where: { id: { in: propertyIds }, ...publicPropertyWhere },
+      select: { ...publicSelect, images: coverSelect },
+    });
+    const favoriteIds = await this.favoriteIds(
+      userId,
+      items.map((item) => item.id),
+    );
+    const byId = new Map(
+      items.map((item) => [
+        item.id,
+        presentPublic(item, false, favoriteIds.has(item.id)),
+      ]),
+    );
+
+    return propertyIds.flatMap((id) => {
+      const card = byId.get(id);
+
+      return card ? [card] : [];
+    });
   }
 
   async assertPublic(propertyId: string) {
@@ -816,7 +900,11 @@ export class PropertiesService {
       }),
     ]);
     const cities = await this.prisma.city.findMany({
-      where: { id: { in: cityRows.map((row) => row.cityId) } },
+      where: {
+        id: {
+          in: cityRows.flatMap((row) => (row.cityId ? [row.cityId] : [])),
+        },
+      },
       select: { id: true, name: true },
     });
     const cityName = new Map(cities.map((city) => [city.id, city.name]));
@@ -845,17 +933,19 @@ export class PropertiesService {
       ),
       listingTypes: fillCounts(
         listingTypeKeys,
-        listingRows.map((row) => ({
-          key: row.listingType,
-          count: row._count._all,
-        })),
+        listingRows.flatMap((row) =>
+          row.listingType
+            ? [{ key: row.listingType, count: row._count._all }]
+            : [],
+        ),
       ),
       propertyTypes: fillCounts(
         propertyTypeKeys,
-        typeRows.map((row) => ({
-          key: row.propertyType,
-          count: row._count._all,
-        })),
+        typeRows.flatMap((row) =>
+          row.propertyType
+            ? [{ key: row.propertyType, count: row._count._all }]
+            : [],
+        ),
       ),
       statusModeration: statusModerationMatrix(
         crossRows.map((row) => ({
@@ -866,11 +956,17 @@ export class PropertiesService {
       ),
       cities: cityDistribution(
         total,
-        cityRows.map((row) => ({
-          id: row.cityId,
-          name: cityName.get(row.cityId) ?? '',
-          count: row._count._all,
-        })),
+        cityRows.flatMap((row) =>
+          row.cityId
+            ? [
+                {
+                  id: row.cityId,
+                  name: cityName.get(row.cityId) ?? '',
+                  count: row._count._all,
+                },
+              ]
+            : [],
+        ),
       ),
       created,
     };
@@ -977,6 +1073,194 @@ export class PropertiesService {
     return { id: deleted.id, deletedAt: deleted.deletedAt };
   }
 
+  private async saveDraft(
+    userId: string,
+    dto: SavePropertyDraftDto,
+    kind: 'agent' | 'individual',
+  ) {
+    const data = draftColumns(dto);
+    const saved = await this.prisma.$transaction(async (tx) => {
+      const owner =
+        kind === 'agent'
+          ? {
+              agentProfileId: await this.lockProfile(tx, userId),
+              ownerUserId: null,
+            }
+          : { agentProfileId: null, ownerUserId: userId };
+      if (kind === 'individual') await this.lockIndividualUser(tx, userId);
+      await this.applyDraftLocation(tx, data, dto);
+      const existing = dto.clientRequestId
+        ? await tx.property.findFirst({
+            where: {
+              clientRequestId: dto.clientRequestId,
+              deletedAt: null,
+              ...(kind === 'agent'
+                ? { agentProfileId: owner.agentProfileId }
+                : { ownerUserId: userId }),
+            },
+            select: { id: true, status: true },
+          })
+        : null;
+
+      if (existing && existing.status !== PropertyStatus.DRAFT) {
+        return tx.property.findUniqueOrThrow({
+          where: { id: existing.id },
+          select: managedSelect,
+        });
+      }
+
+      if (existing) {
+        return tx.property.update({
+          where: { id: existing.id },
+          data,
+          select: managedSelect,
+        });
+      }
+
+      try {
+        return await tx.property.create({
+          data: {
+            ...data,
+            sellerType:
+              kind === 'agent'
+                ? PropertySellerType.AGENT
+                : PropertySellerType.INDIVIDUAL,
+            ownerUserId: owner.ownerUserId,
+            agentProfileId: owner.agentProfileId,
+            status: PropertyStatus.DRAFT,
+            currency: Currency.TRY,
+            clientRequestId: dto.clientRequestId ?? null,
+          } as Prisma.PropertyUncheckedCreateInput,
+          select: managedSelect,
+        });
+      } catch (error) {
+        if (!dto.clientRequestId || !isUniqueViolation(error)) throw error;
+        const raced = await tx.property.findFirst({
+          where: {
+            clientRequestId: dto.clientRequestId,
+            deletedAt: null,
+            ...(kind === 'agent'
+              ? { agentProfileId: owner.agentProfileId }
+              : { ownerUserId: userId }),
+          },
+          select: managedSelect,
+        });
+        if (!raced) throw error;
+        return raced;
+      }
+    });
+
+    this.logger.log(
+      `property draft saved propertyId=${saved.id} userId=${userId}`,
+    );
+    return presentManaged(saved);
+  }
+
+  private async publishOwned(
+    userId: string,
+    id: string,
+    kind: 'agent' | 'individual',
+  ) {
+    const published = await this.prisma.$transaction(async (tx) => {
+      if (kind === 'agent') {
+        const profileId = await this.lockProfile(tx, userId);
+        this.assertOwner(await this.lockProperty(tx, id), profileId);
+      } else {
+        await this.lockIndividualUser(tx, userId);
+        this.assertIndividualOwner(
+          await this.lockIndividualProperty(tx, id),
+          userId,
+        );
+      }
+
+      const current = await tx.property.findUniqueOrThrow({
+        where: { id },
+        select: { status: true },
+      });
+
+      if (current.status === PropertyStatus.ACTIVE) {
+        return tx.property.findUniqueOrThrow({
+          where: { id },
+          select: managedSelect,
+        });
+      }
+
+      if (current.status !== PropertyStatus.DRAFT) {
+        throw new ConflictException('Invalid status transition');
+      }
+
+      await this.assertReadyToActivate(tx, id);
+
+      return tx.property.update({
+        where: { id },
+        data: { status: PropertyStatus.ACTIVE },
+        select: managedSelect,
+      });
+    });
+
+    this.logger.log(`property published propertyId=${id} userId=${userId}`);
+    return presentManaged(published);
+  }
+
+  private async assertReadyToActivate(tx: Tx, id: string) {
+    const row = await tx.property.findUniqueOrThrow({
+      where: { id },
+      select: {
+        propertyType: true,
+        title: true,
+        description: true,
+        listingType: true,
+        price: true,
+        grossAreaM2: true,
+        netAreaM2: true,
+        rooms: true,
+        livingRooms: true,
+        floor: true,
+        totalFloors: true,
+        heatingType: true,
+        cityId: true,
+        districtId: true,
+        neighborhoodId: true,
+        address: true,
+      },
+    });
+
+    if (row.propertyType === PropertyType.LAND) {
+      await tx.property.update({ where: { id }, data: landRecord });
+      Object.assign(row, landRecord);
+    }
+
+    if (row.cityId && row.districtId && row.neighborhoodId) {
+      await assertLocation(tx, row.cityId, row.districtId, row.neighborhoodId);
+    }
+
+    const images = await tx.propertyImage.findMany({
+      where: { propertyId: id, deletedAt: null },
+      select: { isCover: true },
+    });
+    assertPublishable(row, images);
+  }
+
+  private async applyDraftLocation(
+    tx: Tx,
+    data: Prisma.PropertyUncheckedUpdateInput,
+    dto: SavePropertyDraftDto,
+  ) {
+    const ids = [dto.cityId, dto.districtId, dto.neighborhoodId];
+    const provided = ids.filter((value) => value !== undefined);
+
+    if (provided.length === 0) return;
+
+    if (!dto.cityId || !dto.districtId || !dto.neighborhoodId) {
+      throw new BadRequestException('Location fields must be updated together');
+    }
+
+    await assertLocation(tx, dto.cityId, dto.districtId, dto.neighborhoodId);
+    data.cityId = dto.cityId;
+    data.districtId = dto.districtId;
+    data.neighborhoodId = dto.neighborhoodId;
+  }
+
   private async patchOwned(
     userId: string,
     id: string,
@@ -1035,8 +1319,18 @@ export class PropertiesService {
       const floor = data.floor === undefined ? current.floor : data.floor;
       const totalFloors =
         data.totalFloors === undefined ? current.totalFloors : data.totalFloors;
-      assertAreaPair(grossAreaM2, netAreaM2);
-      assertFloors(floor, totalFloors);
+      if (grossAreaM2 instanceof Prisma.Decimal) {
+        assertAreaPair(
+          grossAreaM2,
+          netAreaM2 instanceof Prisma.Decimal ? netAreaM2 : null,
+        );
+      } else if (netAreaM2 instanceof Prisma.Decimal) {
+        throw new BadRequestException('Net area cannot exceed gross area');
+      }
+      assertFloors(
+        typeof floor === 'number' ? floor : null,
+        typeof totalFloors === 'number' ? totalFloors : null,
+      );
 
       return tx.property.update({
         where: { id },
@@ -1169,6 +1463,67 @@ export class PropertiesService {
     }
 
     return row;
+  }
+
+  private async portfolioSeries(
+    profileId: string,
+    query: PropertySummaryQueryDto,
+  ) {
+    if (!query.createdFrom && !query.createdTo && !query.bucket) {
+      return null;
+    }
+
+    if (!query.createdFrom || !query.createdTo || !query.bucket) {
+      throw new BadRequestException(
+        'createdFrom, createdTo, and bucket are required together',
+      );
+    }
+
+    const from = parseCreatedBound(query.createdFrom, 'start');
+    const to = parseCreatedBound(query.createdTo, 'end');
+
+    if (!from || !to) {
+      throw new BadRequestException('Invalid date');
+    }
+
+    if (from.getTime() > to.getTime()) {
+      throw new BadRequestException('createdFrom must not be after createdTo');
+    }
+
+    const bucket = query.bucket;
+    const rows = await this.prisma.$queryRaw<
+      Array<{ bucket: string; count: number }>
+    >`
+      SELECT to_char(
+               date_trunc(${bucket}::text, "createdAt"),
+               'YYYY-MM-DD"T"HH24:MI:SS"Z"'
+             ) AS bucket,
+             COUNT(*)::int AS count
+      FROM properties
+      WHERE "deletedAt" IS NULL
+        AND "agentProfileId" = CAST(${profileId} AS uuid)
+        AND "createdAt" >= ${from}
+        AND "createdAt" <= ${to}
+      GROUP BY 1
+      ORDER BY 1
+    `;
+    const points = registrationPoints(from, to, bucket, rows);
+
+    if (!points) {
+      throw new BadRequestException(
+        bucket === 'day'
+          ? 'Day range cannot exceed 366 days'
+          : 'Month range cannot exceed 36 months',
+      );
+    }
+
+    return {
+      from: from.toISOString(),
+      to: to.toISOString(),
+      bucket,
+      total: points.reduce((sum, point) => sum + point.count, 0),
+      points,
+    };
   }
 
   private async createdSeries(query: PropertySummaryQueryDto) {
@@ -1362,47 +1717,6 @@ export class PropertiesService {
   }
 }
 
-function propertyData(dto: CreatePropertyDto) {
-  const land = dto.propertyType === PropertyType.LAND;
-  const grossAreaM2 = parseArea(dto.grossAreaM2);
-  const netAreaM2 = dto.netAreaM2 ? parseArea(dto.netAreaM2) : null;
-  const floor = land ? null : (dto.floor ?? null);
-  const totalFloors = land ? null : (dto.totalFloors ?? null);
-  assertAreaPair(grossAreaM2, netAreaM2);
-  assertFloors(floor, totalFloors);
-
-  return {
-    title: dto.title,
-    description: dto.description,
-    listingType: dto.listingType,
-    propertyType: dto.propertyType,
-    price: parseMoney(dto.price),
-    grossAreaM2,
-    netAreaM2,
-    rooms: land ? 0 : dto.rooms,
-    livingRooms: land ? 0 : dto.livingRooms,
-    buildingAge: dto.buildingAge ?? null,
-    floor,
-    totalFloors,
-    heatingType: land ? null : (dto.heatingType ?? null),
-    cityId: dto.cityId,
-    districtId: dto.districtId,
-    neighborhoodId: dto.neighborhoodId,
-    address: dto.address,
-    ...(dto.latitude !== undefined
-      ? { latitude: parseLatitude(dto.latitude) }
-      : {}),
-    ...(dto.longitude !== undefined
-      ? { longitude: parseLongitude(dto.longitude) }
-      : {}),
-    isFurnished: dto.isFurnished ?? false,
-    hasBalcony: dto.hasBalcony ?? false,
-    hasElevator: land ? false : (dto.hasElevator ?? false),
-    hasParking: dto.hasParking ?? false,
-    inSite: dto.inSite ?? false,
-  };
-}
-
 const landRecord = {
   rooms: 0,
   livingRooms: 0,
@@ -1448,7 +1762,11 @@ function buildPatch(dto: UpdatePropertyDto) {
   };
 }
 
-function orderBy(sort: 'newest' | 'price_asc' | 'price_desc') {
+function orderBy(sort: 'newest' | 'oldest' | 'price_asc' | 'price_desc') {
+  if (sort === 'oldest') {
+    return [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
+  }
+
   if (sort === 'price_asc') {
     return [{ price: 'asc' as const }, { id: 'asc' as const }];
   }
@@ -1477,12 +1795,12 @@ function queryDecimal(value: string | undefined) {
 type PlaceName = { name: string };
 
 type Located = {
-  cityId: string;
-  districtId: string;
-  neighborhoodId: string;
-  city: PlaceName;
-  district: PlaceName;
-  neighborhood: PlaceName;
+  cityId: string | null;
+  districtId: string | null;
+  neighborhoodId: string | null;
+  city: PlaceName | null;
+  district: PlaceName | null;
+  neighborhood: PlaceName | null;
 };
 
 function presentManaged(
@@ -1490,25 +1808,25 @@ function presentManaged(
     id: string;
     sellerType: string;
     agentProfileId: string | null;
-    title: string;
-    description: string;
-    listingType: string;
-    propertyType: string;
+    title: string | null;
+    description: string | null;
+    listingType: string | null;
+    propertyType: string | null;
     status: string;
     moderationStatus: string;
     moderationReason: string | null;
     moderatedAt: Date | null;
-    price: Prisma.Decimal;
+    price: Prisma.Decimal | null;
     currency: string;
-    grossAreaM2: Prisma.Decimal;
+    grossAreaM2: Prisma.Decimal | null;
     netAreaM2: Prisma.Decimal | null;
-    rooms: number;
-    livingRooms: number;
+    rooms: number | null;
+    livingRooms: number | null;
     buildingAge: number | null;
     floor: number | null;
     totalFloors: number | null;
     heatingType: string | null;
-    address: string;
+    address: string | null;
     latitude: Prisma.Decimal | null;
     longitude: Prisma.Decimal | null;
     isFurnished: boolean;
@@ -1537,22 +1855,22 @@ function presentPublic(
   row: Located & {
     id: string;
     sellerType: PropertySellerType;
-    title: string;
-    description: string;
-    listingType: string;
-    propertyType: string;
+    title: string | null;
+    description: string | null;
+    listingType: string | null;
+    propertyType: string | null;
     status: string;
-    price: Prisma.Decimal;
+    price: Prisma.Decimal | null;
     currency: string;
-    grossAreaM2: Prisma.Decimal;
+    grossAreaM2: Prisma.Decimal | null;
     netAreaM2: Prisma.Decimal | null;
-    rooms: number;
-    livingRooms: number;
+    rooms: number | null;
+    livingRooms: number | null;
     buildingAge: number | null;
     floor: number | null;
     totalFloors: number | null;
     heatingType: string | null;
-    address: string;
+    address: string | null;
     latitude: Prisma.Decimal | null;
     longitude: Prisma.Decimal | null;
     isFurnished: boolean;
@@ -1625,26 +1943,26 @@ function presentAdmin(
     id: string;
     sellerType: string;
     agentProfileId: string | null;
-    title: string;
-    description: string;
-    listingType: string;
-    propertyType: string;
+    title: string | null;
+    description: string | null;
+    listingType: string | null;
+    propertyType: string | null;
     status: string;
     moderationStatus: string;
     moderationReason: string | null;
     moderatedAt: Date | null;
     moderatedById: string | null;
-    price: Prisma.Decimal;
+    price: Prisma.Decimal | null;
     currency: string;
-    grossAreaM2: Prisma.Decimal;
+    grossAreaM2: Prisma.Decimal | null;
     netAreaM2: Prisma.Decimal | null;
-    rooms: number;
-    livingRooms: number;
+    rooms: number | null;
+    livingRooms: number | null;
     buildingAge: number | null;
     floor: number | null;
     totalFloors: number | null;
     heatingType: string | null;
-    address: string;
+    address: string | null;
     latitude: Prisma.Decimal | null;
     longitude: Prisma.Decimal | null;
     isFurnished: boolean;
@@ -1751,22 +2069,22 @@ function presentAdmin(
 function presentFields(
   row: Located & {
     id: string;
-    title: string;
-    description: string;
-    listingType: string;
-    propertyType: string;
+    title: string | null;
+    description: string | null;
+    listingType: string | null;
+    propertyType: string | null;
     status: string;
-    price: Prisma.Decimal;
+    price: Prisma.Decimal | null;
     currency: string;
-    grossAreaM2: Prisma.Decimal;
+    grossAreaM2: Prisma.Decimal | null;
     netAreaM2: Prisma.Decimal | null;
-    rooms: number;
-    livingRooms: number;
+    rooms: number | null;
+    livingRooms: number | null;
     buildingAge: number | null;
     floor: number | null;
     totalFloors: number | null;
     heatingType: string | null;
-    address: string;
+    address: string | null;
     latitude: Prisma.Decimal | null;
     longitude: Prisma.Decimal | null;
     isFurnished: boolean;
@@ -1797,9 +2115,9 @@ function presentFields(
     cityId: row.cityId,
     districtId: row.districtId,
     neighborhoodId: row.neighborhoodId,
-    city: row.city.name,
-    district: row.district.name,
-    neighborhood: row.neighborhood.name,
+    city: row.city?.name ?? null,
+    district: row.district?.name ?? null,
+    neighborhood: row.neighborhood?.name ?? null,
     address: row.address,
     latitude: formatCoordinate(row.latitude),
     longitude: formatCoordinate(row.longitude),
@@ -1830,4 +2148,11 @@ async function assertLocation(
   ) {
     throw new BadRequestException('Invalid location');
   }
+}
+
+function isUniqueViolation(error: unknown) {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  );
 }

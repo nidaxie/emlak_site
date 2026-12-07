@@ -52,3 +52,20 @@ apps/api/storage/
 yuva-poi-coordinates.csv
 yuva-*-candidates.csv
 yuva-*-geometries*.geojson
+/yuva-e2e-storage/
+
+# Local database backups
+*.dump
+*.backup
+*.sql.gz
+
+# Local data exports
+yuva-poi-coordinates.csv
+yuva-*-candidates.csv
+yuva-*-geometries*.geojson
+
+# Local E2E storage
+/yuva-e2e-storage/
+
+# Local temporary test data
+/apps/api/tmp/

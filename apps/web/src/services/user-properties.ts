@@ -12,6 +12,7 @@ import type {
   UpdateUserPropertyStatusRequest,
   UploadedPropertyImage,
   UserPropertyDetail,
+  UserPortfolioSummary,
   UserPropertyRecord,
 } from '@/types/api';
 
@@ -29,7 +30,7 @@ function assertApiMode() {
 
 export const userPropertiesService = {
   createUserProperty: (
-    data: CreatePropertyRequest,
+    data: Partial<CreatePropertyRequest> & { clientRequestId?: string },
   ): Promise<UserPropertyRecord> => {
     assertApiMode();
     return request<UserPropertyRecord>(
@@ -42,13 +43,24 @@ export const userPropertiesService = {
     );
   },
 
+  publishUserProperty: (id: string): Promise<UserPropertyRecord> => {
+    assertApiMode();
+    return request<UserPropertyRecord>(
+      `/user-properties/${id}/publish`,
+      { method: 'POST' },
+      { auth: true },
+    );
+  },
+
   uploadUserPropertyImage: (
     propertyId: string,
     file: File,
+    clientImageId?: string,
   ): Promise<UploadedPropertyImage> => {
     assertApiMode();
     const body = new FormData();
     body.append('file', file);
+    if (clientImageId) body.append('clientImageId', clientImageId);
     return request<UploadedPropertyImage>(
       `/user-properties/${propertyId}/images`,
       {
@@ -94,6 +106,15 @@ export const userPropertiesService = {
     return request<DeletedPropertyImageResponse>(
       `/user-properties/${propertyId}/images/${imageId}`,
       { method: 'DELETE' },
+      { auth: true },
+    );
+  },
+
+  getMyUserPropertySummary: (): Promise<UserPortfolioSummary> => {
+    assertApiMode();
+    return request<UserPortfolioSummary>(
+      '/user-properties/me/summary',
+      {},
       { auth: true },
     );
   },
