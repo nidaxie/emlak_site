@@ -331,14 +331,26 @@ export function CountBarChart({
 
 const trendSeries = [
   { key: 'users', name: 'Yeni kullanıcılar', color: adminPalette.info },
-  { key: 'agents', name: 'Yeni emlakçı profilleri', color: adminPalette.analytic },
+  { key: 'professionals', name: 'Yeni profesyonel profiller', color: adminPalette.analytic },
   { key: 'properties', name: 'Yeni ilanlar', color: adminPalette.positive },
+  { key: 'projects', name: 'Yeni konut projeleri', color: adminPalette.suspended },
 ] as const;
+
+export interface PlatformTrendPoint {
+  label: string;
+  users: number;
+  /** agents + developers */
+  professionals: number;
+  agents: number;
+  developers: number;
+  properties: number;
+  projects: number;
+}
 
 export function PlatformTrendChart({
   points,
 }: {
-  points: Array<{ label: string; users: number; agents: number; properties: number }>;
+  points: PlatformTrendPoint[];
 }) {
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
 
@@ -373,9 +385,7 @@ export function PlatformTrendChart({
             <YAxis allowDecimals={false} width={36} tick={{ fill: adminPalette.neutralText, fontSize: 12 }} />
             <Tooltip
               content={({ active, payload }) => {
-                const row = payload?.[0]?.payload as
-                  | { label: string; users: number; agents: number; properties: number }
-                  | undefined;
+                const row = payload?.[0]?.payload as PlatformTrendPoint | undefined;
 
                 if (!active || !row) {
                   return null;
@@ -385,8 +395,9 @@ export function PlatformTrendChart({
                   <div className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#1F2933] shadow-sm">
                     <p className="font-bold">{row.label}</p>
                     <p className="mt-1">Yeni kullanıcılar: {row.users}</p>
-                    <p>Yeni emlakçı profilleri: {row.agents}</p>
+                    <p>Yeni profesyonel profiller: {row.professionals} ({row.agents} emlakçı · {row.developers} müteahhit / firma)</p>
                     <p>Yeni ilanlar: {row.properties}</p>
+                    <p>Yeni konut projeleri: {row.projects}</p>
                   </div>
                 );
               }}

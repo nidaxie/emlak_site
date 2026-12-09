@@ -76,4 +76,38 @@ describe('property visibility', () => {
       false,
     );
   });
+
+  it('applies the developer profile and account to developer listings', () => {
+    const developer = (isActive: boolean, userActive: boolean) =>
+      row({
+        sellerType: PropertySellerType.DEVELOPER,
+        ownerUser: null,
+        agentProfile: null,
+        developerProfile: { isActive, user: { isActive: userActive } },
+      });
+
+    expect(visibilityReasonsFor(developer(true, true))).toEqual([]);
+    expect(visibilityReasonsFor(developer(false, true))).toEqual([
+      visibilityReason.DEVELOPER_PROFILE_SUSPENDED,
+    ]);
+    expect(visibilityReasonsFor(developer(true, false))).toEqual([
+      visibilityReason.DEVELOPER_ACCOUNT_INACTIVE,
+    ]);
+    expect(
+      visibilityReasonsFor(
+        row({
+          sellerType: PropertySellerType.DEVELOPER,
+          ownerUser: null,
+          agentProfile: null,
+        }),
+      ),
+    ).toEqual([
+      visibilityReason.DEVELOPER_PROFILE_SUSPENDED,
+      visibilityReason.DEVELOPER_ACCOUNT_INACTIVE,
+    ]);
+    expect(publicPropertyWhere.OR).toContainEqual({
+      sellerType: PropertySellerType.DEVELOPER,
+      developerProfile: { isActive: true, user: { isActive: true } },
+    });
+  });
 });

@@ -1198,3 +1198,43 @@ Detay galerisi `images[].adminUrl` yerine `images[].fileId` ile aynı private uc
 Cache temizliği `queryClient.clear()` kullanmaz. Moderasyon ve silme `admin-properties`, `admin-property-summary`, `admin-property`, kullanıcı, emlakçı, public ilan, favori, owner ve audit anahtarlarını yeniler.
 
 FAZ 3.5.2 kapanışı izole ortamda doğrulandı. Bireysel ve profesyonel block/unblock, public 404, admin private blob, gerekçeli soft-delete, sayfa 2, URL filtrelerinin ilk liste isteği ve başarısız mutation sonrası sahte başarı olmaması geçti. Geliştirme veritabanı değişmedi. Hazards lint, eksik deprem tabloları ve guardsuz hazards ucu açık borçtur.
+
+# 13. FAZ 4B.1: Müteahhit, inşaat firması ve konut projeleri
+
+Uç noktalar `docs/api-endpoints.md` içindeki FAZ 4B.1 bölümlerindedir. Tipler `docs/frontend-types.ts` sonundaki FAZ 4B.1 bloğundadır.
+
+## 13.1 Roller ve başvuru
+
+- Yeni roller `CONTRACTOR` (müteahhit) ve `CONSTRUCTION_COMPANY` (inşaat firması). İkisi de `DeveloperProfile` sahibidir.
+- Başvuru tek akıştır: `applicationType` `AGENT`, `CONTRACTOR` veya `CONSTRUCTION_COMPANY`. Alan gönderilmezse `AGENT` sayılır; eski istemciler değişmeden çalışır.
+- Zorunlu belgeler: emlakçı için vergi levhası ve yetki belgesi; müteahhit için vergi levhası ve müteahhitlik yetki belgesi; inşaat firması için bunlara ek imza sirküleri.
+- Müteahhit başvurusunda `companyName` isteğe bağlıdır. Ekranda unvan yoksa yetkili ad soyad gösterilir.
+- Durumlar: `DRAFT` → `PENDING` → `APPROVED` / `REJECTED`. Yalnız `DRAFT` silinebilir.
+- Onay tek transaction içinde rolü değiştirir, profili oluşturur ve audit kaydı yazar.
+
+## 13.2 Profil
+
+- `GET/PATCH /developers/me`. Unvan, vergi numarası ve yetki belge numarası onaydan gelir ve kilitlidir.
+- Public profil `GET /developers/:slug`. Profil veya hesap pasifse 404 döner.
+- İki vitrin vardır: ilan vitrini ve proje vitrini. Her biri en fazla 4 öğe alır.
+
+## 13.3 Konut projeleri
+
+- Proje taslak olarak yalnız adla açılır. Yayın için eksik alanlar 400 ve mesaj dizisiyle döner; ilan yayınlama ile aynı sözleşmedir.
+- Üç bağımsız durum: yayın (`status`), inşaat (`constructionStatus`) ve admin moderasyonu (`moderationStatus`).
+- Toplam konut, satıştaki konut ve fiyat aralığı konut tiplerinden türetilir; istemci yazmaz.
+- Galeri en fazla 20 görsel. Kat planı konut tipine bağlıdır.
+- Proje silinirse bağlı ilanlar silinmez, yalnız proje bağlantısı kalkar.
+
+## 13.4 İlanlar
+
+- Müteahhit ve firma ilanları `/developer-properties` altındadır ve mevcut ilan kurallarını kullanır. `sellerType` değeri `DEVELOPER` olur.
+- İlan kartında `developer` (`slug`, `displayName`, `profileType`) ve yalnız public projeler için `project` (`id`, `name`) alanları gelir.
+- Developer rolleri bireysel `İlan Ver` akışını kullanmaz. Panel ekranları FAZ 4B.2 kapsamındadır.
+
+## 13.5 Admin ekranları
+
+- `/admin/basvurular`: "Profesyonel İlan Başvuruları", `applicationType` filtresi.
+- `/admin/muteahhitler` ve `/admin/muteahhitler/:id`: liste, detay, gerekçeli askıya alma ve aktifleştirme.
+- `/admin/projeler` ve `/admin/projeler/:id`: liste, detay, gerekçeli yayın engeli, kaldırma ve soft delete.
+- Kullanıcı, ilan ve dashboard ekranlarında yeni rol ve satıcı filtreleri vardır. Audit ekranı yeni işlemleri etiketler.

@@ -11,6 +11,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { trimValue } from '../../../common/dto/trim';
 import {
@@ -140,4 +141,11 @@ export class UpdatePropertyDto {
   @IsOptional()
   @IsBoolean()
   inSite?: boolean;
+
+  // Developer listings only: links the listing to a project of the same
+  // developer profile. null unlinks. Agent and individual listings reject it.
+  @IsOptional()
+  @ValidateIf((_object: unknown, value: unknown) => value !== null)
+  @IsUUID()
+  projectId?: string | null;
 }

@@ -55,6 +55,8 @@ export const labels: Record<string, string> = {
   REJECTED: 'Reddedildi',
   TAX_CERTIFICATE: 'Vergi Levhası',
   AUTHORIZATION_CERTIFICATE: 'Yetki Belgesi',
+  CONTRACTOR_AUTHORIZATION_CERTIFICATE: 'Müteahhitlik Yetki Belgesi',
+  SIGNATURE_CIRCULAR: 'İmza Sirküleri',
   COMBI: 'Kombi',
   CENTRAL: 'Merkezi',
   FLOOR_HEATING: 'Yerden ısıtma',

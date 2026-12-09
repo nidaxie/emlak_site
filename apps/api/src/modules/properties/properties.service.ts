@@ -25,8 +25,14 @@ import {
   lockActiveAgent,
 } from '../agents/active-agent';
 import {
+  assertOwnedDeveloperProperty,
+  lockActiveDeveloper,
+  readDeveloperProfileId,
+} from '../developers/active-developer';
+import {
   adminPropertyFileUrl,
   agentOwnedFileUrl,
+  developerOwnedFileUrl,
   publicFileUrl,
   userOwnedFileUrl,
 } from '../storage/public-file-url';
@@ -56,7 +62,9 @@ import { agentListOrder, agentListWhere } from './agent-portfolio-query';
 import { userListOrder, userListWhere } from './user-portfolio-query';
 import { ListAdminPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { ListAgentPropertiesQueryDto } from './dto/list-properties-query.dto';
+import { ListDeveloperPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { ListPublicPropertiesQueryDto } from './dto/list-properties-query.dto';
+import type { PublicSellerFilter } from './dto/list-properties-query.dto';
 import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
 import { assertPublishable, draftColumns } from './property-publication';
@@ -79,6 +87,7 @@ import {
 export { publicPropertyWhere };
 
 type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
+type OwnerKind = 'agent' | 'individual' | 'developer';
 
 const locationSelect = {
   cityId: true,
@@ -94,6 +103,8 @@ const managedSelect = {
   sellerType: true,
   agentProfileId: true,
   ownerUserId: true,
+  developerProfileId: true,
+  projectId: true,
   title: true,
   description: true,
   listingType: true,
@@ -168,6 +179,27 @@ const publicSelect = {
       logoFileId: true,
     },
   },
+  developerProfile: {
+    select: {
+      slug: true,
+      displayName: true,
+      profileType: true,
+      phone: true,
+      logoFileId: true,
+    },
+  },
+  project: {
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      moderationStatus: true,
+      deletedAt: true,
+      developerProfile: {
+        select: { isActive: true, user: { select: { isActive: true } } },
+      },
+    },
+  },
 } as const;
 
 const coverSelect = {
@@ -197,6 +229,9 @@ const visibilitySelect = {
   sellerType: true,
   ownerUser: { select: { isActive: true } },
   agentProfile: {
+    select: { isActive: true, user: { select: { isActive: true } } },
+  },
+  developerProfile: {
     select: { isActive: true, user: { select: { isActive: true } } },
   },
 } as const;
@@ -559,9 +594,219 @@ export class PropertiesService {
     return deleted;
   }
 
+  // Developer (CONTRACTOR / CONSTRUCTION_COMPANY) listings reuse the same
+  // draft, publish, patch, status, and delete flows as agent listings.
+  async createForDeveloper(userId: string, dto: SavePropertyDraftDto) {
+    return this.saveDraft(userId, dto, 'developer');
+  }
+
+  async publishForDeveloper(userId: string, id: string) {
+    return this.publishOwned(userId, id, 'developer');
+  }
+
+  async listMineForDeveloper(
+    userId: string,
+    query: ListDeveloperPropertiesQueryDto,
+  ) {
+    const profileId = await readDeveloperProfileId(this.prisma, userId);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = agentListWhere(profileId, query, {
+      sellerType: PropertySellerType.DEVELOPER,
+      developerProfileId: profileId,
+      ...(query.projectId ? { projectId: query.projectId } : {}),
+    });
+    const [items, total] = await Promise.all([
+      this.prisma.property.findMany({
+        where,
+        orderBy: agentListOrder(query.sort),
+        skip: (page - 1) * limit,
+        take: limit,
+        select: { ...managedSelect, images: listCoverSelect },
+      }),
+      this.prisma.property.count({ where }),
+    ]);
+
+    return {
+      items: items.map(({ images, ...item }) => ({
+        ...presentManaged(item),
+        coverImageUrl: developerOwnedFileUrl(images[0]?.fileId),
+      })),
+      page,
+      limit,
+      total,
+    };
+  }
+
+  async developerPortfolioSummary(userId: string) {
+    const profileId = await readDeveloperProfileId(this.prisma, userId);
+    const owned = {
+      sellerType: PropertySellerType.DEVELOPER,
+      developerProfileId: profileId,
+      deletedAt: null,
+    };
+    const [total, publiclyVisible, inactive, sold, rented, blocked, draft] =
+      await Promise.all([
+        this.prisma.property.count({ where: owned }),
+        this.prisma.property.count({
+          where: { AND: [owned, publicPropertyWhere] },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.INACTIVE },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.SOLD },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.RENTED },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, moderationStatus: ModerationStatus.BLOCKED },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.DRAFT },
+        }),
+      ]);
+
+    return { total, publiclyVisible, inactive, sold, rented, blocked, draft };
+  }
+
+  async openOwnedDeveloperImage(userId: string, fileId: string) {
+    const profileId = await readDeveloperProfileId(this.prisma, userId);
+
+    return this.openOwnedImage({
+      fileId,
+      property: {
+        deletedAt: null,
+        sellerType: PropertySellerType.DEVELOPER,
+        developerProfileId: profileId,
+      },
+    });
+  }
+
+  async getMineForDeveloper(userId: string, id: string) {
+    const profileId = await readDeveloperProfileId(this.prisma, userId);
+    const property = await this.prisma.property.findFirst({
+      where: {
+        id,
+        sellerType: PropertySellerType.DEVELOPER,
+        developerProfileId: profileId,
+        deletedAt: null,
+      },
+      select: { ...managedSelect, images: gallerySelect },
+    });
+
+    if (!property) {
+      throw new NotFoundException('Property not found');
+    }
+
+    return {
+      ...presentManaged(property),
+      images: property.images.map((image) => ({
+        id: image.id,
+        url: publicFileUrl(image.fileId)!,
+        sortOrder: image.sortOrder,
+        isCover: image.isCover,
+      })),
+    };
+  }
+
+  async updateForDeveloper(userId: string, id: string, dto: UpdatePropertyDto) {
+    return this.patchOwned(
+      userId,
+      id,
+      dto,
+      async (tx) => {
+        const profileId = await lockActiveDeveloper(tx, userId);
+        assertOwnedDeveloperProperty(
+          await this.lockProperty(tx, id),
+          profileId,
+        );
+
+        return profileId;
+      },
+      'developer',
+    );
+  }
+
+  async changeStatusForDeveloper(
+    userId: string,
+    id: string,
+    status: PropertyStatus,
+  ) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const profileId = await lockActiveDeveloper(tx, userId);
+      const current = assertOwnedDeveloperProperty(
+        await this.lockProperty(tx, id),
+        profileId,
+      );
+
+      if (!canTransition(current.status, status)) {
+        throw new ConflictException('Invalid status transition');
+      }
+
+      if (status === PropertyStatus.ACTIVE) {
+        await this.assertReadyToActivate(tx, id);
+      }
+
+      return tx.property.update({
+        where: { id },
+        data: { status },
+        select: managedSelect,
+      });
+    });
+
+    this.logger.log(
+      `developer property status propertyId=${id} userId=${userId} status=${status}`,
+    );
+
+    return presentManaged(updated);
+  }
+
+  async removeMineForDeveloper(userId: string, id: string) {
+    const deleted = await this.prisma.$transaction(async (tx) => {
+      const profileId = await lockActiveDeveloper(tx, userId);
+      assertOwnedDeveloperProperty(await this.lockProperty(tx, id), profileId);
+
+      return tx.property.update({
+        where: { id },
+        data: { deletedAt: new Date() },
+        select: { id: true, deletedAt: true },
+      });
+    });
+
+    this.logger.log(
+      `developer property deleted propertyId=${id} userId=${userId}`,
+    );
+
+    return deleted;
+  }
+
+  async listPublicForDeveloper(
+    slug: string,
+    query: ListPublicPropertiesQueryDto,
+    userId?: string,
+  ) {
+    const profile = await this.prisma.developerProfile.findFirst({
+      where: { slug, isActive: true, user: { isActive: true } },
+      select: { id: true },
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Developer profile not found');
+    }
+
+    return this.listPublic(query, { userId, developerProfileId: profile.id });
+  }
+
   async listPublic(
     query: ListPublicPropertiesQueryDto,
-    scope: { userId?: string; agentProfileId?: string } = {},
+    scope: {
+      userId?: string;
+      agentProfileId?: string;
+      developerProfileId?: string;
+      projectId?: string;
+    } = {},
   ) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
@@ -576,6 +821,11 @@ export class PropertiesService {
     const where = {
       ...publicPropertyWhere,
       ...(scope.agentProfileId ? { agentProfileId: scope.agentProfileId } : {}),
+      ...(scope.developerProfileId
+        ? { developerProfileId: scope.developerProfileId }
+        : {}),
+      ...(scope.projectId ? { projectId: scope.projectId } : {}),
+      ...sellerFilterWhere(query.sellerType),
       ...(title
         ? { title: { contains: title, mode: 'insensitive' as const } }
         : {}),
@@ -764,6 +1014,8 @@ export class PropertiesService {
               lastName: true,
             },
           },
+          developerProfile: { select: adminDeveloperSelect },
+          project: { select: { id: true, name: true, deletedAt: true } },
         },
       }),
       this.prisma.property.count({ where }),
@@ -821,6 +1073,8 @@ export class PropertiesService {
             isActive: true,
           },
         },
+        developerProfile: { select: adminDeveloperSelect },
+        project: { select: { id: true, name: true, deletedAt: true } },
       },
     });
 
@@ -1018,6 +1272,9 @@ export class PropertiesService {
             ...(current.agentProfileId
               ? { agentProfileId: current.agentProfileId }
               : {}),
+            ...(current.developerProfileId
+              ? { developerProfileId: current.developerProfileId }
+              : {}),
           },
         });
       }
@@ -1076,8 +1333,9 @@ export class PropertiesService {
   private async saveDraft(
     userId: string,
     dto: SavePropertyDraftDto,
-    kind: 'agent' | 'individual',
+    kind: OwnerKind,
   ) {
+    assertProjectUsage(kind, dto.projectId);
     const data = draftColumns(dto);
     const saved = await this.prisma.$transaction(async (tx) => {
       const owner =
@@ -1085,18 +1343,42 @@ export class PropertiesService {
           ? {
               agentProfileId: await this.lockProfile(tx, userId),
               ownerUserId: null,
+              developerProfileId: null,
             }
-          : { agentProfileId: null, ownerUserId: userId };
+          : kind === 'developer'
+            ? {
+                agentProfileId: null,
+                ownerUserId: null,
+                developerProfileId: await lockActiveDeveloper(tx, userId),
+              }
+            : {
+                agentProfileId: null,
+                ownerUserId: userId,
+                developerProfileId: null,
+              };
       if (kind === 'individual') await this.lockIndividualUser(tx, userId);
       await this.applyDraftLocation(tx, data, dto);
+
+      if (kind === 'developer' && dto.projectId !== undefined) {
+        data.projectId = await this.ownedProjectId(
+          tx,
+          owner.developerProfileId!,
+          dto.projectId,
+        );
+      }
+
+      const ownerWhere =
+        kind === 'agent'
+          ? { agentProfileId: owner.agentProfileId }
+          : kind === 'developer'
+            ? { developerProfileId: owner.developerProfileId }
+            : { ownerUserId: userId };
       const existing = dto.clientRequestId
         ? await tx.property.findFirst({
             where: {
               clientRequestId: dto.clientRequestId,
               deletedAt: null,
-              ...(kind === 'agent'
-                ? { agentProfileId: owner.agentProfileId }
-                : { ownerUserId: userId }),
+              ...ownerWhere,
             },
             select: { id: true, status: true },
           })
@@ -1124,9 +1406,12 @@ export class PropertiesService {
             sellerType:
               kind === 'agent'
                 ? PropertySellerType.AGENT
-                : PropertySellerType.INDIVIDUAL,
+                : kind === 'developer'
+                  ? PropertySellerType.DEVELOPER
+                  : PropertySellerType.INDIVIDUAL,
             ownerUserId: owner.ownerUserId,
             agentProfileId: owner.agentProfileId,
+            developerProfileId: owner.developerProfileId,
             status: PropertyStatus.DRAFT,
             currency: Currency.TRY,
             clientRequestId: dto.clientRequestId ?? null,
@@ -1139,9 +1424,7 @@ export class PropertiesService {
           where: {
             clientRequestId: dto.clientRequestId,
             deletedAt: null,
-            ...(kind === 'agent'
-              ? { agentProfileId: owner.agentProfileId }
-              : { ownerUserId: userId }),
+            ...ownerWhere,
           },
           select: managedSelect,
         });
@@ -1156,15 +1439,17 @@ export class PropertiesService {
     return presentManaged(saved);
   }
 
-  private async publishOwned(
-    userId: string,
-    id: string,
-    kind: 'agent' | 'individual',
-  ) {
+  private async publishOwned(userId: string, id: string, kind: OwnerKind) {
     const published = await this.prisma.$transaction(async (tx) => {
       if (kind === 'agent') {
         const profileId = await this.lockProfile(tx, userId);
         this.assertOwner(await this.lockProperty(tx, id), profileId);
+      } else if (kind === 'developer') {
+        const profileId = await lockActiveDeveloper(tx, userId);
+        assertOwnedDeveloperProperty(
+          await this.lockProperty(tx, id),
+          profileId,
+        );
       } else {
         await this.lockIndividualUser(tx, userId);
         this.assertIndividualOwner(
@@ -1265,9 +1550,11 @@ export class PropertiesService {
     userId: string,
     id: string,
     dto: UpdatePropertyDto,
-    authorize: (tx: Tx) => Promise<void>,
+    authorize: (tx: Tx) => Promise<string | void>,
+    kind: OwnerKind = 'agent',
   ) {
-    const data = buildPatch(dto);
+    assertProjectUsage(kind, dto.projectId);
+    const data: Prisma.PropertyUncheckedUpdateInput = buildPatch(dto);
     const locationIds = [dto.cityId, dto.districtId, dto.neighborhoodId];
     const providedLocations = locationIds.filter(
       (value) => value !== undefined,
@@ -1277,12 +1564,24 @@ export class PropertiesService {
       throw new BadRequestException('Location fields must be updated together');
     }
 
-    if (Object.keys(data).length === 0 && providedLocations.length === 0) {
+    if (
+      Object.keys(data).length === 0 &&
+      providedLocations.length === 0 &&
+      dto.projectId === undefined
+    ) {
       throw new BadRequestException('No fields to update');
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      await authorize(tx);
+      const ownerProfileId = await authorize(tx);
+
+      if (kind === 'developer' && dto.projectId !== undefined) {
+        data.projectId = await this.ownedProjectId(
+          tx,
+          ownerProfileId as string,
+          dto.projectId,
+        );
+      }
 
       if (dto.cityId && dto.districtId && dto.neighborhoodId) {
         await assertLocation(
@@ -1654,6 +1953,7 @@ export class PropertiesService {
         sellerType: string;
         ownerUserId: string | null;
         agentProfileId: string | null;
+        developerProfileId: string | null;
         deletedAt: Date | null;
       }>
     >`
@@ -1663,6 +1963,7 @@ export class PropertiesService {
              "sellerType"::text AS "sellerType",
              "ownerUserId",
              "agentProfileId",
+             "developerProfileId",
              "deletedAt"
       FROM properties
       WHERE id = ${id}::uuid
@@ -1682,6 +1983,29 @@ export class PropertiesService {
     profileId: string,
   ) {
     return assertOwnedAgentProperty(row, profileId);
+  }
+
+  // A developer listing may only point at a live project of the same profile.
+  // The composite foreign key enforces the same rule in the database.
+  private async ownedProjectId(
+    tx: Tx,
+    developerProfileId: string,
+    projectId: string | null,
+  ) {
+    if (projectId === null) {
+      return null;
+    }
+
+    const project = await tx.project.findFirst({
+      where: { id: projectId, developerProfileId, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (!project) {
+      throw new NotFoundException('Project not found');
+    }
+
+    return project.id;
   }
 
   private async favoriteIds(userId: string | undefined, propertyIds: string[]) {
@@ -1725,6 +2049,56 @@ const landRecord = {
   heatingType: null,
   hasElevator: false,
 };
+
+const adminDeveloperSelect = {
+  id: true,
+  slug: true,
+  displayName: true,
+  profileType: true,
+  isActive: true,
+  user: {
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      role: true,
+      isActive: true,
+    },
+  },
+} as const;
+
+function assertProjectUsage(
+  kind: OwnerKind,
+  projectId: string | null | undefined,
+) {
+  if (kind !== 'developer' && projectId !== undefined) {
+    throw new BadRequestException(
+      'projectId is only used for developer listings',
+    );
+  }
+}
+
+function sellerFilterWhere(
+  filter: PublicSellerFilter | undefined,
+): Prisma.PropertyWhereInput {
+  if (filter === 'INDIVIDUAL') {
+    return { sellerType: PropertySellerType.INDIVIDUAL };
+  }
+
+  if (filter === 'AGENT') {
+    return { sellerType: PropertySellerType.AGENT };
+  }
+
+  if (filter === 'CONTRACTOR' || filter === 'CONSTRUCTION_COMPANY') {
+    return {
+      sellerType: PropertySellerType.DEVELOPER,
+      developerProfile: { profileType: filter },
+    };
+  }
+
+  return {};
+}
 
 function buildPatch(dto: UpdatePropertyDto) {
   return {
@@ -1808,6 +2182,8 @@ function presentManaged(
     id: string;
     sellerType: string;
     agentProfileId: string | null;
+    developerProfileId?: string | null;
+    projectId?: string | null;
     title: string | null;
     description: string | null;
     listingType: string | null;
@@ -1843,6 +2219,12 @@ function presentManaged(
     ...presentFields(row),
     sellerType: row.sellerType,
     agentProfileId: row.agentProfileId,
+    ...(row.sellerType === PropertySellerType.DEVELOPER
+      ? {
+          developerProfileId: row.developerProfileId ?? null,
+          projectId: row.projectId ?? null,
+        }
+      : {}),
     moderationStatus: row.moderationStatus,
     moderationReason: row.moderationReason,
     moderatedAt: row.moderatedAt,
@@ -1891,12 +2273,70 @@ function presentPublic(
       phone: string;
       logoFileId: string | null;
     } | null;
+    developerProfile?: {
+      slug: string;
+      displayName: string;
+      profileType: string;
+      phone: string;
+      logoFileId: string | null;
+    } | null;
+    project?: {
+      id: string;
+      name: string | null;
+      status: string;
+      moderationStatus: string;
+      deletedAt: Date | null;
+      developerProfile: {
+        isActive: boolean;
+        user: { isActive: boolean };
+      };
+    } | null;
   },
   detail: boolean,
   isFavorite: boolean,
 ) {
   const images = row.images ?? [];
   const cover = images.find((image) => image.isCover) ?? images[0];
+
+  if (row.sellerType === PropertySellerType.DEVELOPER && row.developerProfile) {
+    const developer = row.developerProfile;
+
+    return {
+      ...presentFields(row),
+      sellerType: PropertySellerType.DEVELOPER,
+      sellerProfileType: developer.profileType,
+      sellerName: developer.displayName,
+      coverImageUrl: publicFileUrl(cover?.fileId),
+      isFavorite,
+      ...(detail
+        ? {
+            sellerDisplayName: developer.displayName,
+            images: images.map((image) => ({
+              id: image.id,
+              url: publicFileUrl(image.fileId),
+              sortOrder: image.sortOrder,
+              isCover: image.isCover,
+            })),
+          }
+        : {}),
+      agent: null,
+      developer: detail
+        ? {
+            slug: developer.slug,
+            displayName: developer.displayName,
+            profileType: developer.profileType,
+            phone: developer.phone,
+            logoUrl: publicFileUrl(developer.logoFileId),
+          }
+        : {
+            slug: developer.slug,
+            displayName: developer.displayName,
+            profileType: developer.profileType,
+          },
+      project: publicProjectSummary(row.project ?? null),
+    };
+  }
+
   const individual =
     row.sellerType === PropertySellerType.INDIVIDUAL || !row.agentProfile;
   const agent = row.agentProfile;
@@ -2001,6 +2441,26 @@ function presentAdmin(
       firstName?: string | null;
       lastName?: string | null;
     } | null;
+    developerProfile?: {
+      id: string;
+      slug: string;
+      displayName: string;
+      profileType: string;
+      isActive: boolean;
+      user: {
+        id: string;
+        email: string;
+        firstName: string | null;
+        lastName: string | null;
+        role: string;
+        isActive: boolean;
+      };
+    } | null;
+    project?: {
+      id: string;
+      name: string | null;
+      deletedAt: Date | null;
+    } | null;
   },
   detail: boolean,
 ) {
@@ -2021,8 +2481,15 @@ function presentAdmin(
             : null,
         }
       : null,
+    developerProfile: row.developerProfile
+      ? {
+          isActive: row.developerProfile.isActive,
+          user: { isActive: row.developerProfile.user.isActive },
+        }
+      : null,
   });
   const agent = row.agentProfile;
+  const developer = row.developerProfile;
 
   return {
     ...presentManaged(row),
@@ -2063,7 +2530,59 @@ function presentAdmin(
           ...(detail && owner.email ? { email: owner.email } : {}),
         }
       : null,
+    ...(developer
+      ? {
+          developer: {
+            id: developer.id,
+            slug: developer.slug,
+            displayName: developer.displayName,
+            profileType: developer.profileType,
+            isActive: developer.isActive,
+            user: {
+              id: developer.user.id,
+              role: developer.user.role,
+              isActive: developer.user.isActive,
+              firstName: developer.user.firstName,
+              lastName: developer.user.lastName,
+              ...(detail ? { email: developer.user.email } : {}),
+            },
+          },
+          project: row.project
+            ? {
+                id: row.project.id,
+                name: row.project.name,
+                deleted: row.project.deletedAt !== null,
+              }
+            : null,
+        }
+      : {}),
   };
+}
+
+// Shown on a public developer listing only while the linked project itself is
+// publicly visible.
+function publicProjectSummary(
+  project: {
+    id: string;
+    name: string | null;
+    status: string;
+    moderationStatus: string;
+    deletedAt: Date | null;
+    developerProfile: { isActive: boolean; user: { isActive: boolean } };
+  } | null,
+) {
+  if (
+    !project ||
+    project.deletedAt !== null ||
+    project.status !== 'ACTIVE' ||
+    project.moderationStatus !== ModerationStatus.ALLOWED ||
+    !project.developerProfile.isActive ||
+    !project.developerProfile.user.isActive
+  ) {
+    return null;
+  }
+
+  return { id: project.id, name: project.name };
 }
 
 function presentFields(

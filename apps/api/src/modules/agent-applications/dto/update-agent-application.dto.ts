@@ -53,6 +53,12 @@ export class UpdateAgentApplicationDto {
   @IsOptional()
   @Transform(trimValue)
   @IsString()
+  @Matches(/^[0-9A-Za-z][0-9A-Za-z./-]{2,49}$/)
+  contractorLicenseNumber?: string;
+
+  @IsOptional()
+  @Transform(trimValue)
+  @IsString()
   @MinLength(2)
   @MaxLength(80)
   city?: string;

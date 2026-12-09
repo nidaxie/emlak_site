@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   Building2,
   FileCheck2,
+  HardHat,
   FileUp,
   FileX2,
   ImageOff,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { labels } from '@/components/market-ui';
 import { adminPalette } from '@/components/admin/palette';
+import { roleLabel } from '@/components/admin/professional-labels';
 import type {
   AdminAuditChange,
   AdminAuditEntry,
@@ -37,6 +39,12 @@ export const auditActions: AuditAction[] = [
   'PROPERTY_DEACTIVATED_BY_ADMIN',
   'PROPERTY_DELETED_BY_ADMIN',
   'PROPERTY_IMAGE_DELETED_BY_ADMIN',
+  'DEVELOPER_PROFILE_CREATED',
+  'DEVELOPER_PROFILE_ACTIVATED',
+  'DEVELOPER_PROFILE_DEACTIVATED',
+  'PROJECT_MODERATION_BLOCKED',
+  'PROJECT_MODERATION_ALLOWED',
+  'PROJECT_DELETED_BY_ADMIN',
 ];
 
 const actionCopy: Record<
@@ -108,12 +116,42 @@ const actionCopy: Record<
     icon: ImageOff,
     tone: adminPalette.analytic,
   },
+  DEVELOPER_PROFILE_CREATED: {
+    label: 'Müteahhit / firma profili oluşturuldu',
+    icon: HardHat,
+    tone: adminPalette.positive,
+  },
+  DEVELOPER_PROFILE_ACTIVATED: {
+    label: 'Müteahhit / firma profili aktifleştirildi',
+    icon: HardHat,
+    tone: adminPalette.positive,
+  },
+  DEVELOPER_PROFILE_DEACTIVATED: {
+    label: 'Müteahhit / firma profili askıya alındı',
+    icon: HardHat,
+    tone: adminPalette.pending,
+  },
+  PROJECT_MODERATION_BLOCKED: {
+    label: 'Proje yayını engellendi',
+    icon: ShieldOff,
+    tone: adminPalette.danger,
+  },
+  PROJECT_MODERATION_ALLOWED: {
+    label: 'Proje yayın engeli kaldırıldı',
+    icon: ShieldCheck,
+    tone: adminPalette.positive,
+  },
+  PROJECT_DELETED_BY_ADMIN: {
+    label: 'Proje silindi',
+    icon: Trash2,
+    tone: adminPalette.danger,
+  },
 };
 
 const moduleLabels: Record<AuditModule | 'other', string> = {
   USER: 'Kullanıcı',
-  AGENT: 'Emlakçı ve başvuru',
-  PROPERTY: 'İlan',
+  AGENT: 'Profesyonel hesap ve başvuru',
+  PROPERTY: 'İlan ve proje',
   other: 'Diğer',
 };
 
@@ -124,13 +162,11 @@ const entityLabels: Record<string, string> = {
   AGENT_APPLICATION_DOCUMENT: 'Belge',
   PROPERTY: 'İlan',
   PROPERTY_IMAGE: 'İlan görseli',
+  DEVELOPER_PROFILE: 'Müteahhit / firma',
+  PROJECT: 'Konut projesi',
 };
 
-const roleLabels = {
-  ADMIN: 'Yönetici',
-  AGENT: 'Emlakçı',
-  USER: 'Kullanıcı',
-} as const;
+const roleLabels = roleLabel;
 
 export function isAuditUuid(value: string) {
   return uuidPattern.test(value);
@@ -248,6 +284,14 @@ export function managementHref(entry: AdminAuditEntry) {
 
   if (entry.entityType === 'AGENT_PROFILE' && entry.target.found && !entry.target.deleted) {
     return { href: `/admin/emlakcilar/${entry.entityId}`, label: 'Emlakçı kaydını aç' };
+  }
+
+  if (entry.entityType === 'DEVELOPER_PROFILE' && entry.target.found && !entry.target.deleted) {
+    return { href: `/admin/muteahhitler/${entry.entityId}`, label: 'Müteahhit / firma kaydını aç' };
+  }
+
+  if (entry.entityType === 'PROJECT' && entry.target.found && !entry.target.deleted) {
+    return { href: `/admin/projeler/${entry.entityId}`, label: 'Proje kaydını aç' };
   }
 
   if (entry.entityType === 'AGENT_APPLICATION' && entry.target.found && !entry.target.deleted) {

@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 import { parseCreatedBound } from '../../users/admin-user-query';
 import {
+  DeveloperProfileType,
   ListingType,
   ModerationStatus,
   PropertySellerType,
@@ -24,7 +25,22 @@ import {
 
 const sorts = ['newest', 'oldest', 'price_asc', 'price_desc'] as const;
 
+// Public seller filter. CONTRACTOR and CONSTRUCTION_COMPANY are the two
+// developer profile types behind sellerType DEVELOPER.
+export const publicSellerFilters = [
+  'INDIVIDUAL',
+  'AGENT',
+  'CONTRACTOR',
+  'CONSTRUCTION_COMPANY',
+] as const;
+
+export type PublicSellerFilter = (typeof publicSellerFilters)[number];
+
 export class ListPublicPropertiesQueryDto {
+  @IsOptional()
+  @IsIn(publicSellerFilters)
+  sellerType?: PublicSellerFilter;
+
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => {
     if (typeof value !== 'string') return value;
@@ -173,6 +189,12 @@ export class ListAgentPropertiesQueryDto extends ListMyPropertiesQueryDto {
   sort?: (typeof agentSorts)[number];
 }
 
+export class ListDeveloperPropertiesQueryDto extends ListAgentPropertiesQueryDto {
+  @IsOptional()
+  @IsUUID()
+  projectId?: string;
+}
+
 function IsAdminDateBound(edge: 'start' | 'end') {
   return ValidateBy({
     name: 'isAdminDateBound',
@@ -250,6 +272,22 @@ export class ListAdminPropertiesQueryDto {
   @IsOptional()
   @IsUUID()
   agentProfileId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  developerProfileId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  developerUserId?: string;
+
+  @IsOptional()
+  @IsEnum(DeveloperProfileType)
+  developerProfileType?: DeveloperProfileType;
+
+  @IsOptional()
+  @IsUUID()
+  projectId?: string;
 
   @IsOptional()
   @IsAdminDateBound('start')

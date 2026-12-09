@@ -86,9 +86,34 @@ const AdminDashboardPanel = lazy(() =>
     default: module.AdminDashboardPanel,
   })),
 );
+const AdminDevelopersPanel = lazy(() =>
+  import('@/components/admin/admin-developers-panel').then((module) => ({
+    default: module.AdminDevelopersPanel,
+  })),
+);
+const AdminDeveloperDetailPanel = lazy(() =>
+  import('@/components/admin/admin-developers-panel').then((module) => ({
+    default: module.AdminDeveloperDetailPanel,
+  })),
+);
+const AdminProjectsPanel = lazy(() =>
+  import('@/components/admin/admin-projects-panel').then((module) => ({
+    default: module.AdminProjectsPanel,
+  })),
+);
+const AdminProjectDetailPanel = lazy(() =>
+  import('@/components/admin/admin-projects-panel').then((module) => ({
+    default: module.AdminProjectDetailPanel,
+  })),
+);
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: (failureCount, error) => !(error instanceof TypeError) && failureCount < 1, staleTime: 25000, refetchOnWindowFocus: false } } });
 const showError = (e: unknown) => e instanceof TypeError ? 'API sunucusuna bağlanılamadı. Sunucu adresini, durumunu ve CORS ayarlarını kontrol edin.' : e instanceof ApiRequestError ? e.message : 'Bir sorun oluştu. Lütfen tekrar deneyin.';
+// Contractor and construction company panels arrive in FAZ 4B.2; until then
+// these roles browse the public site and are kept out of USER/AGENT screens.
+function isDeveloperRole(role: string | undefined) {
+  return role === 'CONTRACTOR' || role === 'CONSTRUCTION_COMPANY';
+}
 function favoritesNavHref(user: { role: string } | null | undefined, isLoading: boolean, isAuthenticated: boolean) {
   if (isLoading) return '/favoriler';
   if (!isAuthenticated || !user) return `/giris?returnTo=${encodeURIComponent('/favoriler')}`;
@@ -131,7 +156,7 @@ function Header() {
       ? `/giris?returnTo=${encodeURIComponent('/ilan-ver')}`
       : user.role === 'AGENT'
         ? suspendedAgent ? null : '/panel/ilanlar/yeni'
-        : user.role === 'ADMIN'
+        : user.role === 'ADMIN' || isDeveloperRole(user.role)
           ? null
           : '/ilan-ver';
   const navItems: [string, string][] = [['/', 'Ana Sayfa'], ['/ilanlar', 'İlanlar'], ['/emlakcilar', 'Emlakçılar'], [favoritesNavHref(user, isLoading, isAuthenticated), 'Favoriler'], ...(ilanVerHref ? [[ilanVerHref, 'İlan Ver'] as [string, string]] : []), ...(platformItem ? [platformItem] : [])];
@@ -159,7 +184,9 @@ function Footer() {
         ? [['/ilan-ver', 'İlan Ver'], ['/hesabim', 'Hesabım'], ['/emlakci-basvuru', 'Emlakçı Ol']]
         : user.role === 'AGENT'
           ? [['/panel/ilanlar/yeni', 'İlan Ver'], ['/panel', 'Emlakçı Paneli']]
-          : [['/admin', 'Yönetim']];
+          : isDeveloperRole(user.role)
+            ? [['/ilanlar', 'İlanlar']]
+            : [['/admin', 'Yönetim']];
   return <footer className="mt-10 bg-[#213c38] text-white"><div className="mx-auto grid max-w-[1280px] gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-3 lg:px-10"><div><YuvaLogo tone="cream"/><p className="mt-2 max-w-sm text-sm leading-6 text-white/65">Yeni bir eve giden yolu biraz daha anlaşılır kılmak için buradayız.</p></div><nav className="grid content-start gap-2 text-sm font-medium text-white/80" aria-label="Keşfet"><p className="font-semibold text-white">Keşfet</p><Link href="/" className="hover:text-white">Ana Sayfa</Link><Link href="/ilanlar" className="hover:text-white">İlanlar</Link><Link href="/emlakcilar" className="hover:text-white">Emlakçılar</Link><Link href="/favoriler" className="hover:text-white">Favoriler</Link></nav><nav className="grid content-start gap-2 text-sm font-medium text-white/80" aria-label="Hesap ve işlemler"><p className="font-semibold text-white">Hesap ve işlemler</p>{accountLinks.map(([href, label]) => <Link key={href + label} href={href} className="hover:text-white">{label}</Link>)}</nav></div><div className="mx-auto max-w-[1280px] border-t border-white/10 px-5 py-4 text-center text-xs text-white/45 sm:text-left lg:px-10">© Yuva · Türkiye</div></footer>;
 }
 function PublicLayout({ children }: { children: ReactNode }) { return <div className="flex min-h-screen flex-col"><Header/><main className="min-w-0 flex-1">{children}</main><Footer/></div>; }
@@ -561,7 +588,7 @@ function ApplicationPage() {
   useEffect(()=>{
     if(app.data){
       form.reset({
-        companyName:app.data.companyName,
+        companyName:app.data.companyName??'',
         authorizedFirstName:app.data.authorizedFirstName,
         authorizedLastName:app.data.authorizedLastName,
         phone:app.data.phone,
@@ -600,7 +627,7 @@ function ApplicationPage() {
       const isDraft=app.data?.status==='DRAFT';
       const trimmedDesc=v.description?.trim()||'';
       const payload:CreateAgentApplicationRequest={
-        companyName:v.companyName.trim(),
+        companyName:(v.companyName??'').trim(),
         authorizedFirstName:v.authorizedFirstName.trim(),
         authorizedLastName:v.authorizedLastName.trim(),
         phone:v.phone.trim(),
@@ -956,6 +983,7 @@ function UserAccountGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isLoading && isAuthenticated && user?.role === 'AGENT') go('/panel');
     if (!isLoading && isAuthenticated && user?.role === 'ADMIN') go('/admin');
+    if (!isLoading && isAuthenticated && isDeveloperRole(user?.role)) go('/');
   }, [isLoading, isAuthenticated, user, go]);
   if (isLoading || !isAuthenticated || !user || user.role !== 'USER') return null;
   return <UserShell>{children}</UserShell>;
@@ -1568,6 +1596,9 @@ function UserListingPage() {
   }, [isLoading, isAuthenticated, user, go]);
   if (isLoading || !isAuthenticated || !user) return null;
   if (user.role === 'AGENT') return null;
+  if (isDeveloperRole(user.role)) {
+    return <PublicLayout><div className="mx-auto max-w-5xl px-5 py-16"><EmptyState title="Bu sayfa bireysel ilan içindir" text="Müteahhit ve inşaat firması ilanları profesyonel panelden yönetilir. Panel ekranları henüz kullanıma açılmadı." href="/ilanlar" action="İlanları keşfet"/></div></PublicLayout>;
+  }
   if (user.role !== 'USER') {
     return <PublicLayout><div className="mx-auto max-w-5xl px-5 py-16"><EmptyState title="Bu sayfa bireysel ilan içindir" text="Yönetici hesabıyla bireysel ilan formu kullanılmaz." href="/admin" action="Yönetime dön"/></div></PublicLayout>;
   }
@@ -1607,7 +1638,7 @@ function AdminUserDetailPage() {
 }
 function AdminApplicationsPage() {
   const isMock=DATA_MODE==='mock';
-  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Emlakçı başvurularını incelemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
+  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Profesyonel ilan başvurularını incelemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
   return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminApplicationsPanel/></Suspense></AdminLayout>;
 }
 function AdminApplicationDetailPage() {
@@ -1640,6 +1671,10 @@ function AdminPropertyDetailPage() {
   if(!match)return null;
   if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="İlan detayını görüntülemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
   return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminPropertyDetailPanel/></Suspense></AdminLayout>;
+}
+function AdminLazyPage({ children, mockText }: { children: ReactNode; mockText: string }) {
+  if(DATA_MODE==='mock')return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text={mockText} href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
+  return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}>{children}</Suspense></AdminLayout>;
 }
 function AdminAuditPage() {
   const isMock=DATA_MODE==='mock';
@@ -1857,7 +1892,7 @@ function Routed() { const [location]=useLocation(); const search=useSearch(); re
   <Route path="/" component={HomePage}/><Route path="/ilanlar">{()=> <ListingPage key={`${location}${search}`}/>}</Route><Route path="/emlakcilar">{()=> <PublicLayout><PublicAgentsPage/></PublicLayout>}</Route><Route path="/ilan-ver">{()=> <RequireAuth><UserListingPage/></RequireAuth>}</Route><Route path="/ilan/:id" component={PropertyDetailPage}/><Route path="/emlakci/:slug" component={AgentPage}/><Route path="/nasil-ilan-verilir" component={HowToListPage}/>
   <Route path="/giris">{()=> <AuthPage key="login" mode="login"/>}</Route><Route path="/kayit">{()=> <AuthPage key="register" mode="register"/>}</Route><Route path="/profil">{()=> <LegacyAccountRedirect kind="profile"/>}</Route><Route path="/favoriler">{()=> <RequireAuth><FavoritesPage/></RequireAuth>}</Route><Route path="/hesabim/favoriler">{()=> <RequireAuth><FavoritesRedirect/></RequireAuth>}</Route><Route path="/hesabim/bilgiler">{()=> <RequireAuth><UserAccountGate><AccountProfilePage/></UserAccountGate></RequireAuth>}</Route><Route path="/hesabim/ilanlar/:id/duzenle">{()=> <RequireAuth><UserAccountGate><PropertyEditor mode="INDIVIDUAL" edit/></UserAccountGate></RequireAuth>}</Route><Route path="/hesabim/ilanlar">{()=> <RequireAuth><UserAccountGate><MyListingsPage/></UserAccountGate></RequireAuth>}</Route><Route path="/hesabim">{()=> <RequireAuth><UserAccountGate><AccountDashboardPage/></UserAccountGate></RequireAuth>}</Route><Route path="/emlakci-basvuru">{()=> <RequireRole roles={['USER']}><ApplicationPage/></RequireRole>}</Route>
   <Route path="/panel">{()=> <RequireRole roles={['AGENT']}><AgentHome/></RequireRole>}</Route><Route path="/panel/ilanlar">{()=> <RequireRole roles={['AGENT']}><AgentPropertiesPage/></RequireRole>}</Route><Route path="/panel/ilanlar/yeni">{()=> <RequireRole roles={['AGENT']}><PropertyEditor/></RequireRole>}</Route><Route path="/panel/ilanlar/:id/duzenle">{()=> <RequireRole roles={['AGENT']}><PropertyEditor edit/></RequireRole>}</Route><Route path="/panel/emlakci-profili">{()=> <RequireRole roles={['AGENT']}><AgentProfilePage/></RequireRole>}</Route>
-  <Route path="/admin">{()=> <RequireRole roles={['ADMIN']}><AdminHome/></RequireRole>}</Route><Route path="/admin/kullanicilar">{()=> <RequireRole roles={['ADMIN']}><AdminUsersPage/></RequireRole>}</Route><Route path="/admin/kullanicilar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminUserDetailPage/></RequireRole>}</Route><Route path="/admin/basvurular">{()=> <RequireRole roles={['ADMIN']}><AdminApplicationsPage/></RequireRole>}</Route><Route path="/admin/basvurular/:id">{()=> <RequireRole roles={['ADMIN']}><AdminApplicationDetailPage/></RequireRole>}</Route><Route path="/admin/emlakcilar">{()=> <RequireRole roles={['ADMIN']}><AdminAgentsPage/></RequireRole>}</Route><Route path="/admin/emlakcilar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminAgentDetailPage/></RequireRole>}</Route><Route path="/admin/ilanlar">{()=> <RequireRole roles={['ADMIN']}><AdminPropertiesPage/></RequireRole>}</Route><Route path="/admin/ilanlar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminPropertyDetailPage/></RequireRole>}</Route><Route path="/admin/audit-logs">{()=> <RequireRole roles={['ADMIN']}><AdminAuditPage/></RequireRole>}</Route>
+  <Route path="/admin">{()=> <RequireRole roles={['ADMIN']}><AdminHome/></RequireRole>}</Route><Route path="/admin/kullanicilar">{()=> <RequireRole roles={['ADMIN']}><AdminUsersPage/></RequireRole>}</Route><Route path="/admin/kullanicilar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminUserDetailPage/></RequireRole>}</Route><Route path="/admin/basvurular">{()=> <RequireRole roles={['ADMIN']}><AdminApplicationsPage/></RequireRole>}</Route><Route path="/admin/basvurular/:id">{()=> <RequireRole roles={['ADMIN']}><AdminApplicationDetailPage/></RequireRole>}</Route><Route path="/admin/emlakcilar">{()=> <RequireRole roles={['ADMIN']}><AdminAgentsPage/></RequireRole>}</Route><Route path="/admin/emlakcilar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminAgentDetailPage/></RequireRole>}</Route><Route path="/admin/ilanlar">{()=> <RequireRole roles={['ADMIN']}><AdminPropertiesPage/></RequireRole>}</Route><Route path="/admin/ilanlar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminPropertyDetailPage/></RequireRole>}</Route><Route path="/admin/muteahhitler">{()=> <RequireRole roles={['ADMIN']}><AdminLazyPage mockText="Müteahhit ve inşaat firmalarını yönetmek için gerçek API modunda giriş yapın."><AdminDevelopersPanel/></AdminLazyPage></RequireRole>}</Route><Route path="/admin/muteahhitler/:id">{()=> <RequireRole roles={['ADMIN']}><AdminLazyPage mockText="Profil detayını görüntülemek için gerçek API modunda giriş yapın."><AdminDeveloperDetailPanel/></AdminLazyPage></RequireRole>}</Route><Route path="/admin/projeler">{()=> <RequireRole roles={['ADMIN']}><AdminLazyPage mockText="Konut projelerini yönetmek için gerçek API modunda giriş yapın."><AdminProjectsPanel/></AdminLazyPage></RequireRole>}</Route><Route path="/admin/projeler/:id">{()=> <RequireRole roles={['ADMIN']}><AdminLazyPage mockText="Proje detayını görüntülemek için gerçek API modunda giriş yapın."><AdminProjectDetailPanel/></AdminLazyPage></RequireRole>}</Route><Route path="/admin/audit-logs">{()=> <RequireRole roles={['ADMIN']}><AdminAuditPage/></RequireRole>}</Route>
   <Route component={NotFoundPage}/>
 </Switch></ErrorBoundary>; }
 const unsavedListeners = new Set<(dirty: boolean) => void>();

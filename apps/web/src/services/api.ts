@@ -2,6 +2,10 @@ import { request } from '@/lib/api-client';
 import { adminAgentApplicationsService } from '@/services/admin-agent-applications';
 import { adminAgentsService } from '@/services/admin-agents';
 import { adminAuditService } from '@/services/admin-audit';
+import {
+  adminDevelopersService,
+  adminProjectsService,
+} from '@/services/admin-professionals';
 import { adminPropertiesService } from '@/services/admin-properties';
 import { adminUsersService } from '@/services/admin-users';
 import { agentApplicationsService } from '@/services/agent-applications';
@@ -34,6 +38,8 @@ export const adminApplicationsApi = adminAgentApplicationsService;
 export const adminAgentsApi = adminAgentsService;
 export const adminPropertiesApi = adminPropertiesService;
 export const adminAuditApi = adminAuditService;
+export const adminDevelopersApi = adminDevelopersService;
+export const adminProjectsApi = adminProjectsService;
 
 export const adminApi = {
   users: adminUsersService.getUsers,

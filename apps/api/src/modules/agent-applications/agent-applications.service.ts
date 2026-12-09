@@ -7,10 +7,11 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { PrismaClient } from '../../generated/prisma/client';
+import { Prisma, PrismaClient } from '../../generated/prisma/client';
 import {
   ApplicationStatus,
   AuditAction,
+  ProfessionalApplicationType,
   Role,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -28,9 +29,14 @@ import {
 } from './agent-application-query';
 import {
   assertApplicationTransition,
-  hasRequiredAgentDocuments,
+  assertTypeFieldUsage,
+  developerProfileTypeFor,
+  hasRequiredDocuments,
+  missingApplicationFields,
+  roleForApplicationType,
   selectCurrentApplication,
 } from './application-lifecycle';
+import { StorageService } from '../storage/storage.service';
 import { AgentApplicationSummaryQueryDto } from './dto/agent-application-summary-query.dto';
 import { CreateAgentApplicationDto } from './dto/create-agent-application.dto';
 import { ListAgentApplicationsQueryDto } from './dto/list-agent-applications-query.dto';
@@ -40,6 +46,7 @@ type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
 
 const ownApplicationSelect = {
   id: true,
+  applicationType: true,
   status: true,
   companyName: true,
   authorizedFirstName: true,
@@ -47,6 +54,7 @@ const ownApplicationSelect = {
   phone: true,
   email: true,
   taxNumber: true,
+  contractorLicenseNumber: true,
   city: true,
   district: true,
   address: true,
@@ -87,6 +95,14 @@ const profileLinkSelect = {
   isActive: true,
 } as const;
 
+const developerProfileLinkSelect = {
+  id: true,
+  slug: true,
+  profileType: true,
+  displayName: true,
+  isActive: true,
+} as const;
+
 @Injectable()
 export class AgentApplicationsService {
   private readonly logger = new Logger(AgentApplicationsService.name);
@@ -94,9 +110,32 @@ export class AgentApplicationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly storage: StorageService,
   ) {}
 
   async create(userId: string, dto: CreateAgentApplicationDto) {
+    const applicationType =
+      dto.applicationType ?? ProfessionalApplicationType.AGENT;
+    assertTypeFieldUsage(applicationType, dto);
+    const fields = {
+      applicationType,
+      companyName: dto.companyName ?? null,
+      authorizedFirstName: dto.authorizedFirstName,
+      authorizedLastName: dto.authorizedLastName,
+      phone: dto.phone,
+      email: normalizeEmail(dto.email),
+      taxNumber: dto.taxNumber,
+      contractorLicenseNumber: dto.contractorLicenseNumber ?? null,
+      city: dto.city,
+      district: dto.district,
+      address: dto.address,
+    };
+    const missing = missingApplicationFields(fields);
+
+    if (missing.length > 0) {
+      throw new BadRequestException(`${missing[0]} is required`);
+    }
+
     try {
       return await this.prisma.$transaction(async (tx) => {
         const user = await this.lockUser(tx, userId);
@@ -116,6 +155,15 @@ export class AgentApplicationsService {
 
         if (profile) {
           throw new ConflictException('Agent profile already exists');
+        }
+
+        const developerProfile = await tx.developerProfile.findUnique({
+          where: { userId },
+          select: { id: true },
+        });
+
+        if (developerProfile) {
+          throw new ConflictException('Developer profile already exists');
         }
 
         const existing = await tx.agentApplication.findMany({
@@ -143,15 +191,7 @@ export class AgentApplicationsService {
         return tx.agentApplication.create({
           data: {
             userId,
-            companyName: dto.companyName,
-            authorizedFirstName: dto.authorizedFirstName,
-            authorizedLastName: dto.authorizedLastName,
-            phone: dto.phone,
-            email: normalizeEmail(dto.email),
-            taxNumber: dto.taxNumber,
-            city: dto.city,
-            district: dto.district,
-            address: dto.address,
+            ...fields,
             description: blankToNull(dto.description) ?? null,
             status: ApplicationStatus.DRAFT,
             submittedAt: null,
@@ -206,12 +246,70 @@ export class AgentApplicationsService {
         throw new ConflictException('Application is not a draft');
       }
 
+      const draft = await tx.agentApplication.findUniqueOrThrow({
+        where: { id: draftId },
+        select: { applicationType: true },
+      });
+      assertTypeFieldUsage(draft.applicationType, data);
+
       return tx.agentApplication.update({
         where: { id: draftId },
         data,
         select: ownApplicationSelect,
       });
     });
+  }
+
+  // Drafts only. Uploaded draft documents are soft-deleted and their objects
+  // removed after commit. PENDING and decided rows stay untouched.
+  async cancelDraft(userId: string) {
+    const storageKeys = await this.prisma.$transaction(async (tx) => {
+      const user = await this.lockUser(tx, userId);
+
+      if (!user.isActive) {
+        throw new UnauthorizedException('Unauthorized');
+      }
+
+      if (user.role !== Role.USER) {
+        throw new ForbiddenException('Forbidden');
+      }
+
+      const draftId = await this.lockDraftApplication(tx, userId);
+
+      if (!draftId) {
+        const existing = await tx.agentApplication.findFirst({
+          where: { userId },
+          select: { id: true },
+        });
+
+        if (!existing) {
+          throw new NotFoundException('Agent application not found');
+        }
+
+        throw new ConflictException('Application is not a draft');
+      }
+
+      const documents = await tx.agentApplicationDocument.findMany({
+        where: { applicationId: draftId },
+        select: { file: { select: { id: true, storageKey: true } } },
+      });
+      await tx.agentApplication.delete({ where: { id: draftId } });
+
+      if (documents.length > 0) {
+        await tx.storedFile.updateMany({
+          where: { id: { in: documents.map((row) => row.file.id) } },
+          data: { deletedAt: new Date() },
+        });
+      }
+
+      return documents.map((row) => row.file.storageKey);
+    });
+
+    for (const key of storageKeys) {
+      await this.storage.discard(key);
+    }
+
+    return { cancelled: true };
   }
 
   async submit(userId: string) {
@@ -250,7 +348,7 @@ export class AgentApplicationsService {
         where: { id: draftId },
       });
       assertSubmittable(snapshot);
-      await this.assertRequiredDocuments(tx, draftId);
+      await this.assertRequiredDocuments(tx, draftId, snapshot.applicationType);
 
       return tx.agentApplication.update({
         where: { id: draftId },
@@ -319,8 +417,12 @@ export class AgentApplicationsService {
         take: limit,
         select: {
           id: true,
+          applicationType: true,
           status: true,
           companyName: true,
+          authorizedFirstName: true,
+          authorizedLastName: true,
+          contractorLicenseNumber: true,
           phone: true,
           email: true,
           city: true,
@@ -350,6 +452,7 @@ export class AgentApplicationsService {
         ...item,
         documentCompletion: documentCompletion(
           documents.map((document) => document.documentType),
+          item.applicationType,
         ),
       })),
       page,
@@ -359,10 +462,34 @@ export class AgentApplicationsService {
   }
 
   async summary(query: AgentApplicationSummaryQueryDto) {
-    const grouped = await this.prisma.agentApplication.groupBy({
-      by: ['status'],
-      _count: { _all: true },
-    });
+    const typeWhere = query.applicationType
+      ? { applicationType: query.applicationType }
+      : {};
+    const [grouped, byType] = await Promise.all([
+      this.prisma.agentApplication.groupBy({
+        by: ['status'],
+        where: typeWhere,
+        _count: { _all: true },
+      }),
+      this.prisma.agentApplication.groupBy({
+        by: ['applicationType', 'status'],
+        _count: { _all: true },
+      }),
+    ]);
+    const types = Object.fromEntries(
+      Object.values(ProfessionalApplicationType).map((type) => [
+        type,
+        { total: 0, DRAFT: 0, PENDING: 0, APPROVED: 0, REJECTED: 0 },
+      ]),
+    ) as Record<
+      ProfessionalApplicationType,
+      Record<ApplicationStatus | 'total', number>
+    >;
+
+    for (const row of byType) {
+      types[row.applicationType][row.status] = row._count._all;
+      types[row.applicationType].total += row._count._all;
+    }
     const statuses = {
       DRAFT: 0,
       PENDING: 0,
@@ -376,6 +503,7 @@ export class AgentApplicationsService {
 
     const oldest = await this.prisma.agentApplication.findFirst({
       where: {
+        ...typeWhere,
         status: ApplicationStatus.PENDING,
         submittedAt: { not: null },
       },
@@ -391,6 +519,7 @@ export class AgentApplicationsService {
         statuses.APPROVED +
         statuses.REJECTED,
       statuses,
+      types,
       oldestPending: submittedAt
         ? {
             id: oldest!.id,
@@ -413,6 +542,7 @@ export class AgentApplicationsService {
           select: {
             ...reviewSelect,
             agentProfile: { select: profileLinkSelect },
+            developerProfile: { select: developerProfileLinkSelect },
           },
         },
         reviewedBy: { select: reviewerSelect },
@@ -425,16 +555,20 @@ export class AgentApplicationsService {
     }
 
     const { documents, user, ...rest } = application;
-    const { agentProfile, ...applicant } = user;
+    const { agentProfile, developerProfile, ...applicant } = user;
+    const approved = application.status === ApplicationStatus.APPROVED;
+    const isAgent =
+      application.applicationType === ProfessionalApplicationType.AGENT;
 
     return {
       ...rest,
       user: applicant,
       documentCompletion: documentCompletion(
         documents.map((document) => document.documentType),
+        application.applicationType,
       ),
-      agentProfile:
-        application.status === ApplicationStatus.APPROVED ? agentProfile : null,
+      agentProfile: approved && isAgent ? agentProfile : null,
+      developerProfile: approved && !isAgent ? developerProfile : null,
     };
   }
 
@@ -443,7 +577,9 @@ export class AgentApplicationsService {
       try {
         const result = await this.approveOnce(id, adminId);
         this.logger.log(
-          `agent application approved applicationId=${result.application.id} userId=${result.user.id} adminId=${adminId}`,
+          result.user.role === Role.AGENT
+            ? `agent application approved applicationId=${result.application.id} userId=${result.user.id} adminId=${adminId}`
+            : `professional application approved applicationId=${result.application.id} userId=${result.user.id} role=${result.user.role} adminId=${adminId}`,
         );
         return result;
       } catch (error) {
@@ -495,24 +631,49 @@ export class AgentApplicationsService {
         throw new ForbiddenException('Forbidden');
       }
 
-      const existingProfile = await tx.agentProfile.findUnique({
-        where: { userId: user.id },
-        select: { id: true },
-      });
+      const [existingProfile, existingDeveloper] = await Promise.all([
+        tx.agentProfile.findUnique({
+          where: { userId: user.id },
+          select: { id: true },
+        }),
+        tx.developerProfile.findUnique({
+          where: { userId: user.id },
+          select: { id: true },
+        }),
+      ]);
 
       if (existingProfile) {
         throw new ConflictException('Agent profile already exists');
       }
 
-      await this.assertRequiredDocuments(tx, application.id);
+      if (existingDeveloper) {
+        throw new ConflictException('Developer profile already exists');
+      }
 
       const snapshot = await tx.agentApplication.findUniqueOrThrow({
         where: { id: application.id },
       });
+      await this.assertRequiredDocuments(
+        tx,
+        application.id,
+        snapshot.applicationType,
+      );
+      assertSubmittable(snapshot);
 
-      const slug = await allocateAgentSlug(
-        snapshot.companyName,
-        async (base) => {
+      const developerType = developerProfileTypeFor(snapshot.applicationType);
+      let profile: {
+        id: string;
+        userId: string;
+        slug: string;
+        isActive: boolean;
+        companyName?: string;
+        displayName?: string;
+        profileType?: string;
+      };
+
+      if (!developerType) {
+        const companyName = snapshot.companyName ?? '';
+        const slug = await allocateAgentSlug(companyName, async (base) => {
           const rows = await tx.agentProfile.findMany({
             where: {
               OR: [{ slug: base }, { slug: { startsWith: `${base}-` } }],
@@ -521,34 +682,78 @@ export class AgentApplicationsService {
           });
 
           return rows.map((row) => row.slug);
-        },
-      );
+        });
 
-      const profile = await tx.agentProfile.create({
-        data: {
-          userId: user.id,
-          slug,
-          companyName: snapshot.companyName,
-          phone: snapshot.phone,
-          email: snapshot.email,
-          taxNumber: snapshot.taxNumber,
-          city: snapshot.city,
-          district: snapshot.district,
-          address: snapshot.address,
-          description: snapshot.description,
-        },
-        select: {
-          id: true,
-          userId: true,
-          slug: true,
-          companyName: true,
-          isActive: true,
-        },
-      });
+        profile = await tx.agentProfile.create({
+          data: {
+            userId: user.id,
+            slug,
+            companyName,
+            phone: snapshot.phone,
+            email: snapshot.email,
+            taxNumber: snapshot.taxNumber,
+            city: snapshot.city,
+            district: snapshot.district,
+            address: snapshot.address,
+            description: snapshot.description,
+          },
+          select: {
+            id: true,
+            userId: true,
+            slug: true,
+            companyName: true,
+            isActive: true,
+          },
+        });
+      } else {
+        const legalName =
+          snapshot.companyName ??
+          `${snapshot.authorizedFirstName} ${snapshot.authorizedLastName}`.trim();
+        const slug = await allocateAgentSlug(
+          legalName,
+          async (base) => {
+            const rows = await tx.developerProfile.findMany({
+              where: {
+                OR: [{ slug: base }, { slug: { startsWith: `${base}-` } }],
+              },
+              select: { slug: true },
+            });
+
+            return rows.map((row) => row.slug);
+          },
+          'muteahhit',
+        );
+
+        profile = await tx.developerProfile.create({
+          data: {
+            userId: user.id,
+            profileType: developerType,
+            slug,
+            displayName: legalName,
+            legalName,
+            phone: snapshot.phone,
+            email: snapshot.email,
+            taxNumber: snapshot.taxNumber,
+            contractorLicenseNumber: snapshot.contractorLicenseNumber ?? '',
+            city: snapshot.city,
+            district: snapshot.district,
+            address: snapshot.address,
+            description: snapshot.description,
+          },
+          select: {
+            id: true,
+            userId: true,
+            slug: true,
+            displayName: true,
+            profileType: true,
+            isActive: true,
+          },
+        });
+      }
 
       const updatedUser = await tx.user.update({
         where: { id: user.id },
-        data: { role: Role.AGENT },
+        data: { role: roleForApplicationType[snapshot.applicationType] },
         select: { id: true, role: true },
       });
 
@@ -570,6 +775,7 @@ export class AgentApplicationsService {
         where: { id: application.id },
         select: {
           id: true,
+          applicationType: true,
           status: true,
           userId: true,
           reviewedById: true,
@@ -583,7 +789,23 @@ export class AgentApplicationsService {
         action: AuditAction.AGENT_APPLICATION_APPROVED,
         entityType: 'AGENT_APPLICATION',
         entityId: application.id,
+        ...(developerType
+          ? { metadata: { applicationType: snapshot.applicationType } }
+          : {}),
       });
+
+      if (developerType) {
+        await this.audit.record(tx, {
+          actorUserId: adminId,
+          action: AuditAction.DEVELOPER_PROFILE_CREATED,
+          entityType: 'DEVELOPER_PROFILE',
+          entityId: profile.id,
+          metadata: {
+            applicationId: application.id,
+            profileType: developerType,
+          },
+        });
+      }
 
       return {
         application: updatedApplication,
@@ -634,6 +856,7 @@ export class AgentApplicationsService {
         where: { id: locked.id },
         select: {
           id: true,
+          applicationType: true,
           status: true,
           userId: true,
           companyName: true,
@@ -648,7 +871,7 @@ export class AgentApplicationsService {
         action: AuditAction.AGENT_APPLICATION_REJECTED,
         entityType: 'AGENT_APPLICATION',
         entityId: application.id,
-        metadata: { reason },
+        metadata: { reason, applicationType: application.applicationType },
       });
 
       return application;
@@ -750,6 +973,11 @@ export class AgentApplicationsService {
              COUNT(*)::int AS count
       FROM agent_applications
       WHERE "createdAt" >= ${from} AND "createdAt" <= ${to}
+        ${
+          query.applicationType
+            ? Prisma.sql`AND "applicationType" = ${query.applicationType}::"ProfessionalApplicationType"`
+            : Prisma.empty
+        }
       GROUP BY 1
       ORDER BY 1
     `;
@@ -772,14 +1000,19 @@ export class AgentApplicationsService {
     };
   }
 
-  private async assertRequiredDocuments(tx: Tx, applicationId: string) {
+  private async assertRequiredDocuments(
+    tx: Tx,
+    applicationId: string,
+    applicationType: ProfessionalApplicationType,
+  ) {
     const documents = await tx.agentApplicationDocument.findMany({
       where: { applicationId, file: { deletedAt: null } },
       select: { documentType: true },
     });
 
     if (
-      !hasRequiredAgentDocuments(
+      !hasRequiredDocuments(
+        applicationType,
         new Set(documents.map((item) => item.documentType)),
       )
     ) {
@@ -789,29 +1022,19 @@ export class AgentApplicationsService {
 }
 
 function assertSubmittable(application: {
-  companyName: string;
+  applicationType: ProfessionalApplicationType;
+  companyName: string | null;
   authorizedFirstName: string;
   authorizedLastName: string;
   phone: string;
   email: string;
   taxNumber: string;
+  contractorLicenseNumber: string | null;
   city: string;
   district: string;
   address: string;
 }) {
-  const required = [
-    application.companyName,
-    application.authorizedFirstName,
-    application.authorizedLastName,
-    application.phone,
-    application.email,
-    application.taxNumber,
-    application.city,
-    application.district,
-    application.address,
-  ];
-
-  if (required.some((value) => value.trim() === '')) {
+  if (missingApplicationFields(application).length > 0) {
     throw new BadRequestException('Application is incomplete');
   }
 }
@@ -828,6 +1051,9 @@ function applicationPatch(dto: UpdateAgentApplicationDto) {
     ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
     ...(dto.email !== undefined ? { email: normalizeEmail(dto.email) } : {}),
     ...(dto.taxNumber !== undefined ? { taxNumber: dto.taxNumber } : {}),
+    ...(dto.contractorLicenseNumber !== undefined
+      ? { contractorLicenseNumber: dto.contractorLicenseNumber }
+      : {}),
     ...(dto.city !== undefined ? { city: dto.city } : {}),
     ...(dto.district !== undefined ? { district: dto.district } : {}),
     ...(dto.address !== undefined ? { address: dto.address } : {}),

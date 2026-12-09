@@ -4,7 +4,22 @@
  * This file does not import the backend.
  */
 
-export type Role = 'USER' | 'AGENT' | 'ADMIN';
+export type Role =
+  | 'USER'
+  | 'AGENT'
+  | 'ADMIN'
+  | 'CONTRACTOR'
+  | 'CONSTRUCTION_COMPANY';
+
+/** Roles that own a developer (contractor / construction company) profile. */
+export type DeveloperRole = 'CONTRACTOR' | 'CONSTRUCTION_COMPANY';
+
+export type DeveloperProfileType = 'CONTRACTOR' | 'CONSTRUCTION_COMPANY';
+
+export type ProfessionalApplicationType =
+  | 'AGENT'
+  | 'CONTRACTOR'
+  | 'CONSTRUCTION_COMPANY';
 
 export type ApplicationStatus = 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -20,7 +35,14 @@ export type HeatingType =
 
 export type Currency = 'TRY';
 
-export type PropertySellerType = 'INDIVIDUAL' | 'AGENT';
+export type PropertySellerType = 'INDIVIDUAL' | 'AGENT' | 'DEVELOPER';
+
+/** Public listing filter: DEVELOPER split by profile type. */
+export type PublicSellerFilter =
+  | 'INDIVIDUAL'
+  | 'AGENT'
+  | 'CONTRACTOR'
+  | 'CONSTRUCTION_COMPANY';
 
 export type FileVisibility = 'PUBLIC' | 'PRIVATE';
 
@@ -29,9 +51,19 @@ export type FileCategory =
   | 'AGENT_COVER'
   | 'AGENT_TAX_DOCUMENT'
   | 'AGENT_AUTHORIZATION_DOCUMENT'
-  | 'PROPERTY_IMAGE';
+  | 'CONTRACTOR_AUTHORIZATION_DOCUMENT'
+  | 'SIGNATURE_CIRCULAR_DOCUMENT'
+  | 'PROPERTY_IMAGE'
+  | 'DEVELOPER_LOGO'
+  | 'DEVELOPER_COVER'
+  | 'PROJECT_IMAGE'
+  | 'PROJECT_FLOOR_PLAN';
 
-export type AgentDocumentType = 'TAX_CERTIFICATE' | 'AUTHORIZATION_CERTIFICATE';
+export type AgentDocumentType =
+  | 'TAX_CERTIFICATE'
+  | 'AUTHORIZATION_CERTIFICATE'
+  | 'CONTRACTOR_AUTHORIZATION_CERTIFICATE'
+  | 'SIGNATURE_CIRCULAR';
 
 export type AuditAction =
   | 'AGENT_APPLICATION_APPROVED'
@@ -46,7 +78,13 @@ export type AuditAction =
   | 'PROPERTY_MODERATION_ALLOWED'
   | 'AGENT_DOCUMENT_UPLOADED'
   | 'AGENT_DOCUMENT_REPLACED'
-  | 'PROPERTY_IMAGE_DELETED_BY_ADMIN';
+  | 'PROPERTY_IMAGE_DELETED_BY_ADMIN'
+  | 'DEVELOPER_PROFILE_CREATED'
+  | 'DEVELOPER_PROFILE_ACTIVATED'
+  | 'DEVELOPER_PROFILE_DEACTIVATED'
+  | 'PROJECT_MODERATION_BLOCKED'
+  | 'PROJECT_MODERATION_ALLOWED'
+  | 'PROJECT_DELETED_BY_ADMIN';
 
 export type PropertySort = 'newest' | 'oldest' | 'price_asc' | 'price_desc';
 
@@ -185,16 +223,39 @@ export interface PropertyCard {
   sellerType: PropertySellerType;
   sellerName: string;
   agent: AgentCardSummary | null;
+  /** DEVELOPER listings only. */
+  sellerProfileType?: DeveloperProfileType;
+  developer?: DeveloperCardSummary;
+  /** DEVELOPER listings only; null unless the linked project is public. */
+  project?: PropertyProjectSummary | null;
 }
 
-export interface PropertyDetail extends Omit<PropertyCard, 'agent'> {
+export interface DeveloperCardSummary {
+  slug: string;
+  displayName: string;
+  profileType: DeveloperProfileType;
+}
+
+export interface DeveloperDetailSummary extends DeveloperCardSummary {
+  phone: string;
+  logoUrl: string | null;
+}
+
+export interface PropertyProjectSummary {
+  id: string;
+  name: string | null;
+}
+
+export interface PropertyDetail extends Omit<PropertyCard, 'agent' | 'developer'> {
   images: PropertyImage[];
   sellerDisplayName: string;
   agent: AgentDetailSummary | null;
+  developer?: DeveloperDetailSummary;
 }
 
 export interface PublicPropertyListQuery extends PageQuery {
   search?: string;
+  sellerType?: PublicSellerFilter;
   listingType?: ListingType;
   propertyType?: PropertyType;
   city?: string;
@@ -480,8 +541,11 @@ export interface OwnedShowcaseResponse {
 
 export interface AgentApplication {
   id: string;
+  applicationType: ProfessionalApplicationType;
   status: ApplicationStatus;
-  companyName: string;
+  /** Null for CONTRACTOR applications (a person, not a firm). */
+  companyName: string | null;
+  contractorLicenseNumber: string | null;
   authorizedFirstName: string;
   authorizedLastName: string;
   phone: string;
@@ -499,7 +563,12 @@ export interface AgentApplication {
 }
 
 export interface CreateAgentApplicationRequest {
-  companyName: string;
+  /** Defaults to AGENT. Cannot be changed after creation. */
+  applicationType?: ProfessionalApplicationType;
+  /** Required for AGENT and CONSTRUCTION_COMPANY; rejected for CONTRACTOR. */
+  companyName?: string;
+  /** Required for CONTRACTOR and CONSTRUCTION_COMPANY; rejected for AGENT. */
+  contractorLicenseNumber?: string;
   authorizedFirstName: string;
   authorizedLastName: string;
   phone: string;
@@ -511,8 +580,9 @@ export interface CreateAgentApplicationRequest {
   description?: string;
 }
 
-export type UpdateAgentApplicationRequest =
-  Partial<CreateAgentApplicationRequest>;
+export type UpdateAgentApplicationRequest = Partial<
+  Omit<CreateAgentApplicationRequest, 'applicationType'>
+>;
 
 export interface AgentApplicationDocument {
   id: string;
@@ -582,11 +652,15 @@ export interface AdminUserListItem extends AdminUser {
     companyName: string;
     isActive: boolean;
   } | null;
+  developerProfile: ApplicationDeveloperLink | null;
 }
 
 export interface AdminUserApplicationPreview {
   id: string;
-  companyName: string;
+  applicationType: ProfessionalApplicationType;
+  companyName: string | null;
+  authorizedFirstName: string;
+  authorizedLastName: string;
   status: ApplicationStatus;
   createdAt: string;
   submittedAt: string | null;
@@ -604,6 +678,7 @@ export interface AdminUserDetail extends AdminUser {
     city: string;
     district: string;
   } | null;
+  developerProfile: ApplicationDeveloperLink | null;
   individualListings: AdminListingCounts;
   agentListings: AdminListingCounts | null;
   applications: {
@@ -642,11 +717,7 @@ export interface AdminUserSummary {
   total: number;
   active: number;
   inactive: number;
-  roles: {
-    USER: AdminUserRoleCount;
-    AGENT: AdminUserRoleCount;
-    ADMIN: AdminUserRoleCount;
-  };
+  roles: Record<Role, AdminUserRoleCount>;
   registrations: {
     from: string;
     to: string;
@@ -766,7 +837,7 @@ export interface ApplicationDocumentCompletion {
   requiredCount: number;
   completedCount: number;
   isComplete: boolean;
-  missingTypes: Array<'TAX_CERTIFICATE' | 'AUTHORIZATION_CERTIFICATE'>;
+  missingTypes: AgentDocumentType[];
 }
 
 export interface ApplicationReviewerSummary {
@@ -784,8 +855,12 @@ export interface ApplicationProfileLink {
 
 export interface AdminAgentApplicationListItem {
   id: string;
+  applicationType: ProfessionalApplicationType;
   status: ApplicationStatus;
-  companyName: string;
+  companyName: string | null;
+  authorizedFirstName: string;
+  authorizedLastName: string;
+  contractorLicenseNumber: string | null;
   phone: string;
   email: string;
   city: string;
@@ -812,9 +887,19 @@ export interface AdminAgentApplication extends AgentApplication {
   documentCompletion: ApplicationDocumentCompletion;
   reviewedBy: ApplicationReviewerSummary | null;
   agentProfile: ApplicationProfileLink | null;
+  developerProfile: ApplicationDeveloperLink | null;
+}
+
+export interface ApplicationDeveloperLink {
+  id: string;
+  slug: string;
+  profileType: DeveloperProfileType;
+  displayName: string;
+  isActive: boolean;
 }
 
 export interface AdminAgentApplicationListQuery extends PageQuery {
+  applicationType?: ProfessionalApplicationType;
   search?: string;
   status?: ApplicationStatus;
   submitted?: boolean;
@@ -826,6 +911,7 @@ export interface AdminAgentApplicationListQuery extends PageQuery {
 }
 
 export interface AdminAgentApplicationSummaryQuery {
+  applicationType?: ProfessionalApplicationType;
   createdFrom?: string;
   createdTo?: string;
   bucket?: 'day' | 'month';
@@ -839,6 +925,11 @@ export interface AdminAgentApplicationSummary {
     APPROVED: number;
     REJECTED: number;
   };
+  /** Counts per application type (not narrowed by the applicationType query). */
+  types: Record<
+    ProfessionalApplicationType,
+    Record<ApplicationStatus | 'total', number>
+  >;
   oldestPending: {
     id: string;
     submittedAt: string;
@@ -860,13 +951,17 @@ export interface AgentApplicationApproval {
     userId: string;
     reviewedById: string | null;
     reviewedAt: string;
-    companyName: string;
+    applicationType: ProfessionalApplicationType;
+    companyName: string | null;
   };
+  /** Agent profile for AGENT, developer profile otherwise. */
   profile: {
     id: string;
     userId: string;
     slug: string;
-    companyName: string;
+    companyName?: string;
+    displayName?: string;
+    profileType?: DeveloperProfileType;
     isActive: boolean;
   };
   user: {
@@ -879,7 +974,7 @@ export interface AgentApplicationRejection {
   id: string;
   status: ApplicationStatus;
   userId: string;
-  companyName: string;
+  companyName: string | null;
   rejectionReason: string;
   reviewedById: string | null;
   reviewedAt: string;
@@ -939,11 +1034,38 @@ export type PropertyVisibilityReason =
   | 'MODERATION_BLOCKED'
   | 'OWNER_ACCOUNT_INACTIVE'
   | 'AGENT_PROFILE_SUSPENDED'
-  | 'AGENT_ACCOUNT_INACTIVE';
+  | 'AGENT_ACCOUNT_INACTIVE'
+  | 'DEVELOPER_PROFILE_SUSPENDED'
+  | 'DEVELOPER_ACCOUNT_INACTIVE';
+
+export interface AdminPropertyDeveloper {
+  id: string;
+  slug: string;
+  displayName: string;
+  profileType: DeveloperProfileType;
+  isActive: boolean;
+  user: {
+    id: string;
+    role: Role;
+    isActive: boolean;
+    firstName?: string | null;
+    lastName?: string | null;
+    email?: string;
+  };
+}
+
+export interface AdminPropertyProjectLink {
+  id: string;
+  name: string | null;
+  deleted: boolean;
+}
 
 export interface AdminProperty extends PropertyRecord {
   agent: AdminPropertyListAgent | null;
   owner: AdminPropertyOwnerSummary | null;
+  /** Only on DEVELOPER listings. */
+  developer?: AdminPropertyDeveloper;
+  project?: AdminPropertyProjectLink | null;
   moderationStatus?: 'ALLOWED' | 'BLOCKED';
   publiclyVisible?: boolean;
   visibilityReasons?: PropertyVisibilityReason[];
@@ -969,6 +1091,9 @@ export interface AdminPropertyManagementEvent {
 export interface AdminPropertyDetail extends PropertyRecord {
   agent: AdminPropertyDetailAgent | null;
   owner: AdminPropertyOwnerDetail | null;
+  /** Only on DEVELOPER listings. */
+  developer?: AdminPropertyDeveloper;
+  project?: AdminPropertyProjectLink | null;
   images: AdminPropertyImage[];
   moderationStatus?: 'ALLOWED' | 'BLOCKED';
   moderationReason?: string | null;
@@ -1003,6 +1128,10 @@ export interface AdminPropertyListQuery extends PageQuery {
   ownerUserId?: string;
   agentUserId?: string;
   agentProfileId?: string;
+  developerProfileId?: string;
+  developerUserId?: string;
+  developerProfileType?: DeveloperProfileType;
+  projectId?: string;
   createdFrom?: string;
   createdTo?: string;
   minPrice?: string;
@@ -1067,7 +1196,7 @@ export interface AdminAuditActor {
   id: string;
   firstName: string | null;
   lastName: string | null;
-  role: 'USER' | 'AGENT' | 'ADMIN' | null;
+  role: Role | null;
   isActive: boolean | null;
   found: boolean;
 }
@@ -1142,7 +1271,7 @@ export interface AuditSummary {
       actorUserId: string;
       firstName: string | null;
       lastName: string | null;
-      role: 'USER' | 'AGENT' | 'ADMIN' | null;
+      role: Role | null;
       isActive: boolean | null;
       found: boolean;
       count: number;
@@ -1164,4 +1293,453 @@ export interface HealthResponse {
     database: 'up';
     postgis: 'up';
   };
+}
+
+// ---------------------------------------------------------------------------
+// FAZ 4B.1: contractors, construction companies, and housing projects.
+// Owner routes need role CONTRACTOR or CONSTRUCTION_COMPANY.
+// ---------------------------------------------------------------------------
+
+export type ProjectStatus = 'DRAFT' | 'ACTIVE' | 'INACTIVE';
+
+export type ConstructionStatus = 'PLANNED' | 'UNDER_CONSTRUCTION' | 'COMPLETED';
+
+export type ProjectType =
+  | 'RESIDENTIAL_PROJECT'
+  | 'RESIDENCE'
+  | 'VILLA_PROJECT'
+  | 'MIXED_USE';
+
+/** Publisher declaration, not an external analysis. */
+export type ProjectAmenity =
+  | 'OPEN_PARKING'
+  | 'CLOSED_PARKING'
+  | 'SECURITY'
+  | 'SWIMMING_POOL'
+  | 'GYM'
+  | 'PLAYGROUND'
+  | 'GREEN_AREA'
+  | 'ELEVATOR'
+  | 'SOCIAL_FACILITY'
+  | 'WALKING_TRACK';
+
+export type ModerationStatus = 'ALLOWED' | 'BLOCKED';
+
+export type ProjectVisibilityReason =
+  | 'PROJECT_DELETED'
+  | 'PROJECT_DRAFT'
+  | 'PROJECT_INACTIVE'
+  | 'MODERATION_BLOCKED'
+  | 'DEVELOPER_PROFILE_SUSPENDED'
+  | 'DEVELOPER_ACCOUNT_INACTIVE';
+
+export interface DeveloperProfile {
+  id: string;
+  profileType: DeveloperProfileType;
+  slug: string;
+  displayName: string;
+  legalName: string;
+  phone: string;
+  email: string;
+  /** Owner and admin only; never in public responses or audit metadata. */
+  taxNumber: string;
+  contractorLicenseNumber: string;
+  city: string;
+  district: string;
+  address: string;
+  description: string | null;
+  showcaseDescription: string | null;
+  showWhatsapp: boolean;
+  isActive: boolean;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lockedFields: string[];
+}
+
+export interface UpdateDeveloperProfileRequest {
+  displayName?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  description?: string | null;
+  showcaseDescription?: string | null;
+  showWhatsapp?: boolean;
+}
+
+export interface PublicDeveloperCard {
+  id: string;
+  slug: string;
+  profileType: DeveloperProfileType;
+  displayName: string;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  city: string;
+  district: string;
+  summary: string | null;
+  activeProjects: number;
+}
+
+export interface PublicDeveloperProfile {
+  id: string;
+  slug: string;
+  profileType: DeveloperProfileType;
+  displayName: string;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  showcaseDescription: string | null;
+  description: string | null;
+  city: string;
+  district: string;
+  address: string;
+  phone: string;
+  email: string;
+  showWhatsapp: boolean;
+  createdAt: string;
+  statistics: { activeProjects: number; publishedProperties: number };
+}
+
+export interface PublicDeveloperListQuery extends PageQuery {
+  search?: string;
+  city?: string;
+  district?: string;
+  profileType?: DeveloperProfileType;
+  sort?: 'newest' | 'name_asc' | 'name_desc';
+}
+
+export interface DeveloperShowcase {
+  properties: PropertyCard[];
+  projects: PublicProjectCard[];
+}
+
+export interface ProjectFloorPlan {
+  id: string;
+  url: string | null;
+  sortOrder: number;
+}
+
+export interface ProjectUnitType {
+  id: string;
+  name: string;
+  rooms: number;
+  livingRooms: number;
+  roomLabel: string;
+  grossAreaMinM2: string | null;
+  grossAreaMaxM2: string | null;
+  netAreaMinM2: string | null;
+  netAreaMaxM2: string | null;
+  totalUnits: number;
+  availableUnits: number;
+  minPrice: string | null;
+  maxPrice: string | null;
+  currency: Currency;
+  description: string | null;
+  sortOrder: number;
+  floorPlans: ProjectFloorPlan[];
+}
+
+export interface ProjectImage {
+  id: string;
+  url: string;
+  sortOrder: number;
+  isCover: boolean;
+}
+
+export interface ProjectFields {
+  id: string;
+  developerProfileId: string;
+  name: string | null;
+  projectType: ProjectType | null;
+  shortDescription: string | null;
+  description: string | null;
+  cityId: string | null;
+  districtId: string | null;
+  neighborhoodId: string | null;
+  city: string | null;
+  district: string | null;
+  neighborhood: string | null;
+  address: string | null;
+  latitude: string | null;
+  longitude: string | null;
+  status: ProjectStatus;
+  constructionStatus: ConstructionStatus | null;
+  moderationStatus: ModerationStatus;
+  moderationReason: string | null;
+  moderatedAt: string | null;
+  /** YYYY-MM-DD */
+  startDate: string | null;
+  /** YYYY-MM-DD */
+  deliveryDate: string | null;
+  blockCount: number | null;
+  /** Derived: sum of unit type totals. */
+  totalUnits: number;
+  /** Derived: lowest unit type minPrice. */
+  startingPrice: string | null;
+  currency: Currency;
+  amenities: ProjectAmenity[];
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface OwnedProject extends ProjectFields {
+  images: ProjectImage[];
+  unitTypes: ProjectUnitType[];
+  propertyCount: number;
+  publicationProblems: string[];
+  publiclyVisible: boolean;
+  visibilityReasons: ProjectVisibilityReason[];
+}
+
+export interface SaveProjectRequest {
+  name?: string | null;
+  projectType?: ProjectType | null;
+  shortDescription?: string | null;
+  description?: string | null;
+  cityId?: string | null;
+  districtId?: string | null;
+  neighborhoodId?: string | null;
+  address?: string | null;
+  latitude?: string | null;
+  longitude?: string | null;
+  constructionStatus?: ConstructionStatus | null;
+  startDate?: string | null;
+  deliveryDate?: string | null;
+  blockCount?: number | null;
+  amenities?: ProjectAmenity[];
+}
+
+export interface CreateProjectDraftRequest extends SaveProjectRequest {
+  /** Optional idempotency key for retries. */
+  clientRequestId?: string;
+}
+
+export interface SaveUnitTypeRequest {
+  name: string;
+  rooms: number;
+  livingRooms: number;
+  grossAreaMinM2?: string | null;
+  grossAreaMaxM2?: string | null;
+  netAreaMinM2?: string | null;
+  netAreaMaxM2?: string | null;
+  totalUnits: number;
+  availableUnits: number;
+  minPrice?: string | null;
+  maxPrice?: string | null;
+  description?: string | null;
+}
+
+export interface PublicProjectCard {
+  id: string;
+  name: string | null;
+  projectType: ProjectType | null;
+  constructionStatus: ConstructionStatus | null;
+  summary: string | null;
+  city: string | null;
+  district: string | null;
+  neighborhood: string | null;
+  deliveryDate: string | null;
+  totalUnits: number;
+  startingPrice: string | null;
+  currency: Currency;
+  roomOptions: string[];
+  coverImageUrl: string | null;
+  publishedAt: string | null;
+  isFavorite: boolean;
+  developer: {
+    slug: string;
+    displayName: string;
+    profileType: DeveloperProfileType;
+    logoUrl: string | null;
+  };
+}
+
+export interface PublicProjectDetail
+  extends Omit<
+    ProjectFields,
+    'moderationReason' | 'moderatedAt' | 'deletedAt' | 'updatedAt'
+  > {
+  isFavorite: boolean;
+  coverImageUrl: string | null;
+  images: ProjectImage[];
+  unitTypes: ProjectUnitType[];
+  developer: {
+    slug: string;
+    displayName: string;
+    profileType: DeveloperProfileType;
+    logoUrl: string | null;
+    phone: string;
+    email: string;
+    showWhatsapp: boolean;
+    city: string;
+    district: string;
+  };
+  propertyCount: number;
+}
+
+export interface PublicProjectListQuery extends PageQuery {
+  search?: string;
+  city?: string;
+  district?: string;
+  projectType?: ProjectType;
+  constructionStatus?: ConstructionStatus;
+  developerType?: DeveloperProfileType;
+  /** rooms and price range must match on the same unit type. */
+  rooms?: number;
+  minPrice?: string;
+  maxPrice?: string;
+  sort?: 'newest' | 'price_asc' | 'price_desc' | 'delivery_asc';
+}
+
+export interface AdminDeveloperUser {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  role: Role;
+  isActive: boolean;
+}
+
+export interface AdminDeveloperListItem {
+  id: string;
+  profileType: DeveloperProfileType;
+  slug: string;
+  displayName: string;
+  legalName: string;
+  phone: string;
+  email: string;
+  city: string;
+  district: string;
+  isActive: boolean;
+  createdAt: string;
+  logo: { fileId: string; url: string } | null;
+  user: AdminDeveloperUser;
+  projectCount: number;
+  propertyCount: number;
+}
+
+export interface AdminDeveloperDetail
+  extends Omit<DeveloperProfile, 'logoUrl' | 'coverUrl' | 'lockedFields'> {
+  userId: string;
+  user: AdminDeveloperUser & { phone: string | null; createdAt: string };
+  logo: { fileId: string; url: string } | null;
+  cover: { fileId: string; url: string } | null;
+  projectSummary: { total: number; publiclyVisible: number };
+  propertySummary: { total: number; publiclyVisible: number };
+  approvedApplications: {
+    userId: string;
+    status: 'APPROVED';
+    total: number;
+    listPath: string;
+  };
+  projectsPath: string;
+  propertiesPath: string;
+  managementEvents: PaginatedResponse<AuditLog>;
+}
+
+export interface AdminDeveloperListQuery extends PageQuery {
+  search?: string;
+  city?: string;
+  district?: string;
+  profileType?: DeveloperProfileType;
+  isActive?: 'true' | 'false';
+  userActive?: 'true' | 'false';
+  sort?: 'newest' | 'name_asc' | 'name_desc';
+}
+
+export interface AdminDeveloperCounts {
+  total: number;
+  active: number;
+  inactive: number;
+  userInactive: number;
+}
+
+export interface AdminCreatedSeries {
+  from: string;
+  to: string;
+  bucket: 'day' | 'month';
+  total: number;
+  points: AdminUserRegistrationPoint[];
+}
+
+export interface AdminDeveloperSummary extends AdminDeveloperCounts {
+  types: Record<DeveloperProfileType, AdminDeveloperCounts>;
+  projects: number;
+  properties: number;
+  /** Present only when createdFrom, createdTo and bucket are sent. */
+  created: AdminCreatedSeries | null;
+}
+
+export interface AdminDeveloperStatusRequest {
+  isActive: boolean;
+  reason: string;
+}
+
+export interface AdminProjectListItem extends ProjectFields {
+  publiclyVisible: boolean;
+  visibilityReasons: ProjectVisibilityReason[];
+  coverImage: { fileId: string; url: string } | null;
+  unitTypeCount: number;
+  imageCount: number;
+  propertyCount: number;
+  favoriteCount: number;
+  developer: {
+    id: string;
+    slug: string;
+    displayName: string;
+    profileType: DeveloperProfileType;
+    isActive: boolean;
+    user: AdminDeveloperUser;
+  };
+}
+
+export interface AdminProjectDetail extends AdminProjectListItem {
+  moderatedById: string | null;
+  images: Array<ProjectImage & { fileId: string }>;
+  unitTypes: ProjectUnitType[];
+  propertiesPath: string;
+  managementEvents: PaginatedResponse<AuditLog>;
+}
+
+export interface AdminProjectListQuery extends PageQuery {
+  search?: string;
+  status?: ProjectStatus;
+  moderationStatus?: ModerationStatus;
+  constructionStatus?: ConstructionStatus;
+  developerProfileId?: string;
+  developerType?: DeveloperProfileType;
+  cityId?: string;
+  publiclyVisible?: 'true' | 'false';
+  deleted?: 'true' | 'false';
+}
+
+export interface AdminProjectSummary {
+  total: number;
+  publiclyVisible: number;
+  deleted: number;
+  statuses: Record<ProjectStatus, number>;
+  moderation: Record<ModerationStatus, number>;
+  construction: Record<ConstructionStatus | 'UNSET', number>;
+  developerTypes: Record<DeveloperProfileType, number>;
+  created: AdminCreatedSeries | null;
+}
+
+export interface AdminProjectModerationRequest {
+  moderationStatus: ModerationStatus;
+  reason: string;
+}
+
+export interface AdminProjectModerationResult {
+  id: string;
+  status: ProjectStatus;
+  moderationStatus: ModerationStatus;
+  publiclyVisible: boolean;
+}
+
+export interface ProjectDeletionResult {
+  id: string;
+  deletedAt: string;
+  unlinkedProperties: number;
 }

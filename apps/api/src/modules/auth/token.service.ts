@@ -120,5 +120,8 @@ export class TokenService {
 }
 
 function isRole(value: unknown): value is Role {
-  return value === Role.USER || value === Role.AGENT || value === Role.ADMIN;
+  return (
+    typeof value === 'string' &&
+    (Object.values(Role) as string[]).includes(value)
+  );
 }

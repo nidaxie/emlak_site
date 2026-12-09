@@ -175,3 +175,82 @@ Auth sütunu:
 | GET    | `/admin/audit-logs` | Bearer | `ADMIN` | `AuditLogListQuery` | `PaginatedResponse<AdminAuditEntry>` | Salt okunur liste |
 | GET    | `/admin/audit-logs/summary` | Bearer | `ADMIN` | `AuditSummaryQuery` | `AuditSummary` | Kartlar ve işlem yoğunluğu |
 | GET    | `/admin/audit-logs/:id` | Bearer | `ADMIN` | UUID | `AdminAuditEntry` | Salt okunur detay |
+
+## FAZ 4B.1: Profesyonel başvurular
+
+Mevcut `/agent-applications` ve `/admin/agent-applications` yolları aynen çalışır. Aynı controller `/professional-applications` ve `/admin/professional-applications` takma adlarıyla da yanıt verir. `applicationType` gönderilmezse `AGENT` kabul edilir.
+
+| Method | Path | Auth | Role | Request | Response | Purpose |
+| ------ | ---- | ---- | ---- | ------- | -------- | ------- |
+| POST | `/professional-applications` | Bearer | `USER` | `CreateAgentApplicationRequest` (`applicationType`, `contractorLicenseNumber`) | `AgentApplication`, 201 | Taslak başvuru |
+| PATCH | `/professional-applications/me` | Bearer | Aktif hesap | `UpdateAgentApplicationRequest` | `AgentApplication` | Taslak veya reddedilmiş başvuruyu düzenler |
+| DELETE | `/professional-applications/me` | Bearer | `USER` | — | silme sonucu | Yalnız `DRAFT` iptal edilir. `PENDING` 409 döner |
+| POST | `/professional-applications/me/documents` | Bearer | `USER` | multipart `file`, `documentType` | belge | Türe göre zorunlu belge |
+| POST | `/professional-applications/me/submit` | Bearer | `USER` | — | `AgentApplication` | `DRAFT` → `PENDING`. Eksik belge 400 ve `missingTypes` |
+| GET | `/admin/professional-applications` | Bearer | `ADMIN` | `applicationType` dahil liste sorgusu | sayfalı liste | Tür filtresi |
+| GET | `/admin/professional-applications/summary` | Bearer | `ADMIN` | `applicationType` | özet ve `types` | Türe göre sayaç |
+| POST | `/admin/professional-applications/:id/approve` | Bearer | `ADMIN` | — | onay sonucu | Tek transaction: rol, profil (`AgentProfile` veya `DeveloperProfile`), audit |
+| POST | `/admin/professional-applications/:id/reject` | Bearer | `ADMIN` | `reason` | ret sonucu | Ret |
+
+Vergi/T.C. numarası yalnız biçim olarak doğrulanır (10 veya 11 hane). Yanıtlarda ve audit kayıtlarında açık değeri dönmez.
+
+## FAZ 4B.1: Müteahhit / inşaat firması profili
+
+`developer` rolleri: `CONTRACTOR`, `CONSTRUCTION_COMPANY`.
+
+| Method | Path | Auth | Role | Request | Response | Purpose |
+| ------ | ---- | ---- | ---- | ------- | -------- | ------- |
+| GET | `/developers/me` | Bearer | developer | — | `DeveloperProfile` | Kendi profili |
+| PATCH | `/developers/me` | Bearer | developer | `UpdateDeveloperProfileRequest` | `DeveloperProfile` | Kilitli alanlar (unvan, vergi no, belge no) değişmez |
+| GET | `/developers/me/files/:fileId` | Bearer | developer | — | binary | Kendi logo/kapak dosyası |
+| POST / DELETE | `/developers/me/logo`, `/developers/me/cover` | Bearer | developer | multipart `file` | `DeveloperProfile` | Görsel. Yanlış MIME 415 |
+| GET | `/developers/me/showcase` | Bearer | developer | — | vitrin | İlan ve proje vitrini |
+| PUT | `/developers/me/showcase/properties`, `/developers/me/showcase/projects` | Bearer | developer | id listesi | vitrin | En fazla 4 öğe, yalnız kendi yayındaki içerikleri |
+| DELETE | `/developers/me/showcase/properties/:propertyId`, `/developers/me/showcase/projects/:projectId` | Bearer | developer | — | vitrin | Vitrinden çıkarır |
+| GET | `/developers` | Yok | — | `search`, `city`, `district`, `profileType`, `sort` (`newest`, `name_asc`, `name_desc`) | sayfalı liste | Public liste |
+| GET | `/developers/:slug` | Yok | — | — | public profil | Profil ve hesap aktif değilse 404 |
+| GET | `/developers/:slug/properties`, `/developers/:slug/projects`, `/developers/:slug/showcase` | Opsiyonel | — | sayfa | public liste | Yalnız public görünür içerik |
+| GET | `/admin/developers` | Bearer | `ADMIN` | `search`, `city`, `profileType`, `isActive`, `userActive` | sayfalı liste | Yönetim listesi |
+| GET | `/admin/developers/summary` | Bearer | `ADMIN` | — | özet | Sayaçlar |
+| GET | `/admin/developers/:id` | Bearer | `ADMIN` | — | detay ve `managementEvents` | Yönetim detayı |
+| GET | `/admin/developers/:id/files/:fileId` | Bearer | `ADMIN` | — | binary | Logo/kapak |
+| PATCH | `/admin/developers/:id/status` | Bearer | `ADMIN` | `isActive`, `reason` | `ActiveStatusResponse` | Askıya alma profil, proje ve ilanları public görünümden çıkarır. Audit yazar |
+
+## FAZ 4B.1: Konut projeleri
+
+| Method | Path | Auth | Role | Request | Response | Purpose |
+| ------ | ---- | ---- | ---- | ------- | -------- | ------- |
+| POST | `/projects` | Bearer | developer | `SaveProjectRequest` | proje, 201 | Taslak (yalnız ad zorunlu) |
+| GET | `/projects/me`, `/projects/me/summary`, `/projects/me/:id` | Bearer | developer | `status`, `moderationStatus`, `constructionStatus`, `search` | liste / özet / detay | Kendi projeleri |
+| GET | `/projects/me/files/:fileId` | Bearer | developer | — | binary | Kendi galeri ve kat planı dosyası |
+| PATCH | `/projects/:id` | Bearer | developer | `SaveProjectRequest` | proje | Düzenleme |
+| POST | `/projects/:id/publish` | Bearer | developer | — | proje | Eksik alan 400 ve mesaj dizisi. Yayındaysa idempotent |
+| PATCH | `/projects/:id/status` | Bearer | developer | `status` (`ACTIVE`, `INACTIVE`) | proje | Yayın durumu |
+| DELETE | `/projects/:id` | Bearer | developer | — | `ProjectDeletionResult` | Soft delete. Bağlı ilanların `projectId` alanı boşaltılır |
+| POST / PATCH / DELETE | `/projects/:id/unit-types`, `/projects/:id/unit-types/:unitTypeId`, `PUT /projects/:id/unit-types/order` | Bearer | developer | `UnitTypeRequest` | proje | Konut tipleri. Toplam ve fiyat aralığı türetilir |
+| POST / DELETE | `/projects/:id/unit-types/:unitTypeId/floor-plans[/:planId]` | Bearer | developer | multipart `file` | proje | Kat planı |
+| POST / PATCH / DELETE | `/projects/:id/images`, `/projects/:id/images/order`, `/projects/:id/images/:imageId/cover`, `/projects/:id/images/:imageId` | Bearer | developer | multipart `file` / sıra | proje | Galeri, en fazla 20 |
+| GET | `/projects` | Opsiyonel | — | `search`, `city`, `district`, `projectType`, `constructionStatus`, `developerType`, `rooms`, `minPrice`, `maxPrice`, `sort` (`newest`, `price_asc`, `price_desc`, `delivery_asc`) | sayfalı liste | Public liste. Fiyat sıralamasında fiyatsızlar sonda |
+| GET | `/projects/:id` | Opsiyonel | — | — | public detay | Görünür değilse 404 |
+| GET | `/projects/:id/properties` | Opsiyonel | — | sayfa | ilan listesi | Projeye bağlı public ilanlar |
+| GET / POST / DELETE | `/favorites/projects[/:projectId]` | Bearer | Aktif hesap | — | favori | Idempotent proje favorisi |
+| GET | `/admin/projects`, `/admin/projects/summary`, `/admin/projects/:id` | Bearer | `ADMIN` | `status`, `moderationStatus`, `constructionStatus`, `developerProfileId`, `developerType`, `cityId`, `publiclyVisible`, `deleted`, `search` | liste / özet / detay | Yönetim |
+| GET | `/admin/projects/:id/files/:fileId` | Bearer | `ADMIN` | — | binary | Galeri ve kat planı |
+| PATCH | `/admin/projects/:id/moderation` | Bearer | `ADMIN` | `moderationStatus`, `reason` | moderasyon sonucu | Aynı durum tekrar gönderilirse audit yazılmaz |
+| DELETE | `/admin/projects/:id` | Bearer | `ADMIN` | `reason` | `ProjectDeletionResult` | Gerekçeli soft delete |
+
+Yayın, inşaat ve moderasyon durumları birbirinden bağımsızdır. Public görünürlük tek predicate ile hesaplanır: proje `ACTIVE`, moderasyon `ALLOWED`, silinmemiş, profil ve hesap aktif.
+
+## FAZ 4B.1: Müteahhit / firma ilanları
+
+`/developer-properties` yolları `/properties/me` ile aynı Property servislerini kullanır. Role `CONTRACTOR` veya `CONSTRUCTION_COMPANY` gerekir.
+
+| Method | Path | Request | Purpose |
+| ------ | ---- | ------- | ------- |
+| POST | `/developer-properties` | ilan taslağı ve isteğe bağlı `projectId` | `projectId` aynı profile ait, silinmemiş bir proje olmalı |
+| GET | `/developer-properties/me`, `/me/summary`, `/me/:id`, `/me/files/:fileId` | — | Kendi ilanları |
+| PATCH / DELETE | `/developer-properties/:id` | — | Düzenleme, soft delete |
+| POST / PATCH | `/developer-properties/:id/publish`, `/:id/status` | — | Yayın |
+| POST / PATCH / DELETE | `/developer-properties/:id/images...` | — | Fotoğraflar |
+
+Public `GET /properties` yeni `sellerType` filtresi alır: `INDIVIDUAL`, `AGENT`, `CONTRACTOR`, `CONSTRUCTION_COMPANY`. `GET /admin/properties` `sellerType=DEVELOPER`, `developerProfileId`, `developerUserId`, `developerProfileType` ve `projectId` filtrelerini alır. `GET /admin/users` rol filtresi yeni rolleri kabul eder.

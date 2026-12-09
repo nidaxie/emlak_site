@@ -16,6 +16,7 @@ import {
   reasonLabel,
 } from '@/components/admin/admin-property-copy';
 import { formatUtcDate } from '@/components/admin/utc-range';
+import { developerTypeLabel } from '@/components/admin/professional-labels';
 import { area, EmptyState, ErrorState, money } from '@/components/market-ui';
 import {
   Dialog,
@@ -147,7 +148,7 @@ export function AdminPropertyDetailPanel() {
       </Link>
       <header className="surface grid min-w-0 gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
         <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">{item.sellerType === 'AGENT' ? 'Profesyonel ilan' : 'Bireysel ilan'}</p>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">{item.sellerType === 'AGENT' ? 'Profesyonel ilan' : item.sellerType === 'DEVELOPER' ? 'Müteahhit / firma ilanı' : 'Bireysel ilan'}</p>
           <h2 className="mt-1 break-words font-display text-3xl font-extrabold text-[#1F2933]">{item.title?.trim() || 'Başlık yok'}</h2>
           <p className="mt-1 break-all text-xs text-[#4B5563]">İlan kimliği: {item.id}</p>
           <p className="mt-2 text-sm text-[#4B5563]">Oluşturulma: {formatUtcDate(item.createdAt)}</p>
@@ -338,6 +339,29 @@ function Gallery({
 }
 
 function OwnerCard({ property }: { property: AdminPropertyDetail }) {
+  if (property.sellerType === 'DEVELOPER' && property.developer) {
+    const developer = property.developer;
+    return (
+      <section className="surface grid gap-2 p-4" data-testid="card-admin-property-developer">
+        <h3 className="font-display text-lg font-bold">İlan sahibi</h3>
+        <p className="break-words font-semibold">{developer.displayName}</p>
+        <p className="text-sm text-[#4B5563]">{developerTypeLabel[developer.profileType]} · {developer.isActive ? 'Profil aktif' : 'Profil askıda'}</p>
+        <p className="break-words text-sm">{named(developer.user)} · {developer.user.isActive ? 'Hesap aktif' : 'Hesap pasif'}</p>
+        {developer.user.email && <p className="break-words text-sm text-[#4B5563]">Kullanıcı: {developer.user.email}</p>}
+        {property.project && (
+          <p className="break-words text-sm text-[#4B5563]">
+            Bağlı proje: {property.project.deleted
+              ? `${property.project.name ?? 'Adsız proje'} (silinmiş)`
+              : <Link className="font-semibold text-primary" href={`/admin/projeler/${property.project.id}`}>{property.project.name ?? 'Adsız proje'}</Link>}
+          </p>
+        )}
+        <Link className="text-sm font-semibold text-primary" href={`/admin/muteahhitler/${developer.id}`}>Müteahhit / firma detayı</Link>
+        <Link className="text-sm font-semibold text-primary" href={`/admin/kullanicilar/${developer.user.id}`}>Bağlı kullanıcı</Link>
+        <Link className="text-sm font-semibold text-primary" href={`/admin/ilanlar?developerProfileId=${developer.id}`}>Diğer ilanları</Link>
+      </section>
+    );
+  }
+
   if (property.sellerType === 'AGENT' && property.agent) {
     const agent = property.agent;
     return (

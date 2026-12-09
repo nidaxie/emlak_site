@@ -24,3 +24,28 @@ export function adminAgentLogoUrl(
 export function userOwnedFileUrl(fileId: string | null | undefined) {
   return fileId ? `/api/v1/user-properties/me/files/${fileId}` : null;
 }
+
+export function developerOwnedFileUrl(fileId: string | null | undefined) {
+  return fileId ? `/api/v1/developer-properties/me/files/${fileId}` : null;
+}
+
+export function developerOwnedLogoUrl(fileId: string | null | undefined) {
+  return fileId ? `/api/v1/developers/me/files/${fileId}` : null;
+}
+
+export function adminDeveloperFileUrl(
+  profileId: string,
+  fileId: string | null | undefined,
+) {
+  return fileId
+    ? `/api/v1/admin/developers/${profileId}/files/${fileId}`
+    : null;
+}
+
+export function developerProjectFileUrl(fileId: string | null | undefined) {
+  return fileId ? `/api/v1/projects/me/files/${fileId}` : null;
+}
+
+export function adminProjectFileUrl(projectId: string, fileId: string) {
+  return `/api/v1/admin/projects/${projectId}/files/${fileId}`;
+}

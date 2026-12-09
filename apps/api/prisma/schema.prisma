@@ -12,6 +12,8 @@ enum Role {
   USER
   AGENT
   ADMIN
+  CONTRACTOR
+  CONSTRUCTION_COMPANY
 }
 
 enum ApplicationStatus {
@@ -19,6 +21,19 @@ enum ApplicationStatus {
   PENDING
   APPROVED
   REJECTED
+}
+
+// One shared application table serves the three professional account types.
+// Existing rows were backfilled as AGENT by the column default.
+enum ProfessionalApplicationType {
+  AGENT
+  CONTRACTOR
+  CONSTRUCTION_COMPANY
+}
+
+enum DeveloperProfileType {
+  CONTRACTOR
+  CONSTRUCTION_COMPANY
 }
 
 model User {
@@ -39,7 +54,9 @@ model User {
   agentApplications    AgentApplication[] @relation("UserApplications")
   reviewedApplications AgentApplication[] @relation("ApplicationReviewer")
   agentProfile         AgentProfile?
+  developerProfile     DeveloperProfile?
   favorites            Favorite[]
+  projectFavorites     ProjectFavorite[]
   ownedProperties      Property[]         @relation("IndividualPropertyOwner")
 
   @@map("users")
@@ -64,10 +81,15 @@ model AuthSession {
 // One PENDING row per user, and one open DRAFT or PENDING row per user,
 // are partial unique indexes in SQL. Prisma cannot express those predicates.
 // submittedAt stays null while the row is DRAFT and is set when it is submitted.
+// applicationType picks the required fields and documents. For CONTRACTOR,
+// companyName is null and authorizedFirstName/LastName hold the contractor's
+// own first and last name. A SQL check ties companyName to the type.
 model AgentApplication {
-  id                  String                     @id @default(uuid()) @db.Uuid
-  userId              String                     @db.Uuid
-  companyName         String
+  id                      String                      @id @default(uuid()) @db.Uuid
+  userId                  String                      @db.Uuid
+  applicationType         ProfessionalApplicationType @default(AGENT)
+  contractorLicenseNumber String?                     @db.VarChar(50)
+  companyName             String?
   authorizedFirstName String
   authorizedLastName  String
   phone               String
@@ -91,7 +113,46 @@ model AgentApplication {
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([reviewedById])
+  @@index([applicationType, status])
   @@map("agent_applications")
+}
+
+// Shared public publisher profile for CONTRACTOR and CONSTRUCTION_COMPANY
+// accounts. legalName, taxNumber, contractorLicenseNumber, profileType, slug,
+// city and district are locked after admin approval.
+model DeveloperProfile {
+  id                      String                     @id @default(uuid()) @db.Uuid
+  userId                  String                     @unique @db.Uuid
+  profileType             DeveloperProfileType
+  slug                    String                     @unique
+  displayName             String
+  legalName               String
+  phone                   String
+  email                   String
+  taxNumber               String
+  contractorLicenseNumber String                     @db.VarChar(50)
+  city                    String
+  district                String
+  address                 String
+  description             String?
+  showcaseDescription     String?                    @db.VarChar(180)
+  showWhatsapp            Boolean                    @default(false)
+  logoFileId              String?                    @unique @db.Uuid
+  coverFileId             String?                    @unique @db.Uuid
+  isActive                Boolean                    @default(true)
+  createdAt               DateTime                   @default(now())
+  updatedAt               DateTime                   @updatedAt
+  user                    User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logoFile                StoredFile?                @relation("DeveloperLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  coverFile               StoredFile?                @relation("DeveloperCover", fields: [coverFileId], references: [id], onDelete: SetNull)
+  projects                Project[]
+  properties              Property[]
+  showcaseProperties      DeveloperShowcaseProperty[]
+  showcaseProjects        DeveloperShowcaseProject[]
+
+  @@index([isActive, createdAt])
+  @@index([profileType, isActive])
+  @@map("developer_profiles")
 }
 
 model AgentProfile {
@@ -165,18 +226,24 @@ enum Currency {
 enum PropertySellerType {
   INDIVIDUAL
   AGENT
+  DEVELOPER
 }
 
 // Latitude and longitude are the write model. A database trigger copies them
 // into location, a geography(Point, 4326) column, on every insert and update.
-// Ownership is a SQL check constraint, not only application code:
-// INDIVIDUAL => ownerUserId IS NOT NULL AND agentProfileId IS NULL
-// AGENT => agentProfileId IS NOT NULL AND ownerUserId IS NULL
+// Ownership is a SQL check constraint, not only application code. Exactly one
+// owner column is set and it matches sellerType:
+// INDIVIDUAL => ownerUserId, AGENT => agentProfileId,
+// DEVELOPER => developerProfileId.
+// projectId is allowed only for DEVELOPER rows, and the composite foreign key
+// (projectId, developerProfileId) keeps the project inside the same profile.
 model Property {
-  id                String             @id @default(uuid()) @db.Uuid
-  sellerType        PropertySellerType
-  ownerUserId       String?            @db.Uuid
-  agentProfileId    String?            @db.Uuid
+  id                 String             @id @default(uuid()) @db.Uuid
+  sellerType         PropertySellerType
+  ownerUserId        String?            @db.Uuid
+  agentProfileId     String?            @db.Uuid
+  developerProfileId String?            @db.Uuid
+  projectId          String?            @db.Uuid
   title             String?
   description       String?
   listingType       ListingType?
@@ -214,14 +281,19 @@ model Property {
   deletedAt         DateTime?
   ownerUser         User?               @relation("IndividualPropertyOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   agentProfile      AgentProfile?       @relation(fields: [agentProfileId], references: [id], onDelete: Cascade)
+  developerProfile  DeveloperProfile?   @relation(fields: [developerProfileId], references: [id], onDelete: Cascade)
+  project           Project?            @relation(fields: [projectId, developerProfileId], references: [id, developerProfileId], onDelete: NoAction, onUpdate: NoAction, map: "properties_projectId_developerProfileId_fkey")
   city              City?               @relation(fields: [cityId], references: [id], onDelete: Restrict)
   district          District?           @relation(fields: [districtId], references: [id], onDelete: Restrict)
   neighborhood      Neighborhood?       @relation(fields: [neighborhoodId], references: [id], onDelete: Restrict)
   images            PropertyImage[]
   favorites         Favorite[]
   showcaseEntries   AgentShowcaseProperty[]
+  developerShowcaseEntries DeveloperShowcaseProperty[]
 
   @@index([agentProfileId, createdAt])
+  @@index([developerProfileId, createdAt])
+  @@index([projectId])
   @@index([ownerUserId, deletedAt])
   @@index([sellerType, status, deletedAt])
   @@index([moderationStatus, deletedAt])
@@ -245,11 +317,23 @@ enum FileCategory {
   AGENT_TAX_DOCUMENT
   AGENT_AUTHORIZATION_DOCUMENT
   PROPERTY_IMAGE
+  DEVELOPER_LOGO
+  DEVELOPER_COVER
+  PROJECT_IMAGE
+  PROJECT_FLOOR_PLAN
 }
 
+// TAX_CERTIFICATE: Vergi Levhası (every type).
+// AUTHORIZATION_CERTIFICATE: Taşınmaz Ticareti Yetki Belgesi (AGENT).
+// CONTRACTOR_AUTHORIZATION_CERTIFICATE: Yapı Müteahhitliği Yetki Belgesi
+// sorgulama çıktısı (CONTRACTOR, CONSTRUCTION_COMPANY).
+// SIGNATURE_CIRCULAR: İmza Sirküleri veya Temsil Yetki Belgesi
+// (CONSTRUCTION_COMPANY).
 enum AgentDocumentType {
   TAX_CERTIFICATE
   AUTHORIZATION_CERTIFICATE
+  CONTRACTOR_AUTHORIZATION_CERTIFICATE
+  SIGNATURE_CIRCULAR
 }
 
 enum AuditAction {
@@ -266,6 +350,12 @@ enum AuditAction {
   AGENT_DOCUMENT_UPLOADED
   AGENT_DOCUMENT_REPLACED
   PROPERTY_IMAGE_DELETED_BY_ADMIN
+  DEVELOPER_PROFILE_CREATED
+  DEVELOPER_PROFILE_ACTIVATED
+  DEVELOPER_PROFILE_DEACTIVATED
+  PROJECT_MODERATION_BLOCKED
+  PROJECT_MODERATION_ALLOWED
+  PROJECT_DELETED_BY_ADMIN
 }
 
 model StoredFile {
@@ -280,8 +370,12 @@ model StoredFile {
   deletedAt    DateTime?
   logoProfile  AgentProfile? @relation("AgentLogo")
   coverProfile AgentProfile? @relation("AgentCover")
+  developerLogoProfile  DeveloperProfile? @relation("DeveloperLogo")
+  developerCoverProfile DeveloperProfile? @relation("DeveloperCover")
   documents    AgentApplicationDocument[]
   images       PropertyImage[]
+  projectImages ProjectImage[]
+  floorPlans    ProjectFloorPlan[]
 
   @@index([category])
   @@map("stored_files")
@@ -342,6 +436,7 @@ model City {
   code       String?    @unique
   districts  District[]
   properties Property[]
+  projects   Project[]
 
   @@map("cities")
 }
@@ -353,6 +448,7 @@ model District {
   city          City           @relation(fields: [cityId], references: [id], onDelete: Restrict)
   neighborhoods Neighborhood[]
   properties    Property[]
+  projects      Project[]
 
   @@unique([cityId, name])
   @@index([cityId])
@@ -365,6 +461,7 @@ model Neighborhood {
   name       String
   district   District   @relation(fields: [districtId], references: [id], onDelete: Restrict)
   properties Property[]
+  projects   Project[]
 
   pois         NeighborhoodPoi[]
   demographics NeighborhoodDemographic[]
@@ -407,6 +504,197 @@ model Favorite {
   @@unique([userId, propertyId])
   @@index([userId, createdAt])
   @@map("favorites")
+}
+
+// YUVA housing projects (FAZ 4B.1)
+
+enum ProjectStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+}
+
+enum ConstructionStatus {
+  PLANNED
+  UNDER_CONSTRUCTION
+  COMPLETED
+}
+
+enum ProjectType {
+  RESIDENTIAL_PROJECT
+  RESIDENCE
+  VILLA_PROJECT
+  MIXED_USE
+}
+
+// Publisher declaration, not an external environmental analysis.
+enum ProjectAmenity {
+  OPEN_PARKING
+  CLOSED_PARKING
+  SECURITY
+  SWIMMING_POOL
+  GYM
+  PLAYGROUND
+  GREEN_AREA
+  ELEVATOR
+  SOCIAL_FACILITY
+  WALKING_TRACK
+}
+
+// Publication, construction and moderation states are independent.
+// totalUnits and startingPrice are derived from the unit types by the service
+// in the same transaction that changes them.
+// Drafts may omit publish fields; a SQL check requires them outside DRAFT.
+model Project {
+  id                 String             @id @default(uuid()) @db.Uuid
+  developerProfileId String             @db.Uuid
+  name               String?
+  projectType        ProjectType?
+  shortDescription   String?            @db.VarChar(180)
+  description        String?
+  cityId             String?            @db.Uuid
+  districtId         String?            @db.Uuid
+  neighborhoodId     String?            @db.Uuid
+  address            String?
+  latitude           Decimal?           @db.Decimal(9, 6)
+  longitude          Decimal?           @db.Decimal(9, 6)
+  status             ProjectStatus      @default(DRAFT)
+  constructionStatus ConstructionStatus?
+  moderationStatus   ModerationStatus   @default(ALLOWED)
+  moderationReason   String?
+  moderatedAt        DateTime?
+  moderatedById      String?            @db.Uuid
+  startDate          DateTime?          @db.Date
+  deliveryDate       DateTime?          @db.Date
+  blockCount         Int?
+  totalUnits         Int                @default(0)
+  startingPrice      Decimal?           @db.Decimal(14, 2)
+  currency           Currency           @default(TRY)
+  amenities          ProjectAmenity[]   @default([])
+  clientRequestId    String?            @db.Uuid
+  publishedAt        DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  deletedAt          DateTime?
+  developerProfile   DeveloperProfile   @relation(fields: [developerProfileId], references: [id], onDelete: Cascade)
+  city               City?              @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  district           District?          @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  neighborhood       Neighborhood?      @relation(fields: [neighborhoodId], references: [id], onDelete: Restrict)
+  unitTypes          ProjectUnitType[]
+  images             ProjectImage[]
+  properties         Property[]
+  favorites          ProjectFavorite[]
+  showcaseEntries    DeveloperShowcaseProject[]
+
+  @@unique([id, developerProfileId])
+  @@index([developerProfileId, deletedAt])
+  @@index([status, moderationStatus, deletedAt])
+  @@index([cityId, districtId])
+  @@index([startingPrice])
+  @@index([createdAt])
+  @@map("projects")
+}
+
+model ProjectUnitType {
+  id             String             @id @default(uuid()) @db.Uuid
+  projectId      String             @db.Uuid
+  name           String             @db.VarChar(120)
+  rooms          Int
+  livingRooms    Int
+  grossAreaMinM2 Decimal?           @db.Decimal(10, 2)
+  grossAreaMaxM2 Decimal?           @db.Decimal(10, 2)
+  netAreaMinM2   Decimal?           @db.Decimal(10, 2)
+  netAreaMaxM2   Decimal?           @db.Decimal(10, 2)
+  totalUnits     Int
+  availableUnits Int
+  minPrice       Decimal?           @db.Decimal(14, 2)
+  maxPrice       Decimal?           @db.Decimal(14, 2)
+  currency       Currency           @default(TRY)
+  description    String?            @db.VarChar(1000)
+  sortOrder      Int
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  project        Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  floorPlans     ProjectFloorPlan[]
+
+  @@index([projectId, sortOrder])
+  @@index([rooms, minPrice])
+  @@map("project_unit_types")
+}
+
+// One live cover per project is a partial unique index in SQL.
+model ProjectImage {
+  id            String     @id @default(uuid()) @db.Uuid
+  projectId     String     @db.Uuid
+  fileId        String     @unique @db.Uuid
+  sortOrder     Int
+  isCover       Boolean    @default(false)
+  clientImageId String?    @db.Uuid
+  createdAt     DateTime   @default(now())
+  deletedAt     DateTime?
+  project       Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  file          StoredFile @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, sortOrder])
+  @@map("project_images")
+}
+
+model ProjectFloorPlan {
+  id            String          @id @default(uuid()) @db.Uuid
+  unitTypeId    String          @db.Uuid
+  fileId        String          @unique @db.Uuid
+  sortOrder     Int
+  clientImageId String?         @db.Uuid
+  createdAt     DateTime        @default(now())
+  deletedAt     DateTime?
+  unitType      ProjectUnitType @relation(fields: [unitTypeId], references: [id], onDelete: Cascade)
+  file          StoredFile      @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([unitTypeId, sortOrder])
+  @@map("project_floor_plans")
+}
+
+model DeveloperShowcaseProperty {
+  id                 String           @id @default(uuid()) @db.Uuid
+  developerProfileId String           @db.Uuid
+  propertyId         String           @db.Uuid
+  sortOrder          Int
+  createdAt          DateTime         @default(now())
+  developerProfile   DeveloperProfile @relation(fields: [developerProfileId], references: [id], onDelete: Cascade)
+  property           Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([developerProfileId, propertyId])
+  @@unique([developerProfileId, sortOrder])
+  @@index([propertyId])
+  @@map("developer_showcase_properties")
+}
+
+model DeveloperShowcaseProject {
+  id                 String           @id @default(uuid()) @db.Uuid
+  developerProfileId String           @db.Uuid
+  projectId          String           @db.Uuid
+  sortOrder          Int
+  createdAt          DateTime         @default(now())
+  developerProfile   DeveloperProfile @relation(fields: [developerProfileId], references: [id], onDelete: Cascade)
+  project            Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([developerProfileId, projectId])
+  @@unique([developerProfileId, sortOrder])
+  @@index([projectId])
+  @@map("developer_showcase_projects")
+}
+
+model ProjectFavorite {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  projectId String   @db.Uuid
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, projectId])
+  @@index([userId, createdAt])
+  @@map("project_favorites")
 }
 
 // YUVA Neighborhood Intelligence

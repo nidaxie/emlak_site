@@ -700,9 +700,16 @@ describe('Admin properties (e2e)', () => {
     expect(numberOf(moderation.ALLOWED) + numberOf(moderation.BLOCKED)).toBe(
       numberOf(body.total),
     );
-    expect(numberOf(sellers.INDIVIDUAL) + numberOf(sellers.AGENT)).toBe(
-      numberOf(body.total),
-    );
+    expect(Object.keys(sellers).sort()).toEqual([
+      'AGENT',
+      'DEVELOPER',
+      'INDIVIDUAL',
+    ]);
+    expect(
+      numberOf(sellers.INDIVIDUAL) +
+        numberOf(sellers.AGENT) +
+        numberOf(sellers.DEVELOPER),
+    ).toBe(numberOf(body.total));
     expect(numberOf(listings.SALE) + numberOf(listings.RENT)).toBe(
       numberOf(body.total),
     );
