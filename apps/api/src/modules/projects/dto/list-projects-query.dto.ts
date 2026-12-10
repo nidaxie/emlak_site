@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsEnum,
   IsIn,
   IsInt,
@@ -16,6 +17,7 @@ import {
   ConstructionStatus,
   DeveloperProfileType,
   ModerationStatus,
+  ProjectAmenity,
   ProjectStatus,
   ProjectType,
 } from '../../../generated/prisma/enums';
@@ -28,6 +30,7 @@ const trimmedOrUndefined = ({ value }: { value: unknown }) => {
 
 export const publicProjectSorts = [
   'newest',
+  'oldest',
   'price_asc',
   'price_desc',
   'delivery_asc',
@@ -70,8 +73,28 @@ export class ListPublicProjectsQueryDto extends PageQuery {
   district?: string;
 
   @IsOptional()
+  @Transform(trimmedOrUndefined)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  neighborhood?: string;
+
+  @IsOptional()
   @IsEnum(ProjectType)
   projectType?: ProjectType;
+
+  // Comma-separated or repeated; a project must declare every amenity.
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    const list = (Array.isArray(value) ? value : [value])
+      .flatMap((item) => (typeof item === 'string' ? item.split(',') : []))
+      .map((item) => item.trim())
+      .filter(Boolean);
+    return list.length > 0 ? [...new Set(list)] : undefined;
+  })
+  @ArrayMaxSize(20)
+  @IsEnum(ProjectAmenity, { each: true })
+  amenities?: ProjectAmenity[];
 
   @IsOptional()
   @IsEnum(ConstructionStatus)
@@ -122,6 +145,18 @@ export class ListOwnProjectsQueryDto extends PageQuery {
   @IsOptional()
   @IsEnum(ConstructionStatus)
   constructionStatus?: ConstructionStatus;
+
+  @IsOptional()
+  @IsUUID()
+  cityId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  districtId?: string;
+
+  @IsOptional()
+  @IsIn(['newest', 'oldest'])
+  sort?: 'newest' | 'oldest';
 }
 
 export class ListAdminProjectsQueryDto extends ListOwnProjectsQueryDto {
@@ -132,10 +167,6 @@ export class ListAdminProjectsQueryDto extends ListOwnProjectsQueryDto {
   @IsOptional()
   @IsEnum(DeveloperProfileType)
   developerType?: DeveloperProfileType;
-
-  @IsOptional()
-  @IsUUID()
-  cityId?: string;
 
   @IsOptional()
   @IsIn(['true', 'false'])

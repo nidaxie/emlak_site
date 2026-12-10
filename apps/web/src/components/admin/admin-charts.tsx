@@ -4,6 +4,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Legend,
   Line,
   LineChart,
   Pie,
@@ -190,7 +191,8 @@ export function DonutChart({
 
   return (
     <div className="grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)] sm:items-center">
-      <div className="relative mx-auto h-44 w-44">
+      {/* The list next to the chart carries the same numbers for assistive tech. */}
+      <div className="relative mx-auto h-44 w-44" aria-hidden="true">
         {drawn.length === 0 ? (
           <div className="grid h-full place-items-center rounded-full border border-dashed border-[#9CA3AF] text-sm text-[#4B5563]">
             Veri yok
@@ -206,6 +208,7 @@ export function DonutChart({
                 outerRadius={74}
                 paddingAngle={2}
                 stroke="#fff"
+                rootTabIndex={-1}
               >
                 {drawn.map((slice) => (
                   <Cell key={slice.key} fill={slice.color} />
@@ -421,15 +424,21 @@ export function PlatformTrendChart({
   );
 }
 
+type RegistrationBar = { key: string; name: string; color: string };
+
+/** Bar chart of new records per bucket; `bars` draws several series side by side. */
 export function RegistrationChart({
   points,
   seriesName = 'Yeni kayıt',
+  bars,
 }: {
-  points: Array<{ label: string; count: number }>;
+  points: Array<{ label: string; count?: number } & Record<string, number | string | undefined>>;
   seriesName?: string;
+  bars?: RegistrationBar[];
 }) {
+  const drawn = bars ?? [{ key: 'count', name: seriesName, color: adminPalette.info }];
   return (
-    <div className="h-56">
+    <div className={bars ? 'h-64' : 'h-56'}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={points} margin={{ left: 0, right: 8, top: 8 }}>
           <CartesianGrid vertical={false} stroke="#E5E7EB" />
@@ -439,8 +448,17 @@ export function RegistrationChart({
             tick={{ fill: adminPalette.neutralText, fontSize: 11 }}
           />
           <YAxis allowDecimals={false} width={32} tick={{ fill: adminPalette.neutralText, fontSize: 12 }} />
-          <Tooltip formatter={(value) => [typeof value === 'number' ? value : 0, seriesName]} />
-          <Bar dataKey="count" name={seriesName} fill={adminPalette.info} radius={[4, 4, 0, 0]} />
+          {bars ? (
+            <>
+              <Tooltip />
+              <Legend wrapperStyle={{ fontSize: 12, color: adminPalette.neutralText }} />
+            </>
+          ) : (
+            <Tooltip formatter={(value) => [typeof value === 'number' ? value : 0, seriesName]} />
+          )}
+          {drawn.map((bar) => (
+            <Bar key={bar.key} dataKey={bar.key} name={bar.name} fill={bar.color} radius={[4, 4, 0, 0]} />
+          ))}
         </BarChart>
       </ResponsiveContainer>
     </div>

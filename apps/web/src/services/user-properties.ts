@@ -16,25 +16,26 @@ import type {
   UserPropertyRecord,
 } from '@/types/api';
 
-function assertApiMode() {
+function assertApiMode(base = '/user-properties') {
   if (isMockDataEnabled) {
     throw new ApiRequestError(400, {
       statusCode: 400,
       message: 'Bu özellik gerçek API bağlantısı gerektirir.',
       error: 'Bad Request',
       timestamp: new Date().toISOString(),
-      path: '/api/v1/user-properties',
+      path: `/api/v1${base}`,
     });
   }
 }
 
-export const userPropertiesService = {
+/** Owner listing endpoints; `/developer-properties` mirrors `/user-properties`. */
+export const ownerPropertiesService = (base: string) => ({
   createUserProperty: (
     data: Partial<CreatePropertyRequest> & { clientRequestId?: string },
   ): Promise<UserPropertyRecord> => {
-    assertApiMode();
+    assertApiMode(base);
     return request<UserPropertyRecord>(
-      '/user-properties',
+      base,
       {
         method: 'POST',
         body: JSON.stringify(data),
@@ -44,9 +45,9 @@ export const userPropertiesService = {
   },
 
   publishUserProperty: (id: string): Promise<UserPropertyRecord> => {
-    assertApiMode();
+    assertApiMode(base);
     return request<UserPropertyRecord>(
-      `/user-properties/${id}/publish`,
+      `${base}/${id}/publish`,
       { method: 'POST' },
       { auth: true },
     );
@@ -57,12 +58,12 @@ export const userPropertiesService = {
     file: File,
     clientImageId?: string,
   ): Promise<UploadedPropertyImage> => {
-    assertApiMode();
+    assertApiMode(base);
     const body = new FormData();
     body.append('file', file);
     if (clientImageId) body.append('clientImageId', clientImageId);
     return request<UploadedPropertyImage>(
-      `/user-properties/${propertyId}/images`,
+      `${base}/${propertyId}/images`,
       {
         method: 'POST',
         body,
@@ -75,9 +76,9 @@ export const userPropertiesService = {
     propertyId: string,
     imageIds: string[],
   ): Promise<PropertyImageOrderResponse> => {
-    assertApiMode();
+    assertApiMode(base);
     return request<PropertyImageOrderResponse>(
-      `/user-properties/${propertyId}/images/order`,
+      `${base}/${propertyId}/images/order`,
       {
         method: 'PATCH',
         body: JSON.stringify({ imageIds }),
@@ -90,9 +91,9 @@ export const userPropertiesService = {
     propertyId: string,
     imageId: string,
   ): Promise<PropertyCoverResponse> => {
-    assertApiMode();
+    assertApiMode(base);
     return request<PropertyCoverResponse>(
-      `/user-properties/${propertyId}/images/${imageId}/cover`,
+      `${base}/${propertyId}/images/${imageId}/cover`,
       { method: 'PATCH' },
       { auth: true },
     );
@@ -102,18 +103,18 @@ export const userPropertiesService = {
     propertyId: string,
     imageId: string,
   ): Promise<DeletedPropertyImageResponse> => {
-    assertApiMode();
+    assertApiMode(base);
     return request<DeletedPropertyImageResponse>(
-      `/user-properties/${propertyId}/images/${imageId}`,
+      `${base}/${propertyId}/images/${imageId}`,
       { method: 'DELETE' },
       { auth: true },
     );
   },
 
   getMyUserPropertySummary: (): Promise<UserPortfolioSummary> => {
-    assertApiMode();
+    assertApiMode(base);
     return request<UserPortfolioSummary>(
-      '/user-properties/me/summary',
+      `${base}/me/summary`,
       {},
       { auth: true },
     );
@@ -122,18 +123,18 @@ export const userPropertiesService = {
   getMyUserProperties: (
     query: MyPropertyListQuery = {},
   ): Promise<PaginatedResponse<UserPropertyRecord>> => {
-    assertApiMode();
+    assertApiMode(base);
     return request<PaginatedResponse<UserPropertyRecord>>(
-      `/user-properties/me${queryString(query)}`,
+      `${base}/me${queryString(query)}`,
       {},
       { auth: true },
     );
   },
 
   getMyUserProperty: (id: string): Promise<UserPropertyDetail> => {
-    assertApiMode();
+    assertApiMode(base);
     return request<UserPropertyDetail>(
-      `/user-properties/me/${id}`,
+      `${base}/me/${id}`,
       {},
       { auth: true },
     );
@@ -143,9 +144,9 @@ export const userPropertiesService = {
     id: string,
     data: UpdatePropertyRequest,
   ): Promise<UserPropertyRecord> => {
-    assertApiMode();
+    assertApiMode(base);
     return request<UserPropertyRecord>(
-      `/user-properties/${id}`,
+      `${base}/${id}`,
       { method: 'PATCH', body: JSON.stringify(data) },
       { auth: true },
     );
@@ -155,20 +156,25 @@ export const userPropertiesService = {
     id: string,
     data: UpdateUserPropertyStatusRequest,
   ): Promise<UserPropertyRecord> => {
-    assertApiMode();
+    assertApiMode(base);
     return request<UserPropertyRecord>(
-      `/user-properties/${id}/status`,
+      `${base}/${id}/status`,
       { method: 'PATCH', body: JSON.stringify(data) },
       { auth: true },
     );
   },
 
   deleteUserProperty: (id: string): Promise<DeletePropertyResponse> => {
-    assertApiMode();
+    assertApiMode(base);
     return request<DeletePropertyResponse>(
-      `/user-properties/${id}`,
+      `${base}/${id}`,
       { method: 'DELETE' },
       { auth: true },
     );
   },
-};
+});
+
+export const userPropertiesService = ownerPropertiesService('/user-properties');
+export const developerPropertiesService = ownerPropertiesService(
+  '/developer-properties',
+);

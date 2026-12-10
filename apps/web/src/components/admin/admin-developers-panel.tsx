@@ -3,14 +3,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useRoute, useSearch } from 'wouter';
 import { ArrowLeft, BadgeCheck, Building2, HardHat, PauseCircle } from 'lucide-react';
 import { AdminBlobImage } from '@/components/admin/admin-blob-image';
-import { InitialsAvatar, MetricCard, personName } from '@/components/admin/admin-charts';
+import { ChartFrame, ChartMessage, InitialsAvatar, MetricCard, percentLabel, personName, RegistrationChart } from '@/components/admin/admin-charts';
+import { ChartPeriodPicker, periodPhrase, type ChartPreset } from '@/components/admin/chart-period';
 import { markAdminDetail, adminReturnHref, saveAdminList } from '@/components/admin/admin-list-memory';
 import { PropertyActionDialog } from '@/components/admin/admin-property-dialog';
 import { auditActionCopy, auditHistoryHref } from '@/components/admin/audit-labels';
 import { adminPalette } from '@/components/admin/palette';
 import { developerTypeLabel, developerTypes, roleLabel } from '@/components/admin/professional-labels';
-import { formatUtcDate } from '@/components/admin/utc-range';
+import { formatUtcBucket, formatUtcDate, presetRange, type ChartRange } from '@/components/admin/utc-range';
 import { EmptyState, ErrorState, inputClass, Pagination } from '@/components/market-ui';
+import { useClampPage } from '@/components/public/public-ui';
 import {
   invalidateAdminProfessionalSurfaces,
   useAdminDeveloper,
@@ -48,6 +50,9 @@ export function showAdminError(error: unknown) {
   return 'Bir sorun oluştu. Lütfen tekrar deneyin.';
 }
 
+// Darker amber keeps white initials readable (WCAG AA).
+const avatarTone = '#8A6414';
+
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return (parts.length >= 2 ? `${parts[0][0]}${parts[1][0]}` : (parts[0]?.slice(0, 2) ?? '·')).toLocaleUpperCase('tr-TR');
@@ -65,7 +70,7 @@ function DeveloperLogo({ item }: { item: { id: string; displayName: string; logo
   const file = useAdminDeveloperFile(item.id, item.logo?.fileId);
 
   if (!item.logo) {
-    return <InitialsAvatar initials={initials(item.displayName)} tone={adminPalette.pending} />;
+    return <InitialsAvatar initials={initials(item.displayName)} tone={avatarTone} />;
   }
 
   return <AdminBlobImage blob={file.data} failed={file.isError} alt={`${item.displayName} logosu`} className="h-11 w-11 shrink-0 rounded-2xl" testId={`img-admin-developer-logo-${item.id}`} />;
@@ -82,6 +87,12 @@ export function AdminDevelopersPanel() {
   const urlSearch = params.get('search') ?? '';
   const [searchInput, setSearchInput] = useState(urlSearch);
   const summary = useAdminDeveloperSummary();
+  const [preset, setPreset] = useState<ChartPreset>('30');
+  const range = useMemo(() => presetRange(preset), [preset]);
+  const series = useAdminDeveloperSummary(
+    range ? { createdFrom: range.from, createdTo: range.to, bucket: range.bucket } : {},
+    Boolean(range),
+  );
   const list = useAdminDevelopers({
     page,
     limit: 20,
@@ -97,6 +108,7 @@ export function AdminDevelopersPanel() {
     const query = next.toString();
     navigate(query ? `${listPath}?${query}` : listPath, { replace: true });
   };
+  useClampPage(list.data, (last) => replace((next) => { next.set('page', String(last)); }));
 
   useEffect(() => {
     saveAdminList('developers', search);
@@ -122,14 +134,21 @@ export function AdminDevelopersPanel() {
 
   return (
     <div className="grid min-w-0 gap-5">
-      <header>
-        <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Profesyonel hesaplar</p>
-        <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">Müteahhitler ve İnşaat Firmaları</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#4B5563]">
-          Onaylı müteahhit ve inşaat firması profillerini, bağlı hesaplarını ve yayın durumlarını yönetin.
-        </p>
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Profesyonel hesaplar</p>
+          <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">Müteahhitler ve İnşaat Firmaları</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#4B5563]">
+            Onaylı müteahhit ve inşaat firması profillerini, bağlı hesaplarını ve yayın durumlarını yönetin.
+          </p>
+        </div>
+        <ChartPeriodPicker preset={preset} onChange={setPreset} />
       </header>
       <DeveloperSummaryCards query={summary} profileType={profileType} isActive={isActive} onFilter={setFilter} />
+      <section className="grid min-w-0 items-stretch gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <DeveloperCreatedSeries series={series} range={range} preset={preset} />
+        <DeveloperCityChart summary={summary} />
+      </section>
       <section className="grid min-w-0 gap-4" aria-labelledby="admin-developer-list-title">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -188,6 +207,115 @@ export function AdminDevelopersPanel() {
         )}
       </section>
     </div>
+  );
+}
+
+type SummaryQuery = ReturnType<typeof useAdminDeveloperSummary>;
+const typeColors = { CONTRACTOR: adminPalette.pending, CONSTRUCTION_COMPANY: adminPalette.suspended } as const;
+const countText = (value: number) => numberFormat.format(value);
+
+function DeveloperCreatedSeries({ series, range, preset }: { series: SummaryQuery; range: ChartRange; preset: ChartPreset }) {
+  const byType = series.data?.createdByType;
+  return (
+    <ChartFrame
+      className="h-full"
+      title="Yeni Müteahhit ve İnşaat Firması Profilleri"
+      description={`${periodPhrase(preset)} oluşturulan müteahhit ve inşaat firması profilleri.`}
+      testId="chart-admin-developer-created"
+    >
+      {series.isLoading && !series.data ? (
+        <div className="skeleton h-56" />
+      ) : series.error ? (
+        <ErrorState retry={() => { void series.refetch(); }} message="Zaman serisi yüklenemedi. Global sayaçlar duruyor." />
+      ) : byType ? (
+        <>
+          <RegistrationChart
+            bars={[
+              { key: 'contractor', name: developerTypeLabel.CONTRACTOR, color: typeColors.CONTRACTOR },
+              { key: 'company', name: developerTypeLabel.CONSTRUCTION_COMPANY, color: typeColors.CONSTRUCTION_COMPANY },
+            ]}
+            points={byType.CONTRACTOR.points.map((point, index) => ({
+              label: formatUtcBucket(point.bucketStart, byType.CONTRACTOR.bucket ?? range.bucket),
+              contractor: point.count,
+              company: byType.CONSTRUCTION_COMPANY.points[index]?.count ?? 0,
+            }))}
+          />
+          <p className="mt-3 text-sm text-[#4B5563]" data-testid="text-admin-developer-created-total">
+            {range.label}: {countText(byType.CONTRACTOR.total)} müteahhit · {countText(byType.CONSTRUCTION_COMPANY.total)} inşaat firması profili.
+          </p>
+        </>
+      ) : (
+        <ChartMessage title="Seri yok" text="Bu aralık için zaman serisi dönmedi." />
+      )}
+    </ChartFrame>
+  );
+}
+
+/** Merges case variants of a stored city name, like the agent chart does. */
+function developerCityRows(cities: AdminDeveloperSummary['cities']) {
+  const named = new Map<string, { label: string; labelCount: number; count: number; contractor: number; company: number }>();
+  for (const item of cities.items) {
+    const label = item.city.trim();
+    if (!label || item.count <= 0) continue;
+    const key = label.toLocaleLowerCase('tr-TR');
+    const current = named.get(key);
+    if (!current) {
+      named.set(key, { label, labelCount: item.count, count: item.count, contractor: item.types.CONTRACTOR, company: item.types.CONSTRUCTION_COMPANY });
+      continue;
+    }
+    current.count += item.count;
+    current.contractor += item.types.CONTRACTOR;
+    current.company += item.types.CONSTRUCTION_COMPANY;
+    if (item.count > current.labelCount) { current.label = label; current.labelCount = item.count; }
+  }
+  const rows = [...named.entries()].map(([key, row]) => ({ key: `city:${key}`, label: row.label, count: row.count, contractor: row.contractor, company: row.company }));
+  if (cities.otherCount > 0) rows.push({ key: 'other', label: 'Diğer', count: cities.otherCount, contractor: cities.otherTypes.CONTRACTOR, company: cities.otherTypes.CONSTRUCTION_COMPANY });
+  if (cities.blankCount > 0) rows.push({ key: 'blank', label: 'Belirtilmemiş', count: cities.blankCount, contractor: cities.blankTypes.CONTRACTOR, company: cities.blankTypes.CONSTRUCTION_COMPANY });
+  rows.sort((left, right) => right.count - left.count || left.label.localeCompare(right.label, 'tr'));
+  return rows;
+}
+
+function DeveloperCityChart({ summary }: { summary: SummaryQuery }) {
+  return (
+    <ChartFrame
+      className="h-full"
+      title="Şehir dağılımı"
+      description="Müteahhit ve inşaat firmalarının kayıtlı oldukları şehirlere göre dağılımı."
+      testId="chart-admin-developer-cities"
+    >
+      {summary.isLoading && !summary.data ? (
+        <div className="skeleton h-56" />
+      ) : summary.error && !summary.data ? (
+        <ErrorState retry={() => { void summary.refetch(); }} message="Şehir dağılımı yüklenemedi." />
+      ) : summary.data ? (() => {
+        const rows = developerCityRows(summary.data.cities);
+        const total = rows.reduce((sum, row) => sum + row.count, 0);
+        if (rows.length === 0 || total <= 0) {
+          return <ChartMessage title="Şehir kaydı yok" text="Kayıtlı müteahhit veya inşaat firması profili bulunmuyor." />;
+        }
+        return (
+          <ul className="grid min-w-0 gap-3">
+            {rows.map((row) => {
+              return (
+                <li key={row.key} className="min-w-0" data-testid={`row-developer-city-${row.key}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0 break-words text-sm font-semibold text-[#1F2933]">{row.label}</span>
+                    <span className="shrink-0 text-sm font-bold tabular-nums text-[#1F2933]">{countText(row.count)}</span>
+                  </div>
+                  <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-[#E6EEF7]" aria-hidden>
+                    <div className="h-full" style={{ width: `${(row.contractor / total) * 100}%`, backgroundColor: typeColors.CONTRACTOR }} />
+                    <div className="h-full" style={{ width: `${(row.company / total) * 100}%`, backgroundColor: typeColors.CONSTRUCTION_COMPANY }} />
+                  </div>
+                  <p className="mt-1 text-xs text-[#4B5563]">
+                    {percentLabel(row.count, total)} · {countText(row.contractor)} müteahhit · {countText(row.company)} firma
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        );
+      })() : null}
+    </ChartFrame>
   );
 }
 
@@ -331,7 +459,7 @@ export function AdminDeveloperDetailPanel() {
         <div className="flex min-w-0 flex-col gap-4 p-5 sm:flex-row sm:items-start">
           {profile.logo
             ? <AdminBlobImage blob={logo.data} failed={logo.isError} alt="Logo" className="h-16 w-16 shrink-0 rounded-2xl" testId="img-admin-developer-detail-logo" />
-            : <InitialsAvatar initials={initials(profile.displayName)} tone={adminPalette.pending} size="lg" />}
+            : <InitialsAvatar initials={initials(profile.displayName)} tone={avatarTone} size="lg" />}
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold uppercase tracking-[.16em] text-primary" data-testid="text-admin-developer-type">{developerTypeLabel[profile.profileType]}</p>
             <h2 className="mt-1 break-words font-display text-3xl font-extrabold" data-testid="text-admin-developer-name">{profile.displayName}</h2>

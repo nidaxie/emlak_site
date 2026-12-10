@@ -66,6 +66,8 @@ export const labels: Record<string, string> = {
   USER: 'Kullanıcı',
   AGENT: 'Emlak Danışmanı',
   ADMIN: 'Yönetici',
+  CONTRACTOR: 'Müteahhit',
+  CONSTRUCTION_COMPANY: 'İnşaat Firması',
 };
 
 export function PropertyCardView({
@@ -150,8 +152,11 @@ export function PropertyCardView({
               <Ruler size={14} />
               {area(property.grossAreaM2)} m²
             </span>
-            <span className="ml-auto truncate">
+            <span className="ml-auto truncate" data-testid={`text-seller-${property.id}`}>
               {property.agent?.companyName ?? property.sellerName}
+              {property.sellerType === 'DEVELOPER' && property.sellerProfileType
+                ? ` · ${property.sellerProfileType === 'CONTRACTOR' ? 'Müteahhit' : 'İnşaat Firması'}`
+                : ''}
             </span>
           </div>
         </div>

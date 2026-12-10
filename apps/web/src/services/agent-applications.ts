@@ -68,6 +68,16 @@ export const agentApplicationsService = {
     );
   },
 
+  /** Cancels an own DRAFT so a different application type can be chosen. */
+  cancelMyApplication: (): Promise<unknown> => {
+    assertApiModeForAgentApplications();
+    return request<unknown>(
+      '/professional-applications/me',
+      { method: 'DELETE' },
+      { auth: true },
+    );
+  },
+
   reviseMyApplication: (): Promise<AgentApplication> => {
     assertApiModeForAgentApplications();
     return request<AgentApplication>(

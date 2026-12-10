@@ -1219,7 +1219,11 @@ export interface PublicDeveloperProfile {
   email: string;
   showWhatsapp: boolean;
   createdAt: string;
-  statistics: { activeProjects: number; publishedProperties: number };
+  statistics: {
+    activeProjects: number;
+    completedProjects: number;
+    publishedProperties: number;
+  };
 }
 
 export interface PublicDeveloperListQuery extends PageQuery {
@@ -1412,7 +1416,11 @@ export interface PublicProjectListQuery extends PageQuery {
   rooms?: number;
   minPrice?: string;
   maxPrice?: string;
-  sort?: 'newest' | 'price_asc' | 'price_desc' | 'delivery_asc';
+  /** Requires district. */
+  neighborhood?: string;
+  /** Comma-separated; a project must declare every amenity. */
+  amenities?: string;
+  sort?: 'newest' | 'oldest' | 'price_asc' | 'price_desc' | 'delivery_asc';
 }
 
 export interface AdminDeveloperUser {
@@ -1478,10 +1486,32 @@ export interface AdminDeveloperCounts {
   userInactive: number;
 }
 
+export interface AdminCreatedSeries {
+  from: string;
+  to: string;
+  bucket: 'day' | 'month';
+  total: number;
+  points: Array<{ bucketStart: string; count: number }>;
+}
+
 export interface AdminDeveloperSummary extends AdminDeveloperCounts {
   types: Record<DeveloperProfileType, AdminDeveloperCounts>;
   projects: number;
   properties: number;
+  /** Present only when createdFrom, createdTo and bucket are sent. */
+  created: AdminCreatedSeries | null;
+  /** Same range split by profile type; null without a range. */
+  createdByType: Record<DeveloperProfileType, AdminCreatedSeries> | null;
+  /** All profiles by stored city; each profile counts once. */
+  cities: {
+    basis: 'stored-city-name';
+    items: Array<{ city: string; count: number; types: Record<DeveloperProfileType, number> }>;
+    otherCount: number;
+    blankCount: number;
+    distinctCount: number;
+    otherTypes: Record<DeveloperProfileType, number>;
+    blankTypes: Record<DeveloperProfileType, number>;
+  };
 }
 
 export interface AdminDeveloperStatusRequest {

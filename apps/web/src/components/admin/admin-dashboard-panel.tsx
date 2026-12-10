@@ -147,7 +147,7 @@ function StatLink({
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-[#1F2933]">{label}</span>
         <span className="mt-1 block font-display text-2xl font-extrabold text-[#1F2933]" data-testid={`${testId}-value`}>{countText(value)}</span>
-        <span className="mt-1 block truncate text-xs text-[#4B5563]">{hint}</span>
+        <span className="mt-1 block text-xs leading-snug text-[#4B5563]">{hint}</span>
       </span>
       <ArrowRight size={16} className="shrink-0 text-[#4B5563]" aria-hidden />
     </Link>

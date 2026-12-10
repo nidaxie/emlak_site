@@ -24,6 +24,7 @@ import {
   type ChartRange,
 } from '@/components/admin/utc-range';
 import { EmptyState, ErrorState, inputClass, Pagination } from '@/components/market-ui';
+import { useClampPage } from '@/components/public/public-ui';
 import { useAdminApplicationSummary, useAdminApps } from '@/hooks/use-api';
 import { ApiRequestError } from '@/lib/api-client';
 import type {
@@ -189,6 +190,7 @@ export function AdminApplicationsPanel() {
     const query = next.toString();
     navigate(query ? `/admin/basvurular?${query}` : '/admin/basvurular', { replace: true });
   };
+  useClampPage(applications.data, (last) => replace((next) => { next.set('page', String(last)); }));
 
   const clearFilters = () => {
     setSearchInput('');

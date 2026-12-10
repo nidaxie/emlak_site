@@ -444,6 +444,7 @@ export function useToggleFavorite() {
       qc.invalidateQueries({ queryKey: keys.property(variables.id) });
       qc.invalidateQueries({ queryKey: ['agent-properties'] });
       qc.invalidateQueries({ queryKey: ['agent-showcase'] });
+      qc.invalidateQueries({ queryKey: ['pub'] });
     },
   });
 }
@@ -459,6 +460,7 @@ export const useInvalidateMarketplace = () => {
     qc.invalidateQueries({ queryKey: ['public-agents'] });
     qc.invalidateQueries({ queryKey: ['agent'] });
     qc.invalidateQueries({ queryKey: ['favorites'] });
+    qc.invalidateQueries({ queryKey: ['pub'] });
     if (propertyId) {
       qc.invalidateQueries({ queryKey: keys.property(propertyId) });
       qc.invalidateQueries({ queryKey: keys.myProperty(propertyId) });

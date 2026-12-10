@@ -254,14 +254,17 @@ export class ProjectsService {
       ...(query.constructionStatus
         ? { constructionStatus: query.constructionStatus }
         : {}),
+      ...(query.cityId ? { cityId: query.cityId } : {}),
+      ...(query.districtId ? { districtId: query.districtId } : {}),
       ...(query.search
         ? { name: { contains: query.search, mode: 'insensitive' } }
         : {}),
     };
+    const direction = query.sort === 'oldest' ? 'asc' : 'desc';
     const [rows, total] = await Promise.all([
       this.prisma.project.findMany({
         where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: [{ createdAt: direction }, { id: direction }],
         skip: (page - 1) * limit,
         take: limit,
         select: {
@@ -299,27 +302,54 @@ export class ProjectsService {
   async summaryMine(userId: string) {
     const profileId = await readDeveloperProfileId(this.prisma, userId);
     const owned = { developerProfileId: profileId, deletedAt: null };
-    const [total, publiclyVisible, draft, active, inactive, blocked] =
-      await Promise.all([
-        this.prisma.project.count({ where: owned }),
-        this.prisma.project.count({
-          where: { AND: [owned, publicProjectWhere] },
-        }),
-        this.prisma.project.count({
-          where: { ...owned, status: ProjectStatus.DRAFT },
-        }),
-        this.prisma.project.count({
-          where: { ...owned, status: ProjectStatus.ACTIVE },
-        }),
-        this.prisma.project.count({
-          where: { ...owned, status: ProjectStatus.INACTIVE },
-        }),
-        this.prisma.project.count({
-          where: { ...owned, moderationStatus: ModerationStatus.BLOCKED },
-        }),
-      ]);
+    const [
+      total,
+      publiclyVisible,
+      draft,
+      active,
+      inactive,
+      blocked,
+      constructionRows,
+    ] = await Promise.all([
+      this.prisma.project.count({ where: owned }),
+      this.prisma.project.count({
+        where: { AND: [owned, publicProjectWhere] },
+      }),
+      this.prisma.project.count({
+        where: { ...owned, status: ProjectStatus.DRAFT },
+      }),
+      this.prisma.project.count({
+        where: { ...owned, status: ProjectStatus.ACTIVE },
+      }),
+      this.prisma.project.count({
+        where: { ...owned, status: ProjectStatus.INACTIVE },
+      }),
+      this.prisma.project.count({
+        where: { ...owned, moderationStatus: ModerationStatus.BLOCKED },
+      }),
+      this.prisma.project.groupBy({
+        by: ['constructionStatus'],
+        where: owned,
+        _count: { _all: true },
+      }),
+    ]);
+    const construction = fill(
+      ['PLANNED', 'UNDER_CONSTRUCTION', 'COMPLETED', 'UNSET'],
+      constructionRows.map((row) => [
+        row.constructionStatus ?? 'UNSET',
+        row._count._all,
+      ]),
+    );
 
-    return { total, publiclyVisible, draft, active, inactive, blocked };
+    return {
+      total,
+      publiclyVisible,
+      draft,
+      active,
+      inactive,
+      blocked,
+      construction,
+    };
   }
 
   async getMine(userId: string, id: string) {
@@ -888,6 +918,12 @@ export class ProjectsService {
       throw new BadRequestException('City is required when district is set');
     }
 
+    if (query.neighborhood && !query.district) {
+      throw new BadRequestException(
+        'District is required when neighborhood is set',
+      );
+    }
+
     const unitMatch: Prisma.ProjectUnitTypeWhereInput = {
       ...(query.rooms !== undefined ? { rooms: query.rooms } : {}),
       ...(maxPrice ? { minPrice: { lte: maxPrice } } : {}),
@@ -919,6 +955,16 @@ export class ProjectsService {
         ? {
             district: { name: { equals: query.district, mode: 'insensitive' } },
           }
+        : {}),
+      ...(query.neighborhood
+        ? {
+            neighborhood: {
+              name: { equals: query.neighborhood, mode: 'insensitive' },
+            },
+          }
+        : {}),
+      ...(query.amenities?.length
+        ? { amenities: { hasEvery: query.amenities } }
         : {}),
       ...(query.projectType ? { projectType: query.projectType } : {}),
       ...(query.constructionStatus
@@ -2020,8 +2066,12 @@ function adminProjectWhere(
 }
 
 function publicOrder(
-  sort: 'newest' | 'price_asc' | 'price_desc' | 'delivery_asc',
+  sort: 'newest' | 'oldest' | 'price_asc' | 'price_desc' | 'delivery_asc',
 ): Prisma.ProjectOrderByWithRelationInput[] {
+  if (sort === 'oldest') {
+    return [{ publishedAt: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }];
+  }
+
   if (sort === 'price_asc') {
     return [{ startingPrice: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }];
   }

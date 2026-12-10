@@ -25,6 +25,8 @@ export async function createdSeries(
   prisma: PrismaService,
   table: CreatedSeriesTable,
   query: AgentSummaryQueryDto,
+  /** Extra AND condition on the table, e.g. one developer profile type. */
+  filter: Prisma.Sql = Prisma.sql`TRUE`,
 ) {
   if (!query.createdFrom && !query.createdTo && !query.bucket) {
     return null;
@@ -54,7 +56,7 @@ export async function createdSeries(
            ) AS bucket,
            COUNT(*)::int AS count
     FROM ${seriesTables[table]}
-    WHERE "createdAt" >= ${from} AND "createdAt" <= ${to}
+    WHERE "createdAt" >= ${from} AND "createdAt" <= ${to} AND ${filter}
     GROUP BY 1
     ORDER BY 1
   `;

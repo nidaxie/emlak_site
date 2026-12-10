@@ -123,7 +123,7 @@
 
   --muted: 38 26% 93%;
 
-  --muted-foreground: 220 11% 46%;
+  --muted-foreground: 220 11% 39%;
 
   --accent: 17 64% 55%;
 
@@ -400,7 +400,7 @@
 .data-table { width:100%; border-collapse:collapse; font-size:.88rem; text-align:left; }
 .data-table th { background:#f7f6f0; padding:1rem; color:#65716b; font-size:.7rem; letter-spacing:.1em; text-transform:uppercase; white-space:nowrap; }
 .data-table td { border-top:1px solid hsl(var(--border)); padding:1rem; vertical-align:middle; white-space:nowrap; }
-.data-table td small { display:block; margin-top:.25rem; color:#77817b; font-size:.75rem; }
+.data-table td small { display:block; margin-top:.25rem; color:#5f6964; font-size:.75rem; }
 @media (max-width:767px) {
   .home-hero-visual { height:64vw; min-height:17rem; max-height:23rem; }
   .home-hero-spotlight { right:.65rem; bottom:.65rem; left:.65rem; padding:.9rem; }

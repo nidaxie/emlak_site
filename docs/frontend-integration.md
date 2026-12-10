@@ -1132,6 +1132,10 @@ orijinal isteği bir kez tekrarla
 
 Refresh de 401 dönerse döngüye girilmez. Access token bellekten silinir ve kullanıcı logged-out kabul edilir. Aynı anda birden fazla 401, tek bir refresh çağrısını beklemelidir.
 
+Rol ve hesap durumu her istekte veritabanından okunur: başvuru onayıyla verilen rol mevcut access token ile hemen
+geçerli olur; hesabın pasife alınması `tokenVersion`'ı artırdığı için eski access/refresh token'lar 401 alır.
+Frontend rol değişince `/auth/refresh` ile oturumu tazeler ve önbelleği temizler.
+
 # 15. Route mapping önerisi
 
 Bu path'ler backend route'u değildir.
@@ -1150,13 +1154,42 @@ Frontend                          Backend
                                   city, district, neighborhood, minPrice,
                                   maxPrice, rooms, livingRooms, minArea,
                                   maxArea, sort, page
-/favoriler                        GET /favorites
+/favoriler                        GET /favorites (İlanlar sekmesi), ?tab=projeler → GET /favorites/projects
+/konut-projeleri                  GET /projects (q→search, city, district, neighborhood, projectType,
+                                  constructionStatus, developerType, rooms, minPrice, maxPrice,
+                                  amenities, sort, page URL'de)
+/konut-projesi/:id                GET /projects/:id, GET /projects/:id/properties, POST/DELETE /favorites/projects/:id
+/muteahhitler-insaat-firmalari    GET /developers (q→search, type→profileType, city, district, sort, page)
+/profesyonel/:slug                GET /developers/:slug, /showcase, /projects, /properties
+                                  (?tab=vitrin|projeler|ilanlar|hakkinda; geçersiz sekme vitrine döner)
 /giris                            POST /auth/login
 /kayit                            POST /auth/register
-/emlakci-basvuru                  /agent-applications...
+/profesyonel-basvuru              /professional-applications/me (+ /documents, /submit, /revise, DELETE /me)
+/emlakci-basvuru                  /profesyonel-basvuru adresine yönlenir (eski bağlantı)
+/proje-paneli                     GET /projects/me/summary, /developer-properties/me/summary, /developers/me
+/proje-paneli/projeler            GET /projects/me (tab, search, construction, cityId, districtId, sort, page URL'de)
+/proje-paneli/projeler/yeni       POST /projects (clientRequestId), unit-types, images, floor-plans, publish
+/proje-paneli/projeler/:id/duzenle  GET/PATCH /projects/:id, aynı alt kaynaklar, /status
+/proje-paneli/ilanlar[/yeni|/:id/duzenle]  /developer-properties... (isteğe bağlı projectId)
+/proje-paneli/profil              /developers/me, /logo, /cover, /showcase/properties, /showcase/projects
 /panel/ilanlar                    /properties/me ve ilan yönetim API'leri
 /admin/...                        /admin/...
 ```
+
+Navbar sırası: Ana Sayfa | İlanlar (açılır: Emlak İlanları `/ilanlar`, Konut Projeleri `/konut-projeleri`) |
+Profesyonel Kullanıcılar (açılır: Emlakçılar, Müteahhitler / İnşaat Firmaları) | Favoriler | İlan Ver | hesap menüsü.
+İki açılır menü aynı bileşeni kullanır; biri açılınca diğeri kapanır. Navbar'da başvuru bağlantısı yoktur;
+"Profesyonel Kullanıcı Başvurusu" yalnız footer'dadır ve `/profesyonel-basvuru` mevcut başvuru durumunu gösterir.
+Bütün panel sidebar'larının (Hesabım, Emlakçı Paneli, Proje Paneli, Yönetim Paneli) en altında ortak
+`PanelSiteReturn` ("Siteye Dön" → `/`) bulunur; oturum korunur, kaydedilmemiş değişiklik uyarısı çalışır.
+
+Public sorgu anahtarları `['pub', <kullanıcı id | 'anon'>, ...]` biçimindedir; `isFavorite` hesaba özeldir
+ve çıkış / hesap değişiminde başka hesaba sızmaz. İlan veya proje değişikliğinden sonra `['pub']` geçersiz kılınır.
+
+Sayfalama `page` URL parametresiyle tutulur (favoriler dahil). Filtre, sıralama veya sekme değişince `page` silinir.
+Son sayfadan büyük bir `page` (eski bağlantı, silinen kayıt) public listelerde, favorilerde, Projelerim'de ve admin
+başvuru/profil/proje listelerinde son geçerli sayfaya yönlendirilir. Arama kutuları URL'yi yalnız kullanıcı yazdığında
+günceller; geri/ileri veya bağlantıyla gelen URL her zaman önceliklidir.
 
 # 16. SEO notları
 
@@ -1237,4 +1270,9 @@ Uç noktalar `docs/api-endpoints.md` içindeki FAZ 4B.1 bölümlerindedir. Tiple
 - `/admin/basvurular`: "Profesyonel İlan Başvuruları", `applicationType` filtresi.
 - `/admin/muteahhitler` ve `/admin/muteahhitler/:id`: liste, detay, gerekçeli askıya alma ve aktifleştirme.
 - `/admin/projeler` ve `/admin/projeler/:id`: liste, detay, gerekçeli yayın engeli, kaldırma ve soft delete.
+- Proje yayın engeli yalnız projeyi gizler. Projeye bağlı, kendi yayın koşullarını sağlayan normal ilan yayında
+  kalır; ilan detayındaki `project` alanı proje görünür olmayana kadar `null` döner. Proje silinince bağlı ilanlar
+  silinmez, `projectId` bağlantısı kaldırılır. Sahip, admin engelini kaldıramaz.
+- Proje formundan kaydedilmemiş değişiklikle ayrılırken açılan pencerede "Kaydet" başarılı olursa kullanıcı gitmek
+  istediği sayfaya devam eder; kayıt başarısızsa formda kalır.
 - Kullanıcı, ilan ve dashboard ekranlarında yeni rol ve satıcı filtreleri vardır. Audit ekranı yeni işlemleri etiketler.

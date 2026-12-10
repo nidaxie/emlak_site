@@ -96,7 +96,7 @@ Auth sütunu:
 | PATCH  | `/properties/:id/images/:imageId/cover` | Bearer    | `AGENT` | —                             | `PropertyCoverResponse`             | Kapak                   |
 | DELETE | `/properties/:id/images/:imageId`       | Bearer    | `AGENT` | —                             | `DeletedPropertyImageResponse`      | Fotoğraf siler          |
 | GET    | `/properties`                           | Opsiyonel | —       | `PublicPropertyListQuery`     | `PaginatedResponse<PropertyCard>`   | Public liste            |
-| GET    | `/properties/:id`                       | Opsiyonel | —       | —                             | `PropertyDetail`                    | Public detay            |
+| GET    | `/properties/:id`                       | Opsiyonel | —       | —                             | `PropertyDetail`                    | Public detay. Müteahhit/firma ilanında `project` yalnız bağlı proje yayında ise dolu, değilse `null` (proje engeli ilanı gizlemez) |
 
 ## User Properties
 
@@ -183,6 +183,7 @@ Mevcut `/agent-applications` ve `/admin/agent-applications` yolları aynen çal�
 | Method | Path | Auth | Role | Request | Response | Purpose |
 | ------ | ---- | ---- | ---- | ------- | -------- | ------- |
 | POST | `/professional-applications` | Bearer | `USER` | `CreateAgentApplicationRequest` (`applicationType`, `contractorLicenseNumber`) | `AgentApplication`, 201 | Taslak başvuru |
+| GET | `/professional-applications/me` | Bearer | Aktif hesap | — | `AgentApplication` + `documentCompletion` (`requiredCount`, `completedCount`, `isComplete`, `missingTypes`) | Kendi başvurusu ve tipine göre zorunlu belge durumu |
 | PATCH | `/professional-applications/me` | Bearer | Aktif hesap | `UpdateAgentApplicationRequest` | `AgentApplication` | Taslak veya reddedilmiş başvuruyu düzenler |
 | DELETE | `/professional-applications/me` | Bearer | `USER` | — | silme sonucu | Yalnız `DRAFT` iptal edilir. `PENDING` 409 döner |
 | POST | `/professional-applications/me/documents` | Bearer | `USER` | multipart `file`, `documentType` | belge | Türe göre zorunlu belge |
@@ -208,10 +209,10 @@ Vergi/T.C. numarası yalnız biçim olarak doğrulanır (10 veya 11 hane). Yanı
 | PUT | `/developers/me/showcase/properties`, `/developers/me/showcase/projects` | Bearer | developer | id listesi | vitrin | En fazla 4 öğe, yalnız kendi yayındaki içerikleri |
 | DELETE | `/developers/me/showcase/properties/:propertyId`, `/developers/me/showcase/projects/:projectId` | Bearer | developer | — | vitrin | Vitrinden çıkarır |
 | GET | `/developers` | Yok | — | `search`, `city`, `district`, `profileType`, `sort` (`newest`, `name_asc`, `name_desc`) | sayfalı liste | Public liste |
-| GET | `/developers/:slug` | Yok | — | — | public profil | Profil ve hesap aktif değilse 404 |
+| GET | `/developers/:slug` | Yok | — | — | public profil | Profil ve hesap aktif değilse 404. `statistics: { activeProjects, completedProjects, publishedProperties }`; `completedProjects` yayındaki projelerden inşaatı `COMPLETED` olanlardır. TC/VKN, yasal unvan, belge no ve belgeler dönmez |
 | GET | `/developers/:slug/properties`, `/developers/:slug/projects`, `/developers/:slug/showcase` | Opsiyonel | — | sayfa | public liste | Yalnız public görünür içerik |
 | GET | `/admin/developers` | Bearer | `ADMIN` | `search`, `city`, `profileType`, `isActive`, `userActive` | sayfalı liste | Yönetim listesi |
-| GET | `/admin/developers/summary` | Bearer | `ADMIN` | — | özet | Sayaçlar |
+| GET | `/admin/developers/summary` | Bearer | `ADMIN` | opsiyonel `createdFrom`, `createdTo`, `bucket` (üçü birlikte) | özet | Sayaçlar. Aralık verilirse `created` ve türe göre `createdByType.{CONTRACTOR,CONSTRUCTION_COMPANY}` serileri (gerçek profil `createdAt`, başvuru değil); yoksa ikisi de `null`. `cities`: bütün profiller kayıtlı şehre göre, her profil bir kez; `items[].types` müteahhit/firma kırılımı, `otherCount`/`blankCount` ve `otherTypes`/`blankTypes` |
 | GET | `/admin/developers/:id` | Bearer | `ADMIN` | — | detay ve `managementEvents` | Yönetim detayı |
 | GET | `/admin/developers/:id/files/:fileId` | Bearer | `ADMIN` | — | binary | Logo/kapak |
 | PATCH | `/admin/developers/:id/status` | Bearer | `ADMIN` | `isActive`, `reason` | `ActiveStatusResponse` | Askıya alma profil, proje ve ilanları public görünümden çıkarır. Audit yazar |
@@ -221,7 +222,7 @@ Vergi/T.C. numarası yalnız biçim olarak doğrulanır (10 veya 11 hane). Yanı
 | Method | Path | Auth | Role | Request | Response | Purpose |
 | ------ | ---- | ---- | ---- | ------- | -------- | ------- |
 | POST | `/projects` | Bearer | developer | `SaveProjectRequest` | proje, 201 | Taslak (yalnız ad zorunlu) |
-| GET | `/projects/me`, `/projects/me/summary`, `/projects/me/:id` | Bearer | developer | `status`, `moderationStatus`, `constructionStatus`, `search` | liste / özet / detay | Kendi projeleri |
+| GET | `/projects/me`, `/projects/me/summary`, `/projects/me/:id` | Bearer | developer | `status`, `moderationStatus`, `constructionStatus`, `search`, `cityId`, `districtId`, `sort` (`newest` \| `oldest`), `page`, `limit` (≤100) | liste / özet / detay | Kendi projeleri. Özet `construction` dağılımını (`PLANNED`, `UNDER_CONSTRUCTION`, `COMPLETED`, `UNSET`) de döner |
 | GET | `/projects/me/files/:fileId` | Bearer | developer | — | binary | Kendi galeri ve kat planı dosyası |
 | PATCH | `/projects/:id` | Bearer | developer | `SaveProjectRequest` | proje | Düzenleme |
 | POST | `/projects/:id/publish` | Bearer | developer | — | proje | Eksik alan 400 ve mesaj dizisi. Yayındaysa idempotent |
@@ -229,8 +230,8 @@ Vergi/T.C. numarası yalnız biçim olarak doğrulanır (10 veya 11 hane). Yanı
 | DELETE | `/projects/:id` | Bearer | developer | — | `ProjectDeletionResult` | Soft delete. Bağlı ilanların `projectId` alanı boşaltılır |
 | POST / PATCH / DELETE | `/projects/:id/unit-types`, `/projects/:id/unit-types/:unitTypeId`, `PUT /projects/:id/unit-types/order` | Bearer | developer | `UnitTypeRequest` | proje | Konut tipleri. Toplam ve fiyat aralığı türetilir |
 | POST / DELETE | `/projects/:id/unit-types/:unitTypeId/floor-plans[/:planId]` | Bearer | developer | multipart `file` | proje | Kat planı |
-| POST / PATCH / DELETE | `/projects/:id/images`, `/projects/:id/images/order`, `/projects/:id/images/:imageId/cover`, `/projects/:id/images/:imageId` | Bearer | developer | multipart `file` / sıra | proje | Galeri, en fazla 20 |
-| GET | `/projects` | Opsiyonel | — | `search`, `city`, `district`, `projectType`, `constructionStatus`, `developerType`, `rooms`, `minPrice`, `maxPrice`, `sort` (`newest`, `price_asc`, `price_desc`, `delivery_asc`) | sayfalı liste | Public liste. Fiyat sıralamasında fiyatsızlar sonda |
+| POST / PATCH / DELETE | `/projects/:id/images`, `/projects/:id/images/order`, `/projects/:id/images/:imageId/cover`, `/projects/:id/images/:imageId` | Bearer | developer | multipart `file` / sıra | proje | Galeri, en fazla 20. JPEG/PNG/WebP, içerik imzası doğrulanır, en fazla 10 MB. Opsiyonel `clientImageId` tekrar denemede ikinci dosya oluşturmaz |
+| GET | `/projects` | Opsiyonel | — | `search`, `city`, `district`, `neighborhood` (ad; `district` zorunlu, yoksa 400), `projectType`, `constructionStatus`, `developerType`, `rooms`, `minPrice`, `maxPrice`, `amenities` (virgülle ayrılmış, en fazla 20; proje hepsini beyan etmeli; geçersiz değer 400), `sort` (`newest`, `oldest`, `price_asc`, `price_desc`, `delivery_asc`) | sayfalı liste | Public liste. `rooms` ve fiyat aynı konut tipinde eşleşir. Fiyat sıralamasında fiyatsızlar sonda |
 | GET | `/projects/:id` | Opsiyonel | — | — | public detay | Görünür değilse 404 |
 | GET | `/projects/:id/properties` | Opsiyonel | — | sayfa | ilan listesi | Projeye bağlı public ilanlar |
 | GET / POST / DELETE | `/favorites/projects[/:projectId]` | Bearer | Aktif hesap | — | favori | Idempotent proje favorisi |

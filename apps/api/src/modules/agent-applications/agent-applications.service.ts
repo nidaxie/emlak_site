@@ -220,7 +220,18 @@ export class AgentApplicationsService {
       throw new NotFoundException('Agent application not found');
     }
 
-    return application;
+    const documents = await this.prisma.agentApplicationDocument.findMany({
+      where: { applicationId: application.id, ...liveDocumentSelect.where },
+      select: liveDocumentSelect.select,
+    });
+
+    return {
+      ...application,
+      documentCompletion: documentCompletion(
+        documents.map((document) => document.documentType),
+        application.applicationType,
+      ),
+    };
   }
 
   async updateMine(userId: string, dto: UpdateAgentApplicationDto) {

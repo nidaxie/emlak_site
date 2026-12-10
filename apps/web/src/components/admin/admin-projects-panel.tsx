@@ -22,6 +22,7 @@ import {
 } from '@/components/admin/professional-labels';
 import { formatUtcDate } from '@/components/admin/utc-range';
 import { EmptyState, ErrorState, inputClass, money, Pagination } from '@/components/market-ui';
+import { useClampPage } from '@/components/public/public-ui';
 import {
   invalidateAdminProfessionalSurfaces,
   useAdminProject,
@@ -107,6 +108,7 @@ export function AdminProjectsPanel() {
     const query = next.toString();
     navigate(query ? `${listPath}?${query}` : listPath, { replace: true });
   };
+  useClampPage(list.data, (last) => replace((next) => { next.set('page', String(last)); }));
 
   const setFilter = (key: string, value: string) => replace((next) => {
     if (value) next.set(key, value);

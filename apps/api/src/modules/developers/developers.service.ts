@@ -9,6 +9,7 @@ import {
   ApplicationStatus,
   AuditAction,
   FileCategory,
+  ConstructionStatus,
   PropertySellerType,
   Role,
 } from '../../generated/prisma/enums';
@@ -42,6 +43,7 @@ import {
 } from './dto/list-developers-query.dto';
 import { UpdateDeveloperProfileDto } from './dto/update-developer-profile.dto';
 import { createdSeries } from '../agents/created-series';
+import { presentCityDistribution } from '../agents/admin-agent-query';
 import { AgentSummaryQueryDto } from '../agents/dto/agent-summary-query.dto';
 
 type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
@@ -443,18 +445,26 @@ export class DevelopersService {
 
   async getPublicBySlug(slug: string) {
     const profile = await this.findPublic(slug);
-    const [activeProjects, publishedProperties] = await Promise.all([
-      this.prisma.project.count({
-        where: { developerProfileId: profile.id, ...publicProjectWhere },
-      }),
-      this.prisma.property.count({
-        where: {
-          developerProfileId: profile.id,
-          sellerType: PropertySellerType.DEVELOPER,
-          ...publicPropertyWhere,
-        },
-      }),
-    ]);
+    const [activeProjects, completedProjects, publishedProperties] =
+      await Promise.all([
+        this.prisma.project.count({
+          where: { developerProfileId: profile.id, ...publicProjectWhere },
+        }),
+        this.prisma.project.count({
+          where: {
+            developerProfileId: profile.id,
+            ...publicProjectWhere,
+            constructionStatus: ConstructionStatus.COMPLETED,
+          },
+        }),
+        this.prisma.property.count({
+          where: {
+            developerProfileId: profile.id,
+            sellerType: PropertySellerType.DEVELOPER,
+            ...publicPropertyWhere,
+          },
+        }),
+      ]);
 
     return {
       id: profile.id,
@@ -472,7 +482,7 @@ export class DevelopersService {
       email: profile.email,
       showWhatsapp: profile.showWhatsapp,
       createdAt: profile.createdAt,
-      statistics: { activeProjects, publishedProperties },
+      statistics: { activeProjects, completedProjects, publishedProperties },
     };
   }
 
@@ -568,11 +578,23 @@ export class DevelopersService {
   }
 
   async summary(query: AgentSummaryQueryDto = {}) {
-    const created = await createdSeries(
-      this.prisma,
-      'developer_profiles',
-      query,
-    );
+    // Profiles created in the range, split by type; the series counts real
+    // profile rows (soft state included), never applications.
+    const [created, createdContractor, createdCompany] = await Promise.all([
+      createdSeries(this.prisma, 'developer_profiles', query),
+      createdSeries(
+        this.prisma,
+        'developer_profiles',
+        query,
+        Prisma.sql`"profileType" = 'CONTRACTOR'::"DeveloperProfileType"`,
+      ),
+      createdSeries(
+        this.prisma,
+        'developer_profiles',
+        query,
+        Prisma.sql`"profileType" = 'CONSTRUCTION_COMPANY'::"DeveloperProfileType"`,
+      ),
+    ]);
     const rows = await this.prisma.$queryRaw<
       Array<{
         profileType: string;
@@ -617,7 +639,71 @@ export class DevelopersService {
       }),
     ]);
 
-    return { ...all, types, projects, properties, created };
+    return {
+      ...all,
+      types,
+      projects,
+      properties,
+      created,
+      createdByType:
+        created && createdContractor && createdCompany
+          ? {
+              CONTRACTOR: createdContractor,
+              CONSTRUCTION_COMPANY: createdCompany,
+            }
+          : null,
+      cities: await this.cityDistribution(),
+    };
+  }
+
+  /**
+   * Profiles by their stored city (all profiles, like the agent chart), with
+   * contractor and company counts per city. Each profile counts once.
+   */
+  private async cityDistribution() {
+    const rows = await this.prisma.developerProfile.groupBy({
+      by: ['city', 'profileType'],
+      _count: { _all: true },
+    });
+    const byCity = new Map<
+      string,
+      { CONTRACTOR: number; CONSTRUCTION_COMPANY: number }
+    >();
+
+    for (const row of rows) {
+      const current = byCity.get(row.city) ?? {
+        CONTRACTOR: 0,
+        CONSTRUCTION_COMPANY: 0,
+      };
+      current[row.profileType] += row._count._all;
+      byCity.set(row.city, current);
+    }
+
+    const totals = [...byCity.entries()].map(([city, types]) => ({
+      city,
+      count: types.CONTRACTOR + types.CONSTRUCTION_COMPANY,
+    }));
+    const base = presentCityDistribution(totals);
+    const otherTypes = { CONTRACTOR: 0, CONSTRUCTION_COMPANY: 0 };
+    const blankTypes = { CONTRACTOR: 0, CONSTRUCTION_COMPANY: 0 };
+    const shown = new Set(base.items.map((item) => item.city));
+
+    for (const [city, types] of byCity) {
+      if (shown.has(city)) continue;
+      const target = city.trim().length === 0 ? blankTypes : otherTypes;
+      target.CONTRACTOR += types.CONTRACTOR;
+      target.CONSTRUCTION_COMPANY += types.CONSTRUCTION_COMPANY;
+    }
+
+    return {
+      ...base,
+      items: base.items.map((item) => ({
+        ...item,
+        types: byCity.get(item.city)!,
+      })),
+      otherTypes,
+      blankTypes,
+    };
   }
 
   async getForAdmin(id: string) {

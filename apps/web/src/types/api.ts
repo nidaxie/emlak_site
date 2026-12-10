@@ -338,6 +338,8 @@ export interface UserPropertyRecord
   sellerType: 'INDIVIDUAL';
   agentProfileId: null;
   coverImageUrl?: string | null;
+  /** Developer listings only (`/developer-properties`). */
+  projectId?: string | null;
 }
 
 export interface UserPropertyDetail extends UserPropertyRecord {
@@ -560,6 +562,13 @@ export interface AgentApplication {
   submittedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Owner GET me only: required vs uploaded document counts. */
+  documentCompletion?: {
+    requiredCount: number;
+    completedCount: number;
+    isComplete: boolean;
+    missingTypes: AgentDocumentType[];
+  };
 }
 
 export interface CreateAgentApplicationRequest {
@@ -1397,7 +1406,11 @@ export interface PublicDeveloperProfile {
   email: string;
   showWhatsapp: boolean;
   createdAt: string;
-  statistics: { activeProjects: number; publishedProperties: number };
+  statistics: {
+    activeProjects: number;
+    completedProjects: number;
+    publishedProperties: number;
+  };
 }
 
 export interface PublicDeveloperListQuery extends PageQuery {
@@ -1493,6 +1506,55 @@ export interface OwnedProject extends ProjectFields {
   visibilityReasons: ProjectVisibilityReason[];
 }
 
+export interface OwnedProjectListItem extends ProjectFields {
+  coverImageUrl: string | null;
+  unitTypeCount: number;
+  imageCount: number;
+  propertyCount: number;
+  publiclyVisible: boolean;
+  visibilityReasons: ProjectVisibilityReason[];
+}
+
+export interface OwnedProjectListQuery extends PageQuery {
+  search?: string;
+  status?: ProjectStatus;
+  moderationStatus?: ModerationStatus;
+  constructionStatus?: ConstructionStatus;
+  cityId?: string;
+  districtId?: string;
+  sort?: 'newest' | 'oldest';
+}
+
+export interface OwnedProjectSummary {
+  total: number;
+  publiclyVisible: number;
+  draft: number;
+  active: number;
+  inactive: number;
+  blocked: number;
+  construction: Record<ConstructionStatus | 'UNSET', number>;
+}
+
+export interface OwnedDeveloperShowcase {
+  limit: number;
+  properties: Array<{
+    propertyId: string;
+    sortOrder: number;
+    title: string;
+    status: PropertyStatus;
+    moderationStatus: ModerationStatus;
+    publiclyVisible: boolean;
+  }>;
+  projects: Array<{
+    projectId: string;
+    sortOrder: number;
+    name: string | null;
+    status: ProjectStatus;
+    moderationStatus: ModerationStatus;
+    publiclyVisible: boolean;
+  }>;
+}
+
 export interface SaveProjectRequest {
   name?: string | null;
   projectType?: ProjectType | null;
@@ -1586,11 +1648,15 @@ export interface PublicProjectListQuery extends PageQuery {
   projectType?: ProjectType;
   constructionStatus?: ConstructionStatus;
   developerType?: DeveloperProfileType;
+  /** Requires district. */
+  neighborhood?: string;
+  /** Comma-separated; a project must declare every amenity. */
+  amenities?: string;
   /** rooms and price range must match on the same unit type. */
   rooms?: number;
   minPrice?: string;
   maxPrice?: string;
-  sort?: 'newest' | 'price_asc' | 'price_desc' | 'delivery_asc';
+  sort?: 'newest' | 'oldest' | 'price_asc' | 'price_desc' | 'delivery_asc';
 }
 
 export interface AdminDeveloperUser {
@@ -1670,6 +1736,18 @@ export interface AdminDeveloperSummary extends AdminDeveloperCounts {
   properties: number;
   /** Present only when createdFrom, createdTo and bucket are sent. */
   created: AdminCreatedSeries | null;
+  /** Same range split by profile type; null without a range. */
+  createdByType: Record<DeveloperProfileType, AdminCreatedSeries> | null;
+  /** All profiles by stored city; each profile counts once. */
+  cities: {
+    basis: 'stored-city-name';
+    items: Array<{ city: string; count: number; types: Record<DeveloperProfileType, number> }>;
+    otherCount: number;
+    blankCount: number;
+    distinctCount: number;
+    otherTypes: Record<DeveloperProfileType, number>;
+    blankTypes: Record<DeveloperProfileType, number>;
+  };
 }
 
 export interface AdminDeveloperStatusRequest {

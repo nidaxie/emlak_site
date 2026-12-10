@@ -361,6 +361,16 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
       201,
     );
 
+    const partial = await http()
+      .get('/api/v1/professional-applications/me')
+      .set(auth(user.token));
+    expect(data(partial).documentCompletion).toEqual({
+      requiredCount: 2,
+      completedCount: 1,
+      isComplete: false,
+      missingTypes: ['CONTRACTOR_AUTHORIZATION_CERTIFICATE'],
+    });
+
     const early = await http()
       .post('/api/v1/professional-applications/me/submit')
       .set(auth(user.token));
@@ -622,6 +632,13 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
       .send({ displayName: 'Phase Yapi Vitrin', showcaseDescription: 'Kisa' });
     expect(updated.status).toBe(200);
     expect(data(updated).displayName).toBe('Phase Yapi Vitrin');
+    // An explicit null clears optional texts instead of failing with 500.
+    const cleared = await http()
+      .patch('/api/v1/developers/me')
+      .set(auth(developer.token))
+      .send({ showcaseDescription: null, description: null });
+    expect(cleared.status).toBe(200);
+    expect(data(cleared).showcaseDescription).toBeNull();
     expect(
       (await http().get('/api/v1/developers/me').set(auth(user.token))).status,
     ).toBe(403);
@@ -709,6 +726,64 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
         where: { createdAt: rangeWhere(todayRange()) },
       }),
     );
+    expect(data(adminSummary).createdByType).toBeNull();
+    const byType = nested(data(developerSeries).createdByType);
+    for (const profileType of [
+      DeveloperProfileType.CONTRACTOR,
+      DeveloperProfileType.CONSTRUCTION_COMPANY,
+    ]) {
+      expect(nested(byType[profileType]).total).toBe(
+        await prisma.developerProfile.count({
+          where: { profileType, createdAt: rangeWhere(todayRange()) },
+        }),
+      );
+    }
+    expect(
+      Number(nested(byType.CONTRACTOR).total) +
+        Number(nested(byType.CONSTRUCTION_COMPANY).total),
+    ).toBe(nested(data(developerSeries).created).total);
+    // City distribution counts every profile once, by its stored city.
+    const cities = nested(data(adminSummary).cities);
+    const cityItems = cities.items as Array<{
+      city: string;
+      count: number;
+      types: Record<string, number>;
+    }>;
+    const grouped = await prisma.developerProfile.groupBy({
+      by: ['city'],
+      _count: { _all: true },
+    });
+    const named = grouped.filter((row) => row.city.trim().length > 0);
+    const blank = grouped
+      .filter((row) => row.city.trim().length === 0)
+      .reduce((sum, row) => sum + row._count._all, 0);
+    expect(
+      cityItems.reduce((sum, item) => sum + item.count, 0) +
+        Number(cities.otherCount) +
+        Number(cities.blankCount),
+    ).toBe(await prisma.developerProfile.count());
+    expect(cities.blankCount).toBe(blank);
+    expect(cities.distinctCount).toBe(named.length);
+    for (const item of cityItems) {
+      expect(item.types.CONTRACTOR + item.types.CONSTRUCTION_COMPANY).toBe(
+        item.count,
+      );
+      expect(item.count).toBe(
+        await prisma.developerProfile.count({ where: { city: item.city } }),
+      );
+    }
+    const developerCity = await prisma.developerProfile.findUniqueOrThrow({
+      where: { id: developer.profileId },
+      select: { city: true },
+    });
+    const ownCity = cityItems.find((item) => item.city === developerCity.city);
+    if (ownCity) {
+      expect(ownCity.types.CONTRACTOR).toBe(
+        await prisma.developerProfile.count({
+          where: { city: developerCity.city, profileType: 'CONTRACTOR' },
+        }),
+      );
+    }
     expect(
       (await http().get('/api/v1/admin/developers').set(auth(user.token)))
         .status,
@@ -862,6 +937,68 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
       .get('/api/v1/projects')
       .query({ city, sort: 'price_desc' });
     expect(ids(sortedDesc)).toEqual([id, unpriced]);
+    const oldest = await http()
+      .get('/api/v1/projects')
+      .query({ city, sort: 'oldest' });
+    expect(ids(oldest)).toEqual([id, unpriced]);
+    const newestFirst = await http().get('/api/v1/projects').query({ city });
+    expect(ids(newestFirst)).toEqual([unpriced, id]);
+
+    // Amenities must all be declared; unknown values are rejected.
+    const bothAmenities = await http()
+      .get('/api/v1/projects')
+      .query({ city, amenities: 'SECURITY,GREEN_AREA' });
+    expect(ids(bothAmenities).sort()).toEqual([id, unpriced].sort());
+    const missingAmenity = await http()
+      .get('/api/v1/projects')
+      .query({ city, amenities: 'SECURITY,GYM' });
+    expect(ids(missingAmenity)).toEqual([]);
+    expect(
+      (
+        await http()
+          .get('/api/v1/projects')
+          .query({ city, amenities: 'HELIPAD' })
+      ).status,
+    ).toBe(400);
+
+    // Neighborhood is matched by name and needs a district.
+    const hood = await http()
+      .get('/api/v1/projects')
+      .query({ city, district: 'Selcuklu', neighborhood: 'yazir' });
+    expect(ids(hood).sort()).toEqual([id, unpriced].sort());
+    const otherHood = await http()
+      .get('/api/v1/projects')
+      .query({ city, district: 'Selcuklu', neighborhood: 'Bosna' });
+    expect(ids(otherHood)).toEqual([]);
+    expect(
+      (
+        await http()
+          .get('/api/v1/projects')
+          .query({ city, neighborhood: 'Yazir' })
+      ).status,
+    ).toBe(400);
+
+    // Public statistics count live projects and the completed ones among them.
+    await prisma.project.update({
+      where: { id: unpriced },
+      data: { constructionStatus: 'COMPLETED' },
+    });
+    const publicProfile = await http().get(
+      `/api/v1/developers/${developer.slug}`,
+    );
+    expect(publicProfile.status).toBe(200);
+    expect(data(publicProfile).statistics).toEqual({
+      activeProjects: 2,
+      completedProjects: 1,
+      publishedProperties: 0,
+    });
+    expect(data(publicProfile).taxNumber).toBeUndefined();
+    expect(data(publicProfile).contractorLicenseNumber).toBeUndefined();
+    expect(data(publicProfile).legalName).toBeUndefined();
+    await prisma.project.update({
+      where: { id: unpriced },
+      data: { constructionStatus: 'UNDER_CONSTRUCTION' },
+    });
 
     const lastImage = await http()
       .delete(`/api/v1/projects/${id}/images/${text(data(image).id)}`)
@@ -920,6 +1057,51 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
       .query({ developerProfileId: developer.profileId })
       .set(auth(admin.token));
     expect(ids(adminList).sort()).toEqual([id, unpriced].sort());
+
+    // Owner list: city/district filters, creation-date sort, construction split.
+    const elsewhere = await projectDraft(developer.token, {
+      cityName: unique('DigerSehir'),
+      constructionStatus: 'COMPLETED',
+    });
+    expect(elsewhere.status).toBe(201);
+    const elsewhereId = text(data(elsewhere).id);
+    const byCity = await http()
+      .get('/api/v1/projects/me')
+      .query({ cityId: text(data(draft).cityId), sort: 'oldest' })
+      .set(auth(developer.token));
+    expect(byCity.status).toBe(200);
+    expect(ids(byCity)).toEqual([id, unpriced]);
+    const byDistrict = await http()
+      .get('/api/v1/projects/me')
+      .query({ districtId: text(data(elsewhere).districtId) })
+      .set(auth(developer.token));
+    expect(ids(byDistrict)).toEqual([elsewhereId]);
+    const newest = await http()
+      .get('/api/v1/projects/me')
+      .query({ sort: 'newest' })
+      .set(auth(developer.token));
+    expect(ids(newest)[0]).toBe(elsewhereId);
+    const badSort = await http()
+      .get('/api/v1/projects/me')
+      .query({ sort: 'price_asc' })
+      .set(auth(developer.token));
+    expect(badSort.status).toBe(400);
+    const otherCity = await http()
+      .get('/api/v1/projects/me')
+      .query({ cityId: text(data(draft).cityId) })
+      .set(auth(other.token));
+    expect(ids(otherCity)).toEqual([]);
+    const ownerSummary = await http()
+      .get('/api/v1/projects/me/summary')
+      .set(auth(developer.token));
+    expect(ownerSummary.status).toBe(200);
+    expect(data(ownerSummary).construction).toEqual({
+      PLANNED: 0,
+      UNDER_CONSTRUCTION: 2,
+      COMPLETED: 1,
+      UNSET: 0,
+    });
+    expect(data(ownerSummary).total).toBe(3);
     const adminDetail = await http()
       .get(`/api/v1/admin/projects/${id}`)
       .set(auth(admin.token));
