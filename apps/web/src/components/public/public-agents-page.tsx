@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { Building2, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
 import { ApiRequestError, fileUrl } from '@/lib/api-client';
 import { ErrorState, Pagination, inputClass } from '@/components/market-ui';
 import { useCities, useDistricts, usePublicAgents } from '@/hooks/use-api';
+import { useClampPage } from '@/components/public/public-ui';
 import type { PublicAgentCard, PublicAgentSort } from '@/types/api';
 
 const sorts: Array<{ value: PublicAgentSort; label: string }> = [
@@ -141,13 +142,18 @@ export function PublicAgentsPage() {
     : 'newest';
   const page = Math.max(1, Number(params.get('page') || 1) || 1);
   const [draft, setDraft] = useState(urlQuery);
+  // Only text the user typed may rewrite the URL; a link or back/forward wins.
+  const typed = useRef(false);
   const [mobileFilter, setMobileFilter] = useState(false);
   const debounced = useDebounced(draft, 300);
   const cities = useCities();
   const selectedCity = cities.data?.find((item) => item.name === city);
   const districts = useDistricts(selectedCity?.id ?? '');
 
-  useEffect(() => setDraft(urlQuery), [urlQuery]);
+  useEffect(() => {
+    typed.current = false;
+    setDraft(urlQuery);
+  }, [urlQuery]);
 
   useEffect(() => {
     try {
@@ -158,7 +164,8 @@ export function PublicAgentsPage() {
   }, [search]);
 
   useEffect(() => {
-    if (debounced === urlQuery || draft !== debounced) return;
+    if (!typed.current || debounced === urlQuery || draft !== debounced) return;
+    typed.current = false;
     const next = new URLSearchParams(search);
     if (debounced) next.set('q', debounced);
     else next.delete('q');
@@ -179,6 +186,11 @@ export function PublicAgentsPage() {
     [city, district, page, sort, urlQuery],
   );
   const results = usePublicAgents(query);
+  useClampPage(results.data, (last) => {
+    const next = new URLSearchParams(search);
+    next.set('page', String(last));
+    navigate(`/emlakcilar?${next.toString()}`);
+  });
   const filtersActive = Boolean(urlQuery || city || district || sort !== 'newest');
   const activeFilterCount = [urlQuery, city, district].filter(Boolean).length;
 
@@ -200,6 +212,7 @@ export function PublicAgentsPage() {
   };
 
   const clearFilters = () => {
+    typed.current = false;
     setDraft('');
     setMobileFilter(false);
     navigate('/emlakcilar');
@@ -220,7 +233,10 @@ export function PublicAgentsPage() {
             <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                typed.current = true;
+                setDraft(event.target.value);
+              }}
               className={`${inputClass} pl-9`}
               placeholder="Firma ara"
               aria-label="Firma adı"

@@ -5,6 +5,11 @@ import { adminReturnHref } from '@/components/admin/admin-list-memory';
 import { ArrowLeft, Building2, FileText, MapPin, Phone, ShieldCheck, UserRound } from 'lucide-react';
 import { ChartMessage, InitialsAvatar, personName } from '@/components/admin/admin-charts';
 import { auditHistoryHref } from '@/components/admin/audit-labels';
+import {
+  applicantTitle,
+  applicationTypeLabel,
+  developerTypeLabel,
+} from '@/components/admin/professional-labels';
 import { adminPalette, applicationStatusColor } from '@/components/admin/palette';
 import { formatUtcDate } from '@/components/admin/utc-range';
 import { ErrorState, inputClass, labels } from '@/components/market-ui';
@@ -20,9 +25,28 @@ import { keys, useAdminApplication, useAdminApplicationDocuments } from '@/hooks
 import { useToast } from '@/hooks/use-toast';
 import { ApiRequestError } from '@/lib/api-client';
 import { adminApplicationsApi } from '@/services/api';
-import type { AdminAgentApplication, AgentApplicationDocument, AgentDocumentType, ApplicationStatus } from '@/types/api';
+import type { AdminAgentApplication, AgentApplicationDocument, AgentDocumentType, ApplicationStatus, ProfessionalApplicationType } from '@/types/api';
 
-const requiredTypes = ['TAX_CERTIFICATE', 'AUTHORIZATION_CERTIFICATE'] as const;
+const requiredTypesFor: Record<ProfessionalApplicationType, AgentDocumentType[]> = {
+  AGENT: ['TAX_CERTIFICATE', 'AUTHORIZATION_CERTIFICATE'],
+  CONTRACTOR: ['TAX_CERTIFICATE', 'CONTRACTOR_AUTHORIZATION_CERTIFICATE'],
+  CONSTRUCTION_COMPANY: ['TAX_CERTIFICATE', 'CONTRACTOR_AUTHORIZATION_CERTIFICATE', 'SIGNATURE_CIRCULAR'],
+};
+
+const approvalCopy: Record<ProfessionalApplicationType, { done: string; dialog: string }> = {
+  AGENT: {
+    done: 'Başvuru onaylandı. Emlakçı profili oluşturuldu ve kullanıcı rolü AGENT olarak güncellendi.',
+    dialog: 'Bu başvuruyu onayladığınızda kullanıcı için emlakçı profili oluşturulacak ve emlakçı paneline erişim sağlanacaktır.',
+  },
+  CONTRACTOR: {
+    done: 'Başvuru onaylandı. Müteahhit profili oluşturuldu ve kullanıcı rolü CONTRACTOR olarak güncellendi.',
+    dialog: 'Bu başvuruyu onayladığınızda kullanıcı için müteahhit profili oluşturulacak ve rolü Müteahhit olarak güncellenecektir.',
+  },
+  CONSTRUCTION_COMPANY: {
+    done: 'Başvuru onaylandı. İnşaat firması profili oluşturuldu ve kullanıcı rolü CONSTRUCTION_COMPANY olarak güncellendi.',
+    dialog: 'Bu başvuruyu onayladığınızda kullanıcı için inşaat firması profili oluşturulacak ve rolü İnşaat Firması olarak güncellenecektir.',
+  },
+};
 
 const statusLabels: Record<ApplicationStatus, string> = {
   DRAFT: 'Taslak',
@@ -114,7 +138,7 @@ export function AdminApplicationDetailPanel() {
     onSuccess: async () => {
       setErrorMsg('');
       setDialog(null);
-      setMessage('Başvuru onaylandı. Emlakçı profili oluşturuldu ve kullanıcı rolü AGENT olarak güncellendi.');
+      setMessage(approvalCopy[application.data?.applicationType ?? 'AGENT'].done);
       toast({ title: 'Başvuru onaylandı.' });
       await refreshDecision();
     },
@@ -215,11 +239,12 @@ export function AdminApplicationDetailPanel() {
           <DialogHeader>
             <DialogTitle>Başvuruyu onayla</DialogTitle>
             <DialogDescription>
-              Bu başvuruyu onayladığınızda kullanıcı için emlakçı profili oluşturulacak ve emlakçı paneline erişim sağlanacaktır.
+              {approvalCopy[record.applicationType].dialog}
             </DialogDescription>
           </DialogHeader>
           <ul className="grid gap-1 text-sm text-[#1F2933]">
-            <li>Firma: {record.companyName}</li>
+            <li>Başvuru türü: {applicationTypeLabel[record.applicationType]}</li>
+            <li>{record.applicationType === 'CONTRACTOR' ? 'Başvuran kişi' : 'Firma'}: {applicantTitle(record)}</li>
             <li>Başvuran: {personName(record.user)} · {record.user.email}</li>
             <li>Zorunlu belgeler: {record.documentCompletion.completedCount}/{record.documentCompletion.requiredCount} {record.documentCompletion.isComplete ? 'yüklendi' : 'eksik'}</li>
           </ul>
@@ -268,14 +293,14 @@ function Summary({ record }: { record: AdminAgentApplication }) {
   return (
     <section className="surface min-w-0 border-l-4 p-5" style={{ borderLeftColor: applicationStatusColor[record.status] }} aria-labelledby="app-summary">
       <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start">
-        <InitialsAvatar initials={companyInitials(record.companyName)} tone={applicationStatusColor[record.status]} size="lg" />
+        <InitialsAvatar initials={companyInitials(applicantTitle(record))} tone={applicationStatusColor[record.status]} size="lg" />
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Başvuru profili</p>
-          <h2 id="app-summary" className="mt-1 break-words font-display text-3xl font-extrabold">{record.companyName}</h2>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary" data-testid="text-admin-app-type">{applicationTypeLabel[record.applicationType]} başvurusu</p>
+          <h2 id="app-summary" className="mt-1 break-words font-display text-3xl font-extrabold">{applicantTitle(record)}</h2>
           <p className="mt-2 break-words text-sm text-[#4B5563]">
             Başvuran: <Link href={`/admin/kullanicilar/${record.user.id}`} className="font-semibold text-primary">{personName(record.user)}</Link> · <span className="break-all">{record.user.email}</span>
           </p>
-          <p className="mt-1 text-sm text-[#4B5563]">Vergi numarası: <span className="font-mono">{record.taxNumber}</span></p>
+          <p className="mt-1 text-sm text-[#4B5563]">{record.applicationType === 'AGENT' ? 'Vergi numarası' : 'Vergi / T.C. kimlik numarası'}: <span className="font-mono">{record.taxNumber}</span></p>
           {record.submittedAt && <p className="mt-1 text-sm text-[#4B5563]">İncelemeye gönderilme: {formatUtcDate(record.submittedAt)}</p>}
           <p className="mt-1 text-sm text-[#4B5563]">İnceleyen: {record.reviewedBy ? personName(record.reviewedBy) : 'Kayıtlı inceleyen yok'}</p>
           <Link href={auditHistoryHref('AGENT_APPLICATION', record.id)} className="mt-3 inline-flex text-sm font-bold text-primary">İşlem kayıtları</Link>
@@ -330,10 +355,12 @@ function InfoGrid({ record }: { record: AdminAgentApplication }) {
   return (
     <div className="grid min-w-0 gap-5 lg:grid-cols-2">
       <section className="surface min-w-0 p-5" aria-labelledby="app-company">
-        <h3 id="app-company" className="flex items-center gap-2 font-display text-xl font-bold"><Building2 size={18} /> Firma bilgileri</h3>
+        <h3 id="app-company" className="flex items-center gap-2 font-display text-xl font-bold"><Building2 size={18} /> {record.applicationType === 'CONTRACTOR' ? 'Müteahhit bilgileri' : 'Firma bilgileri'}</h3>
         <dl className="mt-4 grid gap-3 text-sm">
-          <InfoTerm label="Firma adı" value={record.companyName} />
-          <InfoTerm label="Vergi numarası" value={record.taxNumber} mono />
+          <InfoTerm label="Başvuru türü" value={applicationTypeLabel[record.applicationType]} />
+          {record.applicationType !== 'CONTRACTOR' && <InfoTerm label="Firma adı" value={record.companyName ?? '—'} />}
+          <InfoTerm label={record.applicationType === 'AGENT' ? 'Vergi numarası' : 'Vergi / T.C. kimlik numarası'} value={record.taxNumber} mono />
+          {record.applicationType !== 'AGENT' && <InfoTerm label="Müteahhitlik yetki belge no" value={record.contractorLicenseNumber ?? '—'} mono />}
           <div><dt className="text-xs text-[#4B5563]">Açıklama</dt><dd className="mt-1 whitespace-pre-wrap break-words leading-6">{record.description || 'Açıklama yok'}</dd></div>
         </dl>
       </section>
@@ -408,7 +435,7 @@ function DocumentsSection({
         <div className="mt-4"><ChartMessage title="Belgeler yüklenemedi" text={error} action={<button type="button" onClick={retry} className="mt-3 text-sm font-bold text-primary">Yeniden dene</button>} /></div>
       ) : (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {requiredTypes.map((type) => {
+          {requiredTypesFor[record.applicationType].map((type) => {
             const doc = byType.get(type);
             return <DocumentCard key={type} type={type} doc={doc} busy={busyDoc === doc?.id} onOpen={onOpen} />;
           })}
@@ -488,6 +515,13 @@ function DecisionPanel({
           <p className="font-semibold">{record.agentProfile.companyName}</p>
           <p className="text-sm text-[#4B5563]">Profil {record.agentProfile.isActive ? 'aktif' : 'pasif'}</p>
           <Link href={`/admin/emlakcilar/${record.agentProfile.id}`} className="mt-2 inline-flex text-sm font-bold text-primary">Emlakçı Profilini İncele</Link>
+        </div>
+      )}
+      {record.developerProfile && (
+        <div className="mt-4 rounded-xl border border-border p-3" data-testid="card-app-developer-profile">
+          <p className="font-semibold">{record.developerProfile.displayName}</p>
+          <p className="text-sm text-[#4B5563]">{developerTypeLabel[record.developerProfile.profileType]} · Profil {record.developerProfile.isActive ? 'aktif' : 'pasif'}</p>
+          <Link href={`/admin/muteahhitler/${record.developerProfile.id}`} className="mt-2 inline-flex text-sm font-bold text-primary">Profili İncele</Link>
         </div>
       )}
       {canDecide ? (

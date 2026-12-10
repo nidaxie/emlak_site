@@ -64,9 +64,7 @@ export class UsgsService {
       throw new BadGatewayException('Geçersiz tarih aralığı.');
     }
 
-    const sources = await this.prisma.$queryRaw<
-      Array<{ id: string }>
-    >`
+    const sources = await this.prisma.$queryRaw<Array<{ id: string }>>`
       SELECT id::text
       FROM hazard_data_sources
       WHERE code = 'USGS_EARTHQUAKE_API'
@@ -76,9 +74,7 @@ export class UsgsService {
     const source = sources[0];
 
     if (!source) {
-      throw new InternalServerErrorException(
-        'USGS veri kaynağı bulunamadı.',
-      );
+      throw new InternalServerErrorException('USGS veri kaynağı bulunamadı.');
     }
 
     const totals = {
@@ -89,12 +85,7 @@ export class UsgsService {
       intervals: 0,
     };
 
-    await this.syncInterval(
-      start.getTime(),
-      end.getTime(),
-      source.id,
-      totals,
-    );
+    await this.syncInterval(start.getTime(), end.getTime(), source.id, totals);
 
     await this.prisma.$executeRaw`
       UPDATE hazard_data_sources
@@ -155,7 +146,7 @@ export class UsgsService {
       );
     }
 
-    const payload = await response.json() as {
+    const payload = (await response.json()) as {
       features?: UsgsFeature[];
     };
 
@@ -177,19 +168,9 @@ export class UsgsService {
 
       const midpoint = Math.floor((startMs + endMs) / 2);
 
-      await this.syncInterval(
-        startMs,
-        midpoint,
-        sourceId,
-        totals,
-      );
+      await this.syncInterval(startMs, midpoint, sourceId, totals);
 
-      await this.syncInterval(
-        midpoint + 1,
-        endMs,
-        sourceId,
-        totals,
-      );
+      await this.syncInterval(midpoint + 1, endMs, sourceId, totals);
 
       return;
     }
@@ -204,13 +185,9 @@ export class UsgsService {
       const longitude = Number(coordinates?.[0]);
       const latitude = Number(coordinates?.[1]);
 
-      const depth = coordinates?.[2] == null
-        ? null
-        : Number(coordinates[2]);
+      const depth = coordinates?.[2] == null ? null : Number(coordinates[2]);
 
-      const magnitude = properties?.mag == null
-        ? null
-        : Number(properties.mag);
+      const magnitude = properties?.mag == null ? null : Number(properties.mag);
 
       const timestamp = Number(properties?.time);
 
@@ -223,12 +200,9 @@ export class UsgsService {
         !Number.isFinite(longitude) ||
         longitude < -180 ||
         longitude > 180 ||
-        (depth !== null &&
-          (!Number.isFinite(depth) || depth < 0)) ||
+        (depth !== null && (!Number.isFinite(depth) || depth < 0)) ||
         (magnitude !== null &&
-          (!Number.isFinite(magnitude) ||
-            magnitude < -2 ||
-            magnitude > 10))
+          (!Number.isFinite(magnitude) || magnitude < -2 || magnitude > 10))
       ) {
         totals.skipped++;
         continue;

@@ -7,6 +7,12 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PrismaService } from '../src/database/prisma/prisma.service';
 import { Role } from '../src/generated/prisma/enums';
+import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import {
+  confirmTestLocation,
+  TEST_PARCEL_ADDRESS,
+  TEST_STRUCTURED_ADDRESS,
+} from './strict-location';
 
 const password = 'password123';
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
@@ -117,31 +123,38 @@ describe('Public agents (e2e)', () => {
       floor: 4,
       totalFloors: 8,
       heatingType: 'COMBI',
-      address: 'Yazir Mahallesi 1',
-      latitude: 37.87,
-      longitude: 32.49,
+      ...TEST_STRUCTURED_ADDRESS,
       hasBalcony: true,
       ...extra,
+      ...(extra.propertyType === 'LAND' ? TEST_PARCEL_ADDRESS : {}),
     };
   }
 
   async function ensurePlace(cityName: string) {
     const city = await prisma.city.upsert({
       where: { name: cityName },
-      update: {},
-      create: { name: cityName },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: { name: cityName, sourceId: TEST_CATALOG_SOURCE_ID },
     });
     const district = await prisma.district.upsert({
       where: { cityId_name: { cityId: city.id, name: 'Selcuklu' } },
-      update: {},
-      create: { cityId: city.id, name: 'Selcuklu' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        cityId: city.id,
+        name: 'Selcuklu',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const neighborhood = await prisma.neighborhood.upsert({
       where: {
         districtId_name: { districtId: district.id, name: 'Yazir' },
       },
-      update: {},
-      create: { districtId: district.id, name: 'Yazir' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        districtId: district.id,
+        name: 'Yazir',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
 
     return {
@@ -171,6 +184,16 @@ describe('Public agents (e2e)', () => {
         contentType: 'image/jpeg',
       });
     expect(image.status).toBe(201);
+    await confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/properties',
+      id,
+      token,
+      {
+        point: { latitude: 37.87, longitude: 32.49 },
+      },
+    );
     const published = await http()
       .post(`/api/v1/properties/${id}/publish`)
       .set('Authorization', `Bearer ${token}`);
@@ -196,16 +219,20 @@ describe('Public agents (e2e)', () => {
     });
     await prisma.city.upsert({
       where: { name: 'Konya' },
-      update: {},
-      create: { name: 'Konya' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: { name: 'Konya', sourceId: TEST_CATALOG_SOURCE_ID },
     });
     const city = await prisma.city.findFirstOrThrow({
       where: { name: { equals: 'Konya', mode: 'insensitive' } },
     });
     await prisma.district.upsert({
       where: { cityId_name: { cityId: city.id, name: 'Selcuklu' } },
-      update: {},
-      create: { cityId: city.id, name: 'Selcuklu' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        cityId: city.id,
+        name: 'Selcuklu',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
 
     const anonymous = await http()

@@ -257,7 +257,7 @@ const publicUserSelect = {
 } as const;
 
 function isAccountRole(value: string): value is Role {
-  return value === Role.USER || value === Role.AGENT || value === Role.ADMIN;
+  return (Object.values(Role) as string[]).includes(value);
 }
 
 function isUniqueViolation(error: unknown) {

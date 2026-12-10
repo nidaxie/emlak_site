@@ -27,7 +27,8 @@ describe('HazardsService', () => {
   it('ilan bulunamazsa NotFoundException fırlatır', async () => {
     prisma.$queryRaw.mockResolvedValueOnce([]);
 
-    await expect(service.getPropertyHazards('missing-id'))
-      .rejects.toThrow(NotFoundException);
+    await expect(service.getPropertyHazards('missing-id')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 });

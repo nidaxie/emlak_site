@@ -880,6 +880,14 @@ function ShowcaseManager({
   );
 }
 
+export type ShowcasePickerItem = { id: string; title: string; cover: string | null; price?: string; meta: string };
+export type ShowcasePickerList = {
+  isLoading: boolean;
+  error: unknown;
+  refetch: () => unknown;
+  data?: { items: ShowcasePickerItem[]; page: number; limit: number; total: number };
+};
+
 function ShowcasePicker({
   selected,
   onClose,
@@ -889,20 +897,14 @@ function ShowcasePicker({
   onClose: () => void;
   onConfirm: (ids: string[]) => void;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   const [listingType, setListingType] = useState<'' | ListingType>('');
   const [page, setPage] = useState(1);
-  const [pending, setPending] = useState<string[]>([]);
-  const titleId = useId();
   useEffect(() => {
     const timer = window.setTimeout(() => { setDebounced(search); setPage(1); }, 300);
     return () => window.clearTimeout(timer);
   }, [search]);
-  const room = showcaseCap - selected.length - pending.length;
   const list = useMineProperties({
     publiclyVisible: 'true',
     search: debounced || undefined,
@@ -911,6 +913,79 @@ function ShowcasePicker({
     limit: 8,
     sort: 'newest',
   });
+  const mapped: ShowcasePickerList = {
+    isLoading: list.isLoading,
+    error: list.error,
+    refetch: list.refetch,
+    data: list.data && {
+      ...list.data,
+      items: list.data.items.map((property: AgentPropertyListItem) => ({
+        id: property.id,
+        title: property.title,
+        cover: property.coverImageUrl,
+        price: money(property.price),
+        meta: `${[property.district, property.city].filter(Boolean).join(', ')} · ${labels[property.listingType]}`,
+      })),
+    },
+  };
+  return (
+    <ShowcasePickerDialog
+      title="Vitrine ilan ekle"
+      cap={showcaseCap}
+      selected={selected}
+      search={search}
+      onSearch={setSearch}
+      searchLabel="İlan başlığı"
+      filter={
+        <select className={inputClass} aria-label="Satılık veya kiralık" value={listingType} onChange={(event) => { setListingType(event.target.value as '' | ListingType); setPage(1); }}>
+          <option value="">Tümü</option>
+          <option value="SALE">Satılık</option>
+          <option value="RENT">Kiralık</option>
+        </select>
+      }
+      list={mapped}
+      onPage={setPage}
+      emptyText="Public vitrine eklenebilecek ilan bulunamadı."
+      onClose={onClose}
+      onConfirm={onConfirm}
+    />
+  );
+}
+
+/** Shared showcase selection modal (agent and developer profiles). */
+export function ShowcasePickerDialog({
+  title,
+  cap,
+  selected,
+  search,
+  onSearch,
+  searchLabel,
+  filter,
+  list,
+  onPage,
+  emptyText,
+  onClose,
+  onConfirm,
+}: {
+  title: string;
+  cap: number;
+  selected: string[];
+  search: string;
+  onSearch: (value: string) => void;
+  searchLabel: string;
+  filter?: ReactNode;
+  list: ShowcasePickerList;
+  onPage: (page: number) => void;
+  emptyText: string;
+  onClose: () => void;
+  onConfirm: (ids: string[]) => void;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [pending, setPending] = useState<string[]>([]);
+  const titleId = useId();
+  const room = cap - selected.length - pending.length;
   useEffect(() => {
     const node = dialogRef.current;
     const previous = document.activeElement;
@@ -945,12 +1020,12 @@ function ShowcasePicker({
     };
   }, []);
 
-  const toggle = (property: AgentPropertyListItem) => {
-    if (selected.includes(property.id)) return;
+  const toggle = (id: string) => {
+    if (selected.includes(id)) return;
     setPending((current) => {
-      if (current.includes(property.id)) return current.filter((id) => id !== property.id);
-      if (selected.length + current.length >= showcaseCap) return current;
-      return [...current, property.id];
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      if (selected.length + current.length >= cap) return current;
+      return [...current, id];
     });
   };
 
@@ -966,37 +1041,33 @@ function ShowcasePicker({
       >
         <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-4">
           <div className="min-w-0">
-            <h3 id={titleId} className="font-display text-lg font-bold">Vitrine ilan ekle</h3>
+            <h3 id={titleId} className="font-display text-lg font-bold">{title}</h3>
             <p className="mt-1 text-sm text-muted-foreground" data-testid="text-showcase-room">Kalan seçim hakkı: {Math.max(room, 0)}</p>
           </div>
           <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Kapat" onClick={onClose}><X size={18} /></button>
         </div>
-        <div className="grid gap-3 border-b border-border px-4 py-3 sm:grid-cols-[minmax(0,1fr)_160px]">
-          <input className={inputClass} value={search} aria-label="İlan başlığı" placeholder="İlan başlığı" data-testid="input-showcase-search" onChange={(event) => setSearch(event.target.value)} />
-          <select className={inputClass} aria-label="Satılık veya kiralık" value={listingType} onChange={(event) => { setListingType(event.target.value as '' | ListingType); setPage(1); }}>
-            <option value="">Tümü</option>
-            <option value="SALE">Satılık</option>
-            <option value="RENT">Kiralık</option>
-          </select>
+        <div className={`grid gap-3 border-b border-border px-4 py-3 ${filter ? 'sm:grid-cols-[minmax(0,1fr)_160px]' : ''}`}>
+          <input className={inputClass} value={search} aria-label={searchLabel} placeholder={searchLabel} data-testid="input-showcase-search" onChange={(event) => onSearch(event.target.value)} />
+          {filter}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           {list.isLoading && <div className="skeleton h-24" />}
-          {list.error && <ErrorState retry={() => { void list.refetch(); }} message={showError(list.error)} />}
-          {list.data && list.data.items.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Public vitrine eklenebilecek ilan bulunamadı.</p>}
+          {list.error != null && <ErrorState retry={() => { void list.refetch(); }} message={showError(list.error)} />}
+          {list.data && list.data.items.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{emptyText}</p>}
           <ul className="grid gap-2">
-            {list.data?.items.map((property) => {
-              const chosen = selected.includes(property.id);
-              const marked = pending.includes(property.id);
+            {list.data?.items.map((item) => {
+              const chosen = selected.includes(item.id);
+              const marked = pending.includes(item.id);
               const disabled = chosen || (!marked && room <= 0);
               return (
-                <li key={property.id}>
+                <li key={item.id}>
                   <label className={`flex min-w-0 items-center gap-3 rounded-xl border border-border p-2 ${disabled && !chosen ? 'opacity-60' : ''}`}>
-                    <input type="checkbox" className="h-4 w-4 shrink-0" checked={chosen || marked} disabled={disabled} aria-label={`${property.title} seç`} onChange={() => toggle(property)} />
-                    <ListingCover url={property.coverImageUrl} title={property.title} className="h-14 w-20 shrink-0 rounded-lg" />
+                    <input type="checkbox" className="h-4 w-4 shrink-0" checked={chosen || marked} disabled={disabled} aria-label={`${item.title} seç`} onChange={() => toggle(item.id)} />
+                    <ListingCover url={item.cover} title={item.title} className="h-14 w-20 shrink-0 rounded-lg" />
                     <span className="min-w-0">
-                      <span className="block break-words text-sm font-bold [overflow-wrap:anywhere]">{property.title}</span>
-                      <span className="block text-xs font-semibold text-primary">{money(property.price)}</span>
-                      <span className="block break-words text-xs text-muted-foreground [overflow-wrap:anywhere]">{[property.district, property.city].filter(Boolean).join(', ')} · {labels[property.listingType]}</span>
+                      <span className="block break-words text-sm font-bold [overflow-wrap:anywhere]">{item.title}</span>
+                      {item.price && <span className="block text-xs font-semibold text-primary">{item.price}</span>}
+                      <span className="block break-words text-xs text-muted-foreground [overflow-wrap:anywhere]">{item.meta}</span>
                       {chosen && <span className="block text-xs text-muted-foreground">Vitrinde</span>}
                     </span>
                   </label>
@@ -1004,7 +1075,7 @@ function ShowcasePicker({
               );
             })}
           </ul>
-          {list.data && <Pagination page={list.data.page} limit={list.data.limit} total={list.data.total} onChange={setPage} />}
+          {list.data && <Pagination page={list.data.page} limit={list.data.limit} total={list.data.total} onChange={onPage} />}
         </div>
         <div className="flex flex-col gap-2 border-t border-border px-4 py-3 sm:flex-row sm:justify-end">
           <button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold" onClick={onClose}>İptal</button>

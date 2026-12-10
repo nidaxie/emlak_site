@@ -11,6 +11,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { trimValue } from '../../../common/dto/trim';
 import {
@@ -19,11 +20,12 @@ import {
   PropertyType,
 } from '../../../generated/prisma/enums';
 import { normalizeDecimal } from '../property-rules';
+import { WithPropertyAddressFields } from '../../address/structured-address.dto';
 
 const emptyToUndefined = ({ value }: { value: unknown }) =>
   value === '' || value === null ? undefined : value;
 
-export class SavePropertyDraftDto {
+class SavePropertyDraftDtoFields {
   @IsOptional()
   @IsUUID()
   clientRequestId?: string;
@@ -167,4 +169,15 @@ export class SavePropertyDraftDto {
   @IsOptional()
   @IsBoolean()
   inSite?: boolean;
+
+  // Developer listings only: links the listing to a project of the same
+  // developer profile. null unlinks. Agent and individual listings reject it.
+  @IsOptional()
+  @ValidateIf((_object: unknown, value: unknown) => value !== null)
+  @IsUUID()
+  projectId?: string | null;
 }
+
+export class SavePropertyDraftDto extends WithPropertyAddressFields(
+  SavePropertyDraftDtoFields,
+) {}

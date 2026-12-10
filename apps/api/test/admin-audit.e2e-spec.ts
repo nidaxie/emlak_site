@@ -14,6 +14,8 @@ import {
   FileVisibility,
   Role,
 } from '../src/generated/prisma/enums';
+import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import { TEST_STRUCTURED_ADDRESS } from './strict-location';
 
 const password = 'password123';
 
@@ -107,18 +109,29 @@ describe('Admin audit logs (e2e)', () => {
   async function place() {
     const city = await prisma.city.upsert({
       where: { name: `Faz361 Sehir ${sequence}` },
-      update: {},
-      create: { name: `Faz361 Sehir ${sequence}` },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        name: `Faz361 Sehir ${sequence}`,
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const district = await prisma.district.upsert({
       where: { cityId_name: { cityId: city.id, name: 'Merkez' } },
-      update: {},
-      create: { cityId: city.id, name: 'Merkez' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        cityId: city.id,
+        name: 'Merkez',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const neighborhood = await prisma.neighborhood.upsert({
       where: { districtId_name: { districtId: district.id, name: 'Yeni' } },
-      update: {},
-      create: { districtId: district.id, name: 'Yeni' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        districtId: district.id,
+        name: 'Yeni',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
 
     return {
@@ -239,9 +252,7 @@ describe('Admin audit logs (e2e)', () => {
         floor: 2,
         totalFloors: 5,
         heatingType: 'COMBI',
-        address: 'Test mahallesi 1',
-        latitude: 37.87,
-        longitude: 32.49,
+        ...TEST_STRUCTURED_ADDRESS,
         ...(await place()),
       });
     expect(created.status).toBe(201);
@@ -258,9 +269,7 @@ describe('Admin audit logs (e2e)', () => {
         grossAreaM2: '120.00',
         rooms: 2,
         livingRooms: 1,
-        address: 'Test mahallesi 2',
-        latitude: 37.87,
-        longitude: 32.49,
+        ...TEST_STRUCTURED_ADDRESS,
         ...(await place()),
       });
     expect(other.status).toBe(201);

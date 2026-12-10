@@ -49,6 +49,16 @@ export function adminPropertyWhere(
       ...(query.agentProfileId
         ? [{ agentProfileId: query.agentProfileId }]
         : []),
+      ...(query.developerProfileId
+        ? [{ developerProfileId: query.developerProfileId }]
+        : []),
+      ...(query.developerUserId
+        ? [{ developerProfile: { userId: query.developerUserId } }]
+        : []),
+      ...(query.developerProfileType
+        ? [{ developerProfile: { profileType: query.developerProfileType } }]
+        : []),
+      ...(query.projectId ? [{ projectId: query.projectId }] : []),
       ...(createdAt ? [{ createdAt }] : []),
       ...(price ? [{ price }] : []),
       ...(visibility ? [visibility] : []),
@@ -224,6 +234,26 @@ function searchWhere(raw?: string): Prisma.PropertyWhereInput | undefined {
         ],
       },
     },
+    {
+      // One top-level branch for developer owners; their full-name pairs are
+      // nested here so the outer OR stays small.
+      developerProfile: {
+        OR: [
+          { displayName: contains },
+          { legalName: contains },
+          {
+            user: {
+              OR: [
+                { email: contains },
+                { firstName: contains },
+                { lastName: contains },
+              ],
+            },
+          },
+          ...developerNamePairs(term),
+        ],
+      },
+    },
   ];
 
   if (uuidPattern.test(term)) {
@@ -244,6 +274,20 @@ function searchWhere(raw?: string): Prisma.PropertyWhereInput | undefined {
   }
 
   return { OR: or };
+}
+
+function developerNamePairs(term: string): Prisma.DeveloperProfileWhereInput[] {
+  const parts = term.split(/\s+/).filter(Boolean).slice(0, namePartsLimit);
+  const pairs: Prisma.DeveloperProfileWhereInput[] = [];
+
+  for (let index = 1; index < parts.length; index += 1) {
+    const first = parts.slice(0, index).join(' ');
+    const last = parts.slice(index).join(' ');
+    pairs.push({ user: namePair(first, last) });
+    pairs.push({ user: namePair(last, first) });
+  }
+
+  return pairs;
 }
 
 function namePair(firstName: string, lastName: string): Prisma.UserWhereInput {

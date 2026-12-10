@@ -1,0 +1,17 @@
+{
+  "_note": "Sabit noktalar yalnız davranış testi içindir (ülke dışı, deniz, kırsal). Koordinatlar yaklaşıktır; doğruluk referansı DEĞİLDİR. Kalan reverse testleri script tarafından forward sonuçlarından ofsetlerle üretilir (bkz. scripts/geoapify-faz51.mjs reverse suite).",
+  "points": [
+    { "testId": "REV-F01", "scenario": "Türkiye dışı — Selanik (GR)", "lat": 40.6401, "lon": 22.9444, "expect": "country_code=gr" },
+    { "testId": "REV-F02", "scenario": "Türkiye dışı — Halep (SY)", "lat": 36.2021, "lon": 37.1343, "expect": "country_code=sy" },
+    { "testId": "REV-F03", "scenario": "Türkiye dışı — Lefkoşa (KKTC/CY)", "lat": 35.1856, "lon": 33.3823, "expect": "Türkiye değil" },
+    { "testId": "REV-F04", "scenario": "Türkiye dışı — Meis (GR), Kaş'a ~4 km", "lat": 36.1500, "lon": 29.5880, "expect": "country_code=gr" },
+    { "testId": "REV-F05", "scenario": "Deniz — Marmara ortası", "lat": 40.7500, "lon": 28.2000, "expect": "Sonuç yok veya uzak kıyı" },
+    { "testId": "REV-F06", "scenario": "Kırsal — Konya ovası (Çumra yakını)", "lat": 37.5200, "lon": 32.9000, "expect": "Köy/locality veya yol" },
+    { "testId": "REV-F07", "scenario": "Kırsal — Tuz Gölü kıyısı", "lat": 38.7500, "lon": 33.3500, "expect": "Seyrek veri" },
+    { "testId": "REV-F08", "scenario": "Yayla — Ayder civarı", "lat": 40.9530, "lon": 41.1050, "expect": "Locality" },
+    { "testId": "REV-F09", "scenario": "Kıyı — Kadıköy iskele (sınır dosyasının 66 m dışında)", "lat": 40.9928, "lon": 29.0230, "expect": "country_code=tr; Türkiye sınır kontrolü buffer gerektirir" },
+    { "testId": "REV-F10", "scenario": "İlçe sınırına yakın — Selçuklu/Karatay/Meram kesişimi civarı", "lat": 37.8746, "lon": 32.4932, "expect": "İlçe adı belirsiz olabilir" },
+    { "testId": "REV-F11", "scenario": "Boş arazi — Selçuklu kuzeyi", "lat": 37.9900, "lon": 32.5300, "expect": "Yol/locality; bina değil" },
+    { "testId": "REV-F12", "scenario": "Ters koordinat sırası (lat/lon yer değiştirmiş Konya)", "lat": 32.4930, "lon": 37.8727, "expect": "Türkiye dışı" }
+  ]
+}

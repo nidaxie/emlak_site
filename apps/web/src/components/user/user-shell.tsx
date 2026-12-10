@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { PanelSiteReturn } from '@/components/panel-site-return';
 import { useAuth } from '@/hooks/auth-context';
 
 const storageKey = 'yuva-user-sidebar';
@@ -213,7 +214,8 @@ export function UserShell({ children }: { children: ReactNode }) {
               <img src={`${import.meta.env.BASE_URL}yuva-logo.svg`} alt="" className={compact ? 'h-8 w-8 object-cover object-left' : 'h-8 w-auto'} />
               {compact ? <span className="sr-only">Hesabım</span> : <span className="text-sm font-bold">Hesabım</span>}
             </Link>
-            <NavLinks path={path} compact={compact} />
+            <div className="min-h-0 flex-1 overflow-y-auto"><NavLinks path={path} compact={compact} /></div>
+            <PanelSiteReturn compact={compact} />
           </div>
         </aside>
         <main className="min-w-0 flex-1 overflow-x-hidden px-3 py-5 sm:px-5 lg:px-8">
@@ -234,7 +236,8 @@ export function UserShell({ children }: { children: ReactNode }) {
               <img src={`${import.meta.env.BASE_URL}yuva-logo.svg`} alt="" className="h-8 w-auto" />
               <span className="text-sm font-bold">Hesabım</span>
             </Link>
-            <NavLinks path={path} compact={false} onNavigate={() => setDrawer(false)} />
+            <div className="min-h-0 flex-1 overflow-y-auto"><NavLinks path={path} compact={false} onNavigate={() => setDrawer(false)} /></div>
+            <PanelSiteReturn compact={false} onNavigate={() => setDrawer(false)} />
           </aside>
         </div>
       )}

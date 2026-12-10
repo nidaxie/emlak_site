@@ -572,10 +572,15 @@ function Portfolio({
   const [filters, setFilters] = useState<Record<string, string>>(() => Object.fromEntries(params.entries()));
   const [mobileFilter, setMobileFilter] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => setDraft(urlQuery), [urlQuery]);
+  const typed = useRef(false);
+  useEffect(() => {
+    typed.current = false;
+    setDraft(urlQuery);
+  }, [urlQuery]);
   useEffect(() => setFilters(Object.fromEntries(params.entries())), [search]);
   useEffect(() => {
-    if (debounced === urlQuery || draft !== debounced) return;
+    if (!typed.current || debounced === urlQuery || draft !== debounced) return;
+    typed.current = false;
     write((next) => {
       if (debounced) next.set('q', debounced);
       else next.delete('q');
@@ -673,7 +678,7 @@ function Portfolio({
           İlan başlığı
           <span className="relative mt-1.5 block">
             <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input value={draft} onChange={(event) => setDraft(event.target.value)} className={`${inputClass} pl-9`} placeholder="İlan başlığı" aria-label="İlan başlığı" />
+            <input value={draft} onChange={(event) => { typed.current = true; setDraft(event.target.value); }} className={`${inputClass} pl-9`} placeholder="İlan başlığı" aria-label="İlan başlığı" />
           </span>
         </label>
         <FilterSelect label="İlan türü" value={filters.listingType || ''} onChange={(value) => change('listingType', value)} options={[['SALE', 'Satılık'], ['RENT', 'Kiralık']]} empty="Satılık veya kiralık" />

@@ -5,6 +5,8 @@ import {
   adminAgentsApi,
   adminApplicationsApi,
   adminAuditApi,
+  adminDevelopersApi,
+  adminProjectsApi,
   adminPropertiesApi,
   adminUsersApi,
   agentsApi,
@@ -22,6 +24,8 @@ import type {
   AdminAgentApplicationSummaryQuery,
   AdminAgentListQuery,
   AdminAgentSummaryQuery,
+  AdminDeveloperListQuery,
+  AdminProjectListQuery,
   AdminPropertyListQuery,
   AdminPropertySummaryQuery,
   AdminUserListQuery,
@@ -91,6 +95,19 @@ export const keys = {
   adminAuditSummary: (q: AuditSummaryQuery) =>
     ['admin-audit-summary', q] as const,
   adminAuditEntry: (id: string) => ['admin-audit-entry', id] as const,
+  adminDevelopers: (q: AdminDeveloperListQuery) =>
+    ['admin-developers', q] as const,
+  adminDeveloperSummary: (q: AdminAgentSummaryQuery) =>
+    ['admin-developer-summary', q] as const,
+  adminDeveloper: (id: string) => ['admin-developer', id] as const,
+  adminDeveloperFile: (id: string, fileId: string) =>
+    ['admin-developer-file', id, fileId] as const,
+  adminProjects: (q: AdminProjectListQuery) => ['admin-projects', q] as const,
+  adminProjectSummary: (q: AdminAgentSummaryQuery) =>
+    ['admin-project-summary', q] as const,
+  adminProject: (id: string) => ['admin-project', id] as const,
+  adminProjectFile: (id: string, fileId: string) =>
+    ['admin-project-file', id, fileId] as const,
 };
 
 export const useProperties = (q: PublicPropertyListQuery) =>
@@ -427,6 +444,7 @@ export function useToggleFavorite() {
       qc.invalidateQueries({ queryKey: keys.property(variables.id) });
       qc.invalidateQueries({ queryKey: ['agent-properties'] });
       qc.invalidateQueries({ queryKey: ['agent-showcase'] });
+      qc.invalidateQueries({ queryKey: ['pub'] });
     },
   });
 }
@@ -442,6 +460,7 @@ export const useInvalidateMarketplace = () => {
     qc.invalidateQueries({ queryKey: ['public-agents'] });
     qc.invalidateQueries({ queryKey: ['agent'] });
     qc.invalidateQueries({ queryKey: ['favorites'] });
+    qc.invalidateQueries({ queryKey: ['pub'] });
     if (propertyId) {
       qc.invalidateQueries({ queryKey: keys.property(propertyId) });
       qc.invalidateQueries({ queryKey: keys.myProperty(propertyId) });
@@ -661,3 +680,90 @@ export const useAdminAuditEntry = (id: string, enabled = true) =>
     queryFn: () => adminAuditApi.getAuditLog(id),
     enabled: enabled && !!id,
   });
+
+export const useAdminDevelopers = (q: AdminDeveloperListQuery, enabled = true) =>
+  useQuery({
+    queryKey: keys.adminDevelopers(q),
+    queryFn: () => adminDevelopersApi.getDevelopers(q),
+    enabled,
+  });
+
+export const useAdminDeveloperSummary = (
+  q: AdminAgentSummaryQuery = {},
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: keys.adminDeveloperSummary(q),
+    queryFn: () => adminDevelopersApi.getSummary(q),
+    enabled,
+  });
+
+export const useAdminDeveloper = (id: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.adminDeveloper(id),
+    queryFn: () => adminDevelopersApi.getDeveloper(id),
+    enabled: enabled && !!id,
+  });
+
+export const useAdminDeveloperFile = (
+  id: string,
+  fileId: string | null | undefined,
+) =>
+  useQuery({
+    queryKey: keys.adminDeveloperFile(id, fileId ?? ''),
+    queryFn: () => adminDevelopersApi.getFile(id, fileId!),
+    enabled: !!id && !!fileId,
+  });
+
+export const useAdminProjects = (q: AdminProjectListQuery, enabled = true) =>
+  useQuery({
+    queryKey: keys.adminProjects(q),
+    queryFn: () => adminProjectsApi.getProjects(q),
+    enabled,
+  });
+
+export const useAdminProjectSummary = (
+  q: AdminAgentSummaryQuery = {},
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: keys.adminProjectSummary(q),
+    queryFn: () => adminProjectsApi.getSummary(q),
+    enabled,
+  });
+
+export const useAdminProject = (id: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.adminProject(id),
+    queryFn: () => adminProjectsApi.getProject(id),
+    enabled: enabled && !!id,
+  });
+
+export const useAdminProjectFile = (
+  id: string,
+  fileId: string | null | undefined,
+) =>
+  useQuery({
+    queryKey: keys.adminProjectFile(id, fileId ?? ''),
+    queryFn: () => adminProjectsApi.getFile(id, fileId!),
+    enabled: !!id && !!fileId,
+  });
+
+/** Developer or project changes move listing visibility, counts, and audit. */
+export function invalidateAdminProfessionalSurfaces(
+  qc: ReturnType<typeof useQueryClient>,
+) {
+  for (const key of [
+    'admin-developers',
+    'admin-developer-summary',
+    'admin-developer',
+    'admin-projects',
+    'admin-project-summary',
+    'admin-project',
+    'admin-users',
+    'admin-user',
+  ]) {
+    void qc.invalidateQueries({ queryKey: [key] });
+  }
+  invalidateAdminPropertySurfaces(qc);
+}

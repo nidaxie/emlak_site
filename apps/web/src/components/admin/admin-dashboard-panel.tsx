@@ -5,7 +5,9 @@ import {
   Building2,
   Clock3,
   Eye,
+  HardHat,
   Home,
+  Landmark,
   ShieldOff,
   UserX,
   Users,
@@ -15,11 +17,13 @@ import {
   ChartMessage,
   personName,
   PlatformTrendChart,
+  type PlatformTrendPoint,
 } from '@/components/admin/admin-charts';
 import { AdminPropertyImage } from '@/components/admin/admin-property-image';
 import { actorName, auditActionCopy, targetName } from '@/components/admin/audit-labels';
 import { ChartPeriodPicker, periodPhrase, type ChartPreset } from '@/components/admin/chart-period';
 import { applicationStatusColor, adminPalette } from '@/components/admin/palette';
+import { applicantTitle, applicationTypeLabel } from '@/components/admin/professional-labels';
 import {
   formatUtcBucket,
   formatUtcDate,
@@ -31,6 +35,8 @@ import {
   useAdminAgentSummary,
   useAdminApplicationSummary,
   useAdminApps,
+  useAdminDeveloperSummary,
+  useAdminProjectSummary,
   useAdminAudit,
   useAdminProperties,
   useAdminPropertySummary,
@@ -72,23 +78,29 @@ function countText(value: number) {
   return numberFormat.format(value);
 }
 
-function mergeTrends(
-  users: Array<{ bucketStart: string; count: number }>,
-  agents: Array<{ bucketStart: string; count: number }>,
-  properties: Array<{ bucketStart: string; count: number }>,
-  bucket: ChartBucket,
-) {
-  const userMap = new Map(users.map((point) => [point.bucketStart, point.count]));
-  const agentMap = new Map(agents.map((point) => [point.bucketStart, point.count]));
-  const propertyMap = new Map(properties.map((point) => [point.bucketStart, point.count]));
-  const starts = [...new Set([...userMap.keys(), ...agentMap.keys(), ...propertyMap.keys()])].sort();
+type TrendPoints = Array<{ bucketStart: string; count: number }>;
 
-  return starts.map((bucketStart) => ({
-    label: formatUtcBucket(bucketStart, bucket),
-    users: userMap.get(bucketStart) ?? 0,
-    agents: agentMap.get(bucketStart) ?? 0,
-    properties: propertyMap.get(bucketStart) ?? 0,
-  }));
+function mergeTrends(
+  series: Record<'users' | 'agents' | 'developers' | 'properties' | 'projects', TrendPoints>,
+  bucket: ChartBucket,
+): PlatformTrendPoint[] {
+  const maps = Object.fromEntries(
+    Object.entries(series).map(([key, points]) => [key, new Map(points.map((point) => [point.bucketStart, point.count]))]),
+  ) as Record<keyof typeof series, Map<string, number>>;
+  const starts = [...new Set(Object.values(maps).flatMap((map) => [...map.keys()]))].sort();
+
+  return starts.map((bucketStart) => {
+    const value = (key: keyof typeof series) => maps[key].get(bucketStart) ?? 0;
+    return {
+      label: formatUtcBucket(bucketStart, bucket),
+      users: value('users'),
+      professionals: value('agents') + value('developers'),
+      agents: value('agents'),
+      developers: value('developers'),
+      properties: value('properties'),
+      projects: value('projects'),
+    };
+  });
 }
 
 function StatLink({
@@ -135,7 +147,7 @@ function StatLink({
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-[#1F2933]">{label}</span>
         <span className="mt-1 block font-display text-2xl font-extrabold text-[#1F2933]" data-testid={`${testId}-value`}>{countText(value)}</span>
-        <span className="mt-1 block truncate text-xs text-[#4B5563]">{hint}</span>
+        <span className="mt-1 block text-xs leading-snug text-[#4B5563]">{hint}</span>
       </span>
       <ArrowRight size={16} className="shrink-0 text-[#4B5563]" aria-hidden />
     </Link>
@@ -203,7 +215,7 @@ function ApplicationRow({ item }: { item: AdminAgentApplicationListItem }) {
   return (
     <Link href={`/admin/basvurular/${item.id}`} className="grid min-w-0 gap-1 rounded-xl px-2 py-2 hover:bg-[#f4f3ed] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid={`row-dashboard-app-${item.id}`}>
       <span className="flex min-w-0 items-center justify-between gap-3">
-        <span className="truncate font-semibold text-[#1F2933]">{item.companyName}</span>
+        <span className="truncate font-semibold text-[#1F2933]">{applicantTitle(item)} <span className="text-xs font-normal text-[#4B5563]">· {applicationTypeLabel[item.applicationType]}</span></span>
         <span className="shrink-0 rounded-full bg-[#f4f3ed] px-2 py-1 text-[11px] font-semibold" style={{ color: item.status === 'DRAFT' ? adminPalette.neutralText : applicationStatusColor[item.status] }}>{statusLabels[item.status]}</span>
       </span>
       <span className="truncate text-xs text-[#4B5563]">{personName(item.user)} · {formatUtcDate(when)}</span>
@@ -223,7 +235,7 @@ function PropertyRow({ property }: { property: AdminProperty }) {
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold text-[#1F2933]">{property.title}</span>
-        <span className="block truncate text-xs text-[#4B5563]">{property.city} / {property.district} · {property.sellerType === 'AGENT' ? 'Profesyonel' : 'Bireysel'}</span>
+        <span className="block truncate text-xs text-[#4B5563]">{property.city} / {property.district} · {property.sellerType === 'AGENT' ? 'Emlakçı' : property.sellerType === 'DEVELOPER' ? 'Müteahhit / firma' : 'Bireysel'}</span>
         <span className="block truncate text-xs text-[#4B5563]">{money(property.price)} · {property.publiclyVisible ? 'Yayında' : 'Yayında değil'}</span>
       </span>
     </Link>
@@ -252,6 +264,8 @@ export function AdminDashboardPanel() {
   const users = useAdminUserSummary({});
   const agents = useAdminAgentSummary({});
   const applications = useAdminApplicationSummary({});
+  const developers = useAdminDeveloperSummary();
+  const projects = useAdminProjectSummary();
   const properties = useAdminPropertySummary({});
   const [preset, setPreset] = useState<Preset>('30');
   const range = useMemo(() => presetRange(preset), [preset]);
@@ -267,6 +281,15 @@ export function AdminDashboardPanel() {
     range ? { createdFrom: range.from, createdTo: range.to, bucket: range.bucket } : {},
     Boolean(range),
   );
+  const developerSeries = useAdminDeveloperSummary(
+    range ? { createdFrom: range.from, createdTo: range.to, bucket: range.bucket } : {},
+    Boolean(range),
+  );
+  const projectSeries = useAdminProjectSummary(
+    range ? { createdFrom: range.from, createdTo: range.to, bucket: range.bucket } : {},
+    Boolean(range),
+  );
+  const seriesQueries = [userSeries, agentSeries, propertySeries, developerSeries, projectSeries];
   const recentApplications = useAdminApps({ page: 1, limit: 5, submitted: true });
   const recentProperties = useAdminProperties({ page: 1, limit: 5, deleted: 'false', sort: 'newest' });
   const recentAudits = useAdminAudit({ page: 1, limit: 5 });
@@ -274,23 +297,26 @@ export function AdminDashboardPanel() {
     const registrations = userSeries.data?.registrations;
     const createdAgents = agentSeries.data?.created;
     const createdProperties = propertySeries.data?.created;
+    const createdDevelopers = developerSeries.data?.created;
+    const createdProjects = projectSeries.data?.created;
 
-    if (!registrations || !createdAgents || !createdProperties || !range) {
+    if (!registrations || !createdAgents || !createdProperties || !createdDevelopers || !createdProjects || !range) {
       return null;
     }
 
     return mergeTrends(
-      registrations.points,
-      createdAgents.points,
-      createdProperties.points,
+      {
+        users: registrations.points,
+        agents: createdAgents.points,
+        developers: createdDevelopers.points,
+        properties: createdProperties.points,
+        projects: createdProjects.points,
+      },
       range.bucket,
     );
-  }, [userSeries.data, agentSeries.data, propertySeries.data, range]);
-  const seriesError = userSeries.error ?? agentSeries.error ?? propertySeries.error;
-  const seriesLoading = Boolean(range) && (
-    userSeries.isLoading || agentSeries.isLoading || propertySeries.isLoading
-    || userSeries.isPlaceholderData || agentSeries.isPlaceholderData || propertySeries.isPlaceholderData
-  );
+  }, [userSeries.data, agentSeries.data, propertySeries.data, developerSeries.data, projectSeries.data, range]);
+  const seriesError = seriesQueries.find((query) => query.error)?.error ?? null;
+  const seriesLoading = Boolean(range) && seriesQueries.some((query) => query.isLoading || query.isPlaceholderData);
 
   return (
     <div className="grid min-w-0 gap-5">
@@ -301,17 +327,30 @@ export function AdminDashboardPanel() {
         </div>
         <ChartPeriodPicker preset={preset} onChange={setPreset} />
       </header>
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6" aria-label="Platform sayaçları">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Platform sayaçları">
         <StatLink href="/admin/kullanicilar" label="Toplam Kullanıcı" value={users.data ? users.data.total : null} hint="Kayıtlı hesap" tone={adminPalette.info} icon={<Users size={18} />} testId="stat-dashboard-users" loading={users.isLoading} error={users.error} onRetry={() => void users.refetch()} />
-        <StatLink href="/admin/emlakcilar" label="Emlakçı Profili" value={agents.data ? agents.data.total : null} hint="Aktif ve askıdaki profiller" tone={adminPalette.analytic} icon={<Building2 size={18} />} testId="stat-dashboard-agents" loading={agents.isLoading} error={agents.error} onRetry={() => void agents.refetch()} />
+        <StatLink
+          href="/admin/emlakcilar"
+          label="Profesyonel Profiller"
+          value={agents.data && developers.data ? agents.data.total + developers.data.total : null}
+          hint={agents.data && developers.data ? `${agents.data.total} emlakçı · ${developers.data.types.CONTRACTOR.total} müteahhit · ${developers.data.types.CONSTRUCTION_COMPANY.total} firma` : 'Emlakçı, müteahhit ve firma'}
+          tone={adminPalette.analytic}
+          icon={<Building2 size={18} />}
+          testId="stat-dashboard-agents"
+          loading={agents.isLoading || developers.isLoading}
+          error={agents.error ?? developers.error}
+          onRetry={() => { void agents.refetch(); void developers.refetch(); }}
+        />
         <StatLink href="/admin/ilanlar" label="Toplam İlan" value={properties.data ? properties.data.total : null} hint="Silinmemiş ilan" tone={adminPalette.positive} icon={<Home size={18} />} testId="stat-dashboard-properties" loading={properties.isLoading} error={properties.error} onRetry={() => void properties.refetch()} />
         <StatLink href="/admin/basvurular?status=PENDING" label="Bekleyen Başvuru" value={applications.data ? applications.data.statuses.PENDING : null} hint="İnceleme bekleyen" tone={adminPalette.pending} icon={<Clock3 size={18} />} testId="stat-dashboard-pending" loading={applications.isLoading} error={applications.error} onRetry={() => void applications.refetch()} />
         <StatLink href="/admin/ilanlar?publiclyVisible=true" label="Yayındaki İlan" value={properties.data ? properties.data.publiclyVisible : null} hint="Yayındaki ilanlar" tone={publishedColor} icon={<Eye size={18} />} testId="stat-dashboard-visible" loading={properties.isLoading} error={properties.error} onRetry={() => void properties.refetch()} />
+        <StatLink href="/admin/projeler" label="Toplam Konut Projesi" value={projects.data ? projects.data.total : null} hint="Silinmemiş projeler" tone={adminPalette.suspended} icon={<Landmark size={18} />} testId="stat-dashboard-projects" loading={projects.isLoading} error={projects.error} onRetry={() => void projects.refetch()} />
+        <StatLink href="/admin/projeler?publiclyVisible=true" label="Yayındaki Konut Projesi" value={projects.data ? projects.data.publiclyVisible : null} hint="Public görünür projeler" tone={publishedColor} icon={<Eye size={18} />} testId="stat-dashboard-projects-visible" loading={projects.isLoading} error={projects.error} onRetry={() => void projects.refetch()} />
         <StatLink href="/admin/ilanlar?moderationStatus=BLOCKED" label="Engellenen İlan" value={properties.data ? properties.data.moderation.BLOCKED : null} hint="Silinmemiş yayın engeli" tone={adminPalette.danger} icon={<ShieldOff size={18} />} testId="stat-dashboard-blocked" loading={properties.isLoading} error={properties.error} onRetry={() => void properties.refetch()} />
       </section>
       <ChartFrame
         title="Platform Gelişimi"
-        description={`${periodPhrase(preset)} eklenen kullanıcı, emlakçı profili ve ilan. Toplam kayıt değildir.`}
+        description={`${periodPhrase(preset)} eklenen kullanıcı, profesyonel profil, ilan ve konut projesi. Toplam kayıt değildir.`}
         testId="chart-dashboard-trend"
       >
         {seriesLoading ? (
@@ -321,22 +360,24 @@ export function AdminDashboardPanel() {
         ) : trend ? (
           <PlatformTrendChart points={trend} />
         ) : (
-          <ChartMessage title="Zaman serisi yok" text="Bu aralık için üç seriden biri dönmedi." />
+          <ChartMessage title="Zaman serisi yok" text="Bu aralık için serilerden biri dönmedi." />
         )}
       </ChartFrame>
       <section className="surface min-w-0 p-4 sm:p-5" aria-labelledby="dashboard-attention">
         <h3 id="dashboard-attention" className="font-display text-lg font-bold text-[#1F2933]">Takip Edilmesi Gereken Kayıtlar</h3>
         <p className="mt-1 text-sm text-[#4B5563]">Bu sayılar bilgi ve hızlı erişim içindir.</p>
         <div className="mt-3 grid gap-1 md:grid-cols-2">
-          <AttentionRow href="/admin/basvurular?status=PENDING" label="Onay bekleyen emlakçı başvuruları" value={applications.data ? applications.data.statuses.PENDING : null} tone={adminPalette.pending} icon={<Clock3 size={16} />} testId="link-dashboard-pending" loading={applications.isLoading} error={applications.error} onRetry={() => void applications.refetch()} />
+          <AttentionRow href="/admin/basvurular?status=PENDING" label="Onay bekleyen profesyonel başvurular" value={applications.data ? applications.data.statuses.PENDING : null} tone={adminPalette.pending} icon={<Clock3 size={16} />} testId="link-dashboard-pending" loading={applications.isLoading} error={applications.error} onRetry={() => void applications.refetch()} />
           <AttentionRow href="/admin/emlakcilar?isActive=false" label="Askıya alınmış emlakçı profilleri" value={agents.data ? agents.data.suspended : null} tone={adminPalette.suspended} icon={<Building2 size={16} />} testId="link-dashboard-suspended" loading={agents.isLoading} error={agents.error} onRetry={() => void agents.refetch()} />
           <AttentionRow href="/admin/ilanlar?moderationStatus=BLOCKED" label="Yayın engeli bulunan ilanlar" value={properties.data ? properties.data.moderation.BLOCKED : null} tone={adminPalette.danger} icon={<ShieldOff size={16} />} testId="link-dashboard-blocked" loading={properties.isLoading} error={properties.error} onRetry={() => void properties.refetch()} />
+          <AttentionRow href="/admin/muteahhitler?isActive=false" label="Askıya alınmış müteahhit / firma profilleri" value={developers.data ? developers.data.inactive : null} tone={adminPalette.suspended} icon={<HardHat size={16} />} testId="link-dashboard-developers-suspended" loading={developers.isLoading} error={developers.error} onRetry={() => void developers.refetch()} />
+          <AttentionRow href="/admin/projeler?moderationStatus=BLOCKED" label="Yayın engeli bulunan konut projeleri" value={projects.data ? projects.data.moderation.BLOCKED : null} tone={adminPalette.danger} icon={<Landmark size={16} />} testId="link-dashboard-projects-blocked" loading={projects.isLoading} error={projects.error} onRetry={() => void projects.refetch()} />
           <AttentionRow href="/admin/kullanicilar?isActive=false" label="Pasif kullanıcı hesapları" value={users.data ? users.data.inactive : null} tone={adminPalette.neutralText} icon={<UserX size={16} />} testId="link-dashboard-inactive" loading={users.isLoading} error={users.error} onRetry={() => void users.refetch()} />
         </div>
       </section>
       <div className="grid min-w-0 gap-5 xl:grid-cols-2">
         <section className="surface min-w-0 p-4 sm:p-5">
-          <SectionHeading title="Son emlakçı başvuruları" href="/admin/basvurular?status=ALL" action="Tümünü Görüntüle" />
+          <SectionHeading title="Son profesyonel başvurular" href="/admin/basvurular?status=ALL" action="Tümünü Görüntüle" />
           {recentApplications.isLoading ? <div className="skeleton h-40" /> : recentApplications.isError ? <ErrorState message={showError(recentApplications.error)} retry={() => void recentApplications.refetch()} /> : recentApplications.data && recentApplications.data.items.length > 0 ? (
             <div className="grid gap-1">{recentApplications.data.items.map((item) => <ApplicationRow key={item.id} item={item} />)}</div>
           ) : <EmptyState title="Gönderilmiş başvuru yok" text="İncelemeye gönderilmiş başvuru bulunmuyor." />}

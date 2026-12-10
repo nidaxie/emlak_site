@@ -1,25 +1,36 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Route, Switch, Link, useLocation, useRoute, useSearch, Router as WouterRouter } from 'wouter';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useForm, type RegisterOptions } from 'react-hook-form';
 import { AuthProvider, useAuth } from '@/hooks/auth-context';
-import { keys, useApplication, useApplicationDocs, useApiCities, useApiDistricts, useApiNeighborhoods, useCities, useDistricts, useFavorites, useInvalidateMarketplace, useInvalidateUserProperties, useMineProperty, useMyAgentProfile, useMyUserProperty, useNeighborhoods, useProperties, useProperty, useToggleFavorite, useMe } from '@/hooks/use-api';
-import { applicationsApi, propertiesApi, propertyImagesApi, userPropertiesApi, usersApi } from '@/services/api';
+import { keys, useApplication, useApplicationDocs, useCities, useDistricts, useFavorites, useInvalidateMarketplace, useInvalidateUserProperties, useMineProperty, useMyAgentProfile, useMyUserProperty, useNeighborhoods, useProperties, useProperty, useToggleFavorite, useMe } from '@/hooks/use-api';
+import { devKeys, useDeveloperProfile, useDeveloperProperty, useInvalidateDeveloper, useOwnedProjects } from '@/hooks/use-developer';
+import { applicationsApi, developerPropertiesApi, propertiesApi, propertyImagesApi, userPropertiesApi, usersApi } from '@/services/api';
 import { ApiRequestError, fileUrl, request } from '@/lib/api-client';
 import { EmptyState, ErrorState, labels, money, area, Pagination, PropertyCardView, SectionTitle, SkeletonGrid, inputClass } from '@/components/market-ui';
-import { ArrowLeft, ArrowRight, BadgeCheck, Building2, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Heart, Home, Lock, MapPin, Menu, Phone, Search, ShieldCheck, SlidersHorizontal, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, Building2, HardHat, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Heart, Home, Lock, MapPin, Menu, Phone, Search, ShieldCheck, SlidersHorizontal, UserRound, X } from 'lucide-react';
 import { UserShell } from '@/components/user/user-shell';
+import { usePropertyLocation } from '@/components/location/property-location-step';
+import { LocationViewSection } from '@/components/location/location-view-section';
 import { UserDashboard } from '@/components/user/user-dashboard';
 import { UserListings } from '@/components/user/user-listings';
 import type { AgentDocumentType, CreateAgentApplicationRequest, CreatePropertyRequest, PropertyCard, PropertyImage, PublicPropertyListQuery, RegisterRequest, UpdatePropertyRequest } from '@/types/api';
 import { useToast } from '@/hooks/use-toast';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { DATA_MODE } from '@/lib/data-mode';
 import { PublicAgentsPage } from '@/components/public/public-agents-page';
 import { AgentStorefrontPage } from '@/components/public/agent-storefront-page';
+import { PublicDevelopersPage } from '@/components/public/public-developers-page';
+import { DeveloperStorefrontPage } from '@/components/public/developer-storefront-page';
+import { PublicProjectsPage } from '@/components/public/public-projects-page';
+import { ProjectDetailPage } from '@/components/public/project-detail-page';
+import { ListingsMenu, ListingsMobileGroup, ProfessionalsMenu, ProfessionalsMobileGroup } from '@/components/public/professionals-nav';
+import { DEVELOPERS_PATH, PROJECTS_PATH, ProjectCardView, developerHref, projectHref, sellerTypeText, useClampPage } from '@/components/public/public-ui';
+import { useFavoriteProjects, usePublicProjects } from '@/hooks/use-public-professionals';
 import { YuvaLogo } from '@/components/yuva-logo';
 import { AdminShell } from '@/components/admin/admin-shell';
 import { AgentShell } from '@/components/agent/agent-shell';
@@ -29,6 +40,18 @@ const AgentOverview = lazy(() =>
   import('@/components/agent/agent-overview').then((module) => ({
     default: module.AgentOverview,
   })),
+);
+const DeveloperOverview = lazy(() =>
+  import('@/components/developer/developer-overview').then((module) => ({ default: module.DeveloperOverview })),
+);
+const DeveloperProjects = lazy(() =>
+  import('@/components/developer/developer-projects').then((module) => ({ default: module.DeveloperProjects })),
+);
+const ProjectEditor = lazy(() =>
+  import('@/components/developer/project-editor').then((module) => ({ default: module.ProjectEditor })),
+);
+const DeveloperProfilePanel = lazy(() =>
+  import('@/components/developer/developer-profile').then((module) => ({ default: module.DeveloperProfilePanel })),
 );
 const AgentListings = lazy(() =>
   import('@/components/agent/agent-listings').then((module) => ({
@@ -86,66 +109,81 @@ const AdminDashboardPanel = lazy(() =>
     default: module.AdminDashboardPanel,
   })),
 );
+const AdminDevelopersPanel = lazy(() =>
+  import('@/components/admin/admin-developers-panel').then((module) => ({
+    default: module.AdminDevelopersPanel,
+  })),
+);
+const AdminDeveloperDetailPanel = lazy(() =>
+  import('@/components/admin/admin-developers-panel').then((module) => ({
+    default: module.AdminDeveloperDetailPanel,
+  })),
+);
+const AdminProjectsPanel = lazy(() =>
+  import('@/components/admin/admin-projects-panel').then((module) => ({
+    default: module.AdminProjectsPanel,
+  })),
+);
+const AdminProjectDetailPanel = lazy(() =>
+  import('@/components/admin/admin-projects-panel').then((module) => ({
+    default: module.AdminProjectDetailPanel,
+  })),
+);
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: (failureCount, error) => !(error instanceof TypeError) && failureCount < 1, staleTime: 25000, refetchOnWindowFocus: false } } });
 const showError = (e: unknown) => e instanceof TypeError ? 'API sunucusuna bağlanılamadı. Sunucu adresini, durumunu ve CORS ayarlarını kontrol edin.' : e instanceof ApiRequestError ? e.message : 'Bir sorun oluştu. Lütfen tekrar deneyin.';
+// Contractors and construction companies share one project panel and are
+// kept out of USER/AGENT screens.
+const APPLICATION_PATH = '/profesyonel-basvuru';
+const DEV_PANEL = '/proje-paneli';
+function isDeveloperRole(role: string | undefined) {
+  return role === 'CONTRACTOR' || role === 'CONSTRUCTION_COMPANY';
+}
+function homeFor(role: string) {
+  if (role === 'ADMIN') return '/admin';
+  if (role === 'AGENT') return '/panel';
+  if (isDeveloperRole(role)) return DEV_PANEL;
+  return '/';
+}
 function favoritesNavHref(user: { role: string } | null | undefined, isLoading: boolean, isAuthenticated: boolean) {
   if (isLoading) return '/favoriler';
   if (!isAuthenticated || !user) return `/giris?returnTo=${encodeURIComponent('/favoriler')}`;
   return '/favoriler';
 }
-function platformNavItem(
-  user: { role: string } | null | undefined,
-  isLoading: boolean,
-  isAuthenticated: boolean,
-  applicationStatus?: 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED',
-  applicationLoading = false,
-): [string, string] | null {
-  if (isLoading) return null;
-  if (!isAuthenticated || !user) return [`/giris?returnTo=${encodeURIComponent('/emlakci-basvuru')}`, 'Emlakçı Ol'];
-  if (user.role === 'ADMIN') return ['/admin', 'Yönetim'];
-  if (user.role === 'AGENT') return ['/panel', 'Emlakçı Paneli'];
-  if (user.role !== 'USER') return null;
-  if (applicationStatus === 'DRAFT' || applicationStatus === 'REJECTED') return ['/emlakci-basvuru', 'Emlakçı Başvurusu'];
-  if (applicationStatus === 'PENDING' || applicationStatus === 'APPROVED') return ['/emlakci-basvuru', 'Başvuru Durumu'];
-  return ['/emlakci-basvuru', applicationLoading ? 'Emlakçı Başvurusu' : 'Emlakçı Ol'];
-}
 function navItemTestId(label: string, mobile = false) {
-  if (label === 'Emlakçılar') return mobile ? 'link-emlakcilar-mobile' : 'link-emlakcilar';
   if (label === 'İlan Ver') return mobile ? 'link-ilan-ver-mobile' : 'link-ilan-ver';
-  if (label === 'Emlakçı Ol' || label === 'Emlakçı Başvurusu' || label === 'Başvuru Durumu' || label === 'Emlakçı Paneli' || label === 'Yönetim') {
-    return mobile ? 'link-platform-nav-mobile' : 'link-platform-nav';
-  }
   return undefined;
 }
 function Header() {
-  const { user, isAuthenticated, isLoading, logout } = useAuth(); const [open, setOpen] = useState(false); const [path] = useLocation();
-  const agentsNavActive = path === '/emlakcilar' || path.startsWith('/emlakci/');
-  const application = useApplication(!isLoading && isAuthenticated && user?.role === 'USER');
+  const { user, isAuthenticated, isLoading, logout } = useAuth(); const [open, setOpen] = useState(false);
   const agentProfile = useMyAgentProfile(!isLoading && isAuthenticated && user?.role === 'AGENT');
+  const developerProfile = useDeveloperProfile(!isLoading && isAuthenticated && isDeveloperRole(user?.role));
   const suspendedAgent = user?.role === 'AGENT' && (agentProfile.isLoading || agentProfile.data?.isActive === false);
-  const platformItem = platformNavItem(user, isLoading, isAuthenticated, application.data?.status, application.isLoading);
+  const suspendedDeveloper = isDeveloperRole(user?.role) && (developerProfile.isLoading || developerProfile.data?.isActive === false);
   const ilanVerHref = isLoading
     ? '/ilan-ver'
     : !isAuthenticated || !user
       ? `/giris?returnTo=${encodeURIComponent('/ilan-ver')}`
       : user.role === 'AGENT'
         ? suspendedAgent ? null : '/panel/ilanlar/yeni'
-        : user.role === 'ADMIN'
-          ? null
-          : '/ilan-ver';
-  const navItems: [string, string][] = [['/', 'Ana Sayfa'], ['/ilanlar', 'İlanlar'], ['/emlakcilar', 'Emlakçılar'], [favoritesNavHref(user, isLoading, isAuthenticated), 'Favoriler'], ...(ilanVerHref ? [[ilanVerHref, 'İlan Ver'] as [string, string]] : []), ...(platformItem ? [platformItem] : [])];
+        : isDeveloperRole(user.role)
+          ? suspendedDeveloper ? null : `${DEV_PANEL}/ilanlar/yeni`
+          : user.role === 'ADMIN'
+            ? null
+            : '/ilan-ver';
+  const navItems: [string, string][] = [['/', 'Ana Sayfa'], ['#ilanlar', 'İlanlar'], ['#profesyonel', 'Profesyonel Kullanıcılar'], [favoritesNavHref(user, isLoading, isAuthenticated), 'Favoriler'], ...(ilanVerHref ? [[ilanVerHref, 'İlan Ver'] as [string, string]] : [])];
   const logoutNow = async () => { await logout(); setOpen(false); };
   return <header className="sticky top-0 z-40 border-b border-border/80 bg-background/95 backdrop-blur"><div className="mx-auto flex h-[78px] max-w-[1440px] items-center justify-between px-5 lg:px-10">
-    <YuvaLogo/><nav className="hidden items-center gap-8 text-sm font-semibold lg:flex" aria-label="Ana menü">{navItems.map(([href, label]) => <Link key={href + label} href={href} data-testid={navItemTestId(label)} aria-current={href === '/emlakcilar' && agentsNavActive ? 'page' : undefined} className={label === 'İlan Ver' ? 'rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground' : href === '/emlakcilar' && agentsNavActive ? 'nav-link is-active' : 'nav-link'}>{label}</Link>)}</nav>
+    <YuvaLogo/><nav className="hidden items-center gap-5 text-sm font-semibold lg:flex xl:gap-7" aria-label="Ana menü">{navItems.map(([href, label]) => label === 'Profesyonel Kullanıcılar' ? <ProfessionalsMenu key={label}/> : label === 'İlanlar' ? <ListingsMenu key={label}/> : <Link key={href + label} href={href} data-testid={navItemTestId(label)} className={label === 'İlan Ver' ? 'whitespace-nowrap rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground' : 'nav-link whitespace-nowrap'}>{label}</Link>)}</nav>
     <div className="hidden items-center gap-3 lg:flex">{isLoading ? <div className="skeleton h-10 w-36 rounded-full" aria-hidden="true"/> : isAuthenticated && user ? <div className="relative"><button className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-sm font-semibold" onClick={() => setOpen(!open)} data-testid="button-account-menu"><CircleUserRound size={17}/>{user.firstName || user.email || 'Hesabım'}<ChevronDown size={14}/></button>{open && <div className="absolute right-0 top-12 z-50 w-60 rounded-xl border border-border bg-card p-2 shadow-xl">
       <div className="mb-1 border-b border-border px-3 py-2"><p className="truncate text-xs font-semibold text-foreground">{user.email}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{labels[user.role]}</p></div>
       {user.role === 'USER' && <><MenuLink href="/hesabim">Hesabım</MenuLink><MenuLink href="/hesabim/ilanlar">İlanlarım</MenuLink><MenuLink href="/hesabim/bilgiler">Hesap Bilgilerim</MenuLink></>}
       {user.role === 'AGENT' && <><MenuLink href="/panel">Emlakçı Paneli</MenuLink><MenuLink href="/panel/ilanlar">İlanlarım</MenuLink><MenuLink href="/panel/emlakci-profili">Emlakçı Profilim</MenuLink><MenuLink href="/favoriler">Favorilerim</MenuLink></>}
+      {isDeveloperRole(user.role) && <><MenuLink href={DEV_PANEL}>Proje Paneli</MenuLink><MenuLink href={`${DEV_PANEL}/projeler`}>Projelerim</MenuLink><MenuLink href={`${DEV_PANEL}/ilanlar`}>İlanlarım</MenuLink><MenuLink href={`${DEV_PANEL}/profil`}>Profilim</MenuLink></>}
       {user.role === 'ADMIN' && <><MenuLink href="/admin">Yönetim</MenuLink><MenuLink href="/admin/kullanicilar">Kullanıcılar</MenuLink><MenuLink href="/admin/basvurular">Başvurular</MenuLink></>}
       <button onClick={logoutNow} className="mt-1 w-full rounded-lg border-t border-border px-3 py-2 text-left text-sm text-destructive hover:bg-muted" data-testid="button-logout">Çıkış Yap</button></div>}</div> : <><Link href="/giris" className="rounded-xl px-4 py-2.5 text-sm font-semibold">Giriş yap</Link><Link href="/kayit" className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground">Ücretsiz kayıt</Link></>}</div>
     <button className="grid h-10 w-10 place-items-center rounded-xl border border-border lg:hidden" onClick={() => setOpen(!open)} aria-label="Menüyü aç" data-testid="button-mobile-menu">{open ? <X/> : <Menu/>}</button></div>
-    {open && <div className="border-t border-border bg-background px-5 py-4 lg:hidden"><nav className="grid gap-1">{navItems.map(([href, label]) => <Link key={href + label} href={href} onClick={() => setOpen(false)} data-testid={navItemTestId(label, true)} aria-current={href === '/emlakcilar' && agentsNavActive ? 'page' : undefined} className={label === 'İlan Ver' ? 'rounded-lg bg-primary px-3 py-3 text-sm font-semibold text-primary-foreground' : href === '/emlakcilar' && agentsNavActive ? 'rounded-lg bg-muted px-3 py-3 text-sm font-semibold text-primary' : 'rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted'}>{label}</Link>)}{isLoading ? null : isAuthenticated && user ? <>{user.role === 'USER' ? <><Link href="/hesabim" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Hesabım</Link><Link href="/hesabim/ilanlar" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">İlanlarım</Link><Link href="/hesabim/bilgiler" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Hesap Bilgilerim</Link></> : user.role === 'AGENT' ? <><Link href="/panel" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Emlakçı Paneli</Link><Link href="/panel/ilanlar" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">İlanlarım</Link><Link href="/panel/emlakci-profili" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Emlakçı Profilim</Link><Link href="/favoriler" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Favorilerim</Link></> : user.role === 'ADMIN' ? <><Link href="/admin" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Yönetim</Link><Link href="/admin/basvurular" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Başvurular</Link></> : <Link href="/profil" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Profilim</Link>}<button onClick={logoutNow} className="px-3 py-3 text-left text-sm text-destructive">Çıkış Yap</button></> : <div className="mt-2 grid grid-cols-2 gap-2 border-t border-border pt-3"><Link href="/giris" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-center text-sm font-semibold">Giriş yap</Link><Link href="/kayit" onClick={() => setOpen(false)} className="rounded-lg bg-primary px-3 py-3 text-center text-sm font-semibold text-primary-foreground">Ücretsiz kayıt</Link></div>}</nav></div>}
+    {open && <div className="border-t border-border bg-background px-5 py-4 lg:hidden"><nav className="grid gap-1" aria-label="Mobil menü">{navItems.map(([href, label]) => label === 'Profesyonel Kullanıcılar' ? <ProfessionalsMobileGroup key={label} onNavigate={() => setOpen(false)}/> : label === 'İlanlar' ? <ListingsMobileGroup key={label} onNavigate={() => setOpen(false)}/> : <Link key={href + label} href={href} onClick={() => setOpen(false)} data-testid={navItemTestId(label, true)} className={label === 'İlan Ver' ? 'rounded-lg bg-primary px-3 py-3 text-sm font-semibold text-primary-foreground' : 'rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted'}>{label}</Link>)}{isLoading ? null : isAuthenticated && user ? <>{user.role === 'USER' ? <><Link href="/hesabim" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Hesabım</Link><Link href="/hesabim/ilanlar" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">İlanlarım</Link><Link href="/hesabim/bilgiler" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Hesap Bilgilerim</Link></> : user.role === 'AGENT' ? <><Link href="/panel" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Emlakçı Paneli</Link><Link href="/panel/ilanlar" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">İlanlarım</Link><Link href="/panel/emlakci-profili" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Emlakçı Profilim</Link><Link href="/favoriler" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Favorilerim</Link></> : isDeveloperRole(user.role) ? <><Link href={DEV_PANEL} onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Proje Paneli</Link><Link href={`${DEV_PANEL}/projeler`} onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Projelerim</Link><Link href={`${DEV_PANEL}/ilanlar`} onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">İlanlarım</Link><Link href={`${DEV_PANEL}/profil`} onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Profilim</Link></> : user.role === 'ADMIN' ? <><Link href="/admin" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Yönetim</Link><Link href="/admin/basvurular" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Başvurular</Link></> : <Link href="/profil" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold hover:bg-muted">Profilim</Link>}<button onClick={logoutNow} className="px-3 py-3 text-left text-sm text-destructive">Çıkış Yap</button></> : <div className="mt-2 grid grid-cols-2 gap-2 border-t border-border pt-3"><Link href="/giris" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-center text-sm font-semibold">Giriş yap</Link><Link href="/kayit" onClick={() => setOpen(false)} className="rounded-lg bg-primary px-3 py-3 text-center text-sm font-semibold text-primary-foreground">Ücretsiz kayıt</Link></div>}</nav></div>}
   </header>;
 }
 function MenuLink({ href, children }: { href: string; children: ReactNode }) { return <Link href={href} className="block rounded-lg px-3 py-2 text-sm hover:bg-muted">{children}</Link>; }
@@ -154,13 +192,15 @@ function Footer() {
   const accountLinks: [string, string][] = isLoading
     ? []
     : !isAuthenticated || !user
-      ? [['/giris?returnTo=%2Filan-ver', 'İlan Ver'], ['/emlakci-basvuru', 'Emlakçı Ol'], ['/giris', 'Giriş yap'], ['/kayit', 'Ücretsiz kayıt']]
+      ? [['/giris?returnTo=%2Filan-ver', 'İlan Ver'], [`/giris?returnTo=${encodeURIComponent(APPLICATION_PATH)}`, 'Profesyonel Kullanıcı Başvurusu'], ['/giris', 'Giriş yap'], ['/kayit', 'Ücretsiz kayıt']]
       : user.role === 'USER'
-        ? [['/ilan-ver', 'İlan Ver'], ['/hesabim', 'Hesabım'], ['/emlakci-basvuru', 'Emlakçı Ol']]
+        ? [['/ilan-ver', 'İlan Ver'], ['/hesabim', 'Hesabım'], [APPLICATION_PATH, 'Profesyonel Kullanıcı Başvurusu']]
         : user.role === 'AGENT'
           ? [['/panel/ilanlar/yeni', 'İlan Ver'], ['/panel', 'Emlakçı Paneli']]
-          : [['/admin', 'Yönetim']];
-  return <footer className="mt-10 bg-[#213c38] text-white"><div className="mx-auto grid max-w-[1280px] gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-3 lg:px-10"><div><YuvaLogo tone="cream"/><p className="mt-2 max-w-sm text-sm leading-6 text-white/65">Yeni bir eve giden yolu biraz daha anlaşılır kılmak için buradayız.</p></div><nav className="grid content-start gap-2 text-sm font-medium text-white/80" aria-label="Keşfet"><p className="font-semibold text-white">Keşfet</p><Link href="/" className="hover:text-white">Ana Sayfa</Link><Link href="/ilanlar" className="hover:text-white">İlanlar</Link><Link href="/emlakcilar" className="hover:text-white">Emlakçılar</Link><Link href="/favoriler" className="hover:text-white">Favoriler</Link></nav><nav className="grid content-start gap-2 text-sm font-medium text-white/80" aria-label="Hesap ve işlemler"><p className="font-semibold text-white">Hesap ve işlemler</p>{accountLinks.map(([href, label]) => <Link key={href + label} href={href} className="hover:text-white">{label}</Link>)}</nav></div><div className="mx-auto max-w-[1280px] border-t border-white/10 px-5 py-4 text-center text-xs text-white/45 sm:text-left lg:px-10">© Yuva · Türkiye</div></footer>;
+          : isDeveloperRole(user.role)
+            ? [[`${DEV_PANEL}/ilanlar/yeni`, 'İlan Ver'], [DEV_PANEL, 'Proje Paneli']]
+            : [['/admin', 'Yönetim']];
+  return <footer className="mt-10 bg-[#213c38] text-white"><div className="mx-auto grid max-w-[1280px] gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-3 lg:px-10"><div><YuvaLogo tone="cream"/><p className="mt-2 max-w-sm text-sm leading-6 text-white/65">Yeni bir eve giden yolu biraz daha anlaşılır kılmak için buradayız.</p></div><nav className="grid content-start gap-2 text-sm font-medium text-white/80" aria-label="Keşfet"><p className="font-semibold text-white">Keşfet</p><Link href="/" className="hover:text-white">Ana Sayfa</Link><Link href="/ilanlar" className="hover:text-white">İlanlar</Link><Link href={PROJECTS_PATH} className="hover:text-white" data-testid="link-footer-projects">Konut Projeleri</Link><Link href="/emlakcilar" className="hover:text-white">Emlakçılar</Link><Link href={DEVELOPERS_PATH} className="hover:text-white" data-testid="link-footer-developers">Müteahhitler / İnşaat Firmaları</Link><Link href="/favoriler" className="hover:text-white">Favoriler</Link></nav><nav className="grid content-start gap-2 text-sm font-medium text-white/80" aria-label="Hesap ve işlemler"><p className="font-semibold text-white">Hesap ve işlemler</p>{accountLinks.map(([href, label]) => <Link key={href + label} href={href} className="hover:text-white">{label}</Link>)}</nav></div><div className="mx-auto max-w-[1280px] border-t border-white/10 px-5 py-4 text-center text-xs text-white/70 sm:text-left lg:px-10">© Yuva · Türkiye</div></footer>;
 }
 function PublicLayout({ children }: { children: ReactNode }) { return <div className="flex min-h-screen flex-col"><Header/><main className="min-w-0 flex-1">{children}</main><Footer/></div>; }
 function Guard({ roles, children }: { roles?: string[]; children: ReactNode }) {
@@ -175,6 +215,12 @@ function Guard({ roles, children }: { roles?: string[]; children: ReactNode }) {
       go(`/giris?returnTo=${returnTo}`);
     }
   }, [isLoading, isAuthenticated, currentTarget, go]);
+  // An approved applicant lands on the application page with a refreshed
+  // professional role: send them straight to their own panel.
+  useEffect(() => {
+    if (isLoading || !user || location !== APPLICATION_PATH) return;
+    if (user.role === 'AGENT' || isDeveloperRole(user.role)) go(homeFor(user.role), { replace: true });
+  }, [isLoading, user, location, go]);
 
   if (isLoading) {
     return <div className="mx-auto max-w-5xl px-6 py-16"><div className="skeleton h-48"/></div>;
@@ -185,8 +231,9 @@ function Guard({ roles, children }: { roles?: string[]; children: ReactNode }) {
   }
 
   if (roles && !roles.includes(user.role)) {
-    const isAgentOnApplication = location === '/emlakci-basvuru' && user.role === 'AGENT';
-    return <PublicLayout><div className="mx-auto max-w-5xl px-5 py-16"><EmptyState title={isAgentOnApplication ? 'Emlak danışmanı hesabınız zaten aktif.' : 'Bu sayfaya erişim yetkiniz bulunmuyor'} text={isAgentOnApplication ? 'Başvurunuz onaylandığı için emlak danışmanı çalışma alanını kullanabilirsiniz.' : 'Hesap rolünüz bu alanı görüntülemek için uygun değil.'} href={isAgentOnApplication ? '/panel' : '/'} action={isAgentOnApplication ? 'Panelime git' : 'Ana sayfaya dön'}/></div></PublicLayout>;
+    const professionalOnApplication = location === APPLICATION_PATH && (user.role === 'AGENT' || isDeveloperRole(user.role));
+    const panel = user.role === 'AGENT' ? '/panel' : DEV_PANEL;
+    return <PublicLayout><div className="mx-auto max-w-5xl px-5 py-16"><EmptyState title={professionalOnApplication ? 'Profesyonel hesabınız zaten aktif.' : 'Bu sayfaya erişim yetkiniz bulunmuyor'} text={professionalOnApplication ? 'Başvurunuz onaylandığı için profesyonel panelinizi kullanabilirsiniz.' : 'Hesap rolünüz bu alanı görüntülemek için uygun değil.'} href={professionalOnApplication ? panel : '/'} action={professionalOnApplication ? 'Panelime git' : 'Ana sayfaya dön'}/></div></PublicLayout>;
   }
 
   return <>{children}</>;
@@ -239,11 +286,18 @@ function HomeCityCard({ city, property, photo }: { city: { id: string; name: str
     <span className="home-city-copy"><small>ŞEHRİ KEŞFET</small><b>{city.name}</b></span><ArrowRight size={18} className="home-city-arrow" aria-hidden="true"/>
   </Link>;
 }
+function HomeProjects() {
+  const q = usePublicProjects({ page: 1, limit: 4, sort: 'newest' }, DATA_MODE !== 'mock');
+  const items = q.data?.items ?? [];
+  if (DATA_MODE === 'mock' || q.isLoading || q.error || items.length === 0) return null;
+  return <section className="home-section mx-auto max-w-[1440px] px-5 pb-14 md:pb-16 lg:px-10 lg:pb-20" data-testid="section-home-projects"><div className="mb-8 flex flex-wrap items-end justify-between gap-4"><SectionTitle eyebrow="Müteahhit ve inşaat firmalarından" title="Konut Projeleri" description="YUVA'da yayına yeni giren konut projelerini inceleyin."/><Link href={PROJECTS_PATH} className="mb-8 inline-flex items-center gap-2 text-sm font-bold text-primary" data-testid="link-home-all-projects">Tümünü Gör <ArrowRight size={16}/></Link></div><div className="home-property-grid grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-4">{items.map(project => <ProjectCardView key={project.id} project={project}/>)}</div></section>;
+}
 function HomePage() {
   const q = useProperties({ page: 1, limit: 9, sort: 'newest' }); const cities = useCities();
   const listings = q.data?.items ?? []; const spotlight = listings[0]; const newest = listings.slice(0, 6);
   return <PublicLayout><section className="home-hero relative"><div className="relative mx-auto max-w-[1440px] px-5 pb-10 pt-10 md:pb-12 md:pt-14 lg:px-10 lg:pb-14 lg:pt-16"><div className="grid items-center gap-8 lg:grid-cols-[minmax(0,.92fr)_minmax(440px,1.08fr)] lg:gap-14"><div className="max-w-2xl"><p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.18em] text-[#45675b]"><ShieldCheck size={15}/> YUVA · Yeni yaşam alanları</p><h1 className="mt-5 font-display text-[2.65rem] font-extrabold leading-[1.05] tracking-[-.045em] text-[#203b34] sm:text-5xl xl:text-[3.65rem]">Size ait bir yer,<br/><span className="text-[#315f50]">yeni bir başlangıç.</span></h1><p className="mt-5 max-w-lg text-base leading-7 text-[#56665e] md:text-lg">Satılık ve kiralık evleri keşfedin, size en uygun yaşam alanını bulun.</p><div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-sm font-semibold text-[#365a50]"><span className="inline-flex items-center gap-2"><MapPin size={16}/> Şehir ve ilçe seçimi</span><span className="inline-flex items-center gap-2"><Building2 size={16}/> Farklı emlak türleri</span></div></div><HeroSpotlight property={spotlight}/></div><HeroSearch/></div></section>
     <section className="home-section mx-auto max-w-[1440px] px-5 py-14 md:py-16 lg:px-10 lg:py-20"><div className="mb-8 flex flex-wrap items-end justify-between gap-4"><SectionTitle eyebrow="YUVA · güncel portföy" title="Yeni İlanlar" description={DATA_MODE==='mock'?'Örnek portföydeki yeni ilanları keşfedin.':'Piyasaya yeni eklenen yaşam alanlarına göz atın.'}/><Link href="/ilanlar?sort=newest" className="mb-8 inline-flex items-center gap-2 text-sm font-bold text-primary">Tüm ilanlar <ArrowRight size={16}/></Link></div>{q.isLoading?<SkeletonGrid/>:q.error?<ErrorState retry={()=>q.refetch()} message={showError(q.error)}/>:newest.length?<div className="home-property-grid grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">{newest.map(p=><PropertyCardView key={p.id} property={p}/>)}</div>:<EmptyState title="Henüz ilan yok" text="Yeni ilanlar eklendiğinde burada görebilirsiniz." href="/ilanlar" action="İlanları keşfet"/>}</section>
+    <HomeProjects/>
     <section className="home-cities border-y border-[#e4e0d5] bg-[#f1eee5]"><div className="mx-auto max-w-[1440px] px-5 py-14 lg:px-10 lg:py-16"><SectionTitle eyebrow="Lokasyona göre keşfet" title="Şehirlere Göre Keşfet" description="Şehir seçin, o bölgedeki gayrimenkul ilanlarını inceleyin."/><div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4">{cities.isLoading?[1,2,3].map(i=><span className="skeleton h-36 rounded-xl" key={i}/>):cities.error?<ErrorState retry={()=>cities.refetch()} message={showError(cities.error)}/>:['Konya','İstanbul','Ankara'].flatMap(name=>{const city=cities.data?.find(item=>item.name===name);return city?[city]:[];}).map(city=><HomeCityCard key={city.id} city={city} photo={featuredCityPhoto[city.name]} property={listings.find(item=>item.city===city.name)}/>)}</div></div></section>
     <section className="mx-auto max-w-[1440px] px-5 py-14 md:py-16 lg:px-10 lg:py-20"><div className="home-agent-cta relative overflow-hidden rounded-2xl bg-[#173d32] px-6 py-9 text-white md:px-12 md:py-12"><div className="cta-circle"/><div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between"><div className="max-w-2xl"><p className="mb-3 text-xs font-bold uppercase tracking-[.18em] text-[#c8dbcf]">Emlakçılar ve ev sahipleri için</p><h2 className="font-display text-3xl font-extrabold leading-tight md:text-4xl">Gayrimenkulünüzü doğru kişilerle buluşturun.</h2><p className="mt-3 max-w-xl text-sm leading-6 text-white/75 md:text-base">Evinizi satmak veya kiralamak için ilan verin. Emlakçılar başvuru sonrası panelden ilan yönetmeye devam eder.</p></div><div className="relative flex flex-col gap-3 sm:flex-row"><Link href="/ilan-ver" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/30 px-5 font-semibold text-white transition-colors hover:bg-white/10" data-testid="link-home-ilan-ver">İlan Ver <ArrowRight size={17}/></Link><Link href="/nasil-ilan-verilir?audience=advisor" className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#f0cf9c] px-5 font-bold text-[#253b35] transition-colors hover:bg-[#f6ddb4]">Emlakçı süreci <ArrowRight size={17}/></Link></div></div></div></section>
   </PublicLayout>;
@@ -272,6 +326,7 @@ function ListingPage() {
     page,
     limit: 12,
     ...(initial.listingType ? { listingType: initial.listingType as 'SALE' | 'RENT' } : {}),
+    ...(initial.sellerType && initial.sellerType in sellerFilterLabel ? { sellerType: initial.sellerType as PublicPropertyListQuery['sellerType'] } : {}),
     ...(initial.propertyType ? { propertyType: initial.propertyType as PublicPropertyListQuery['propertyType'] } : {}),
     ...(initial.city ? { city: initial.city } : {}),
     ...(initial.district ? { district: initial.district } : {}),
@@ -309,7 +364,7 @@ function ListingPage() {
     ...(key === 'district' ? { neighborhood: '' } : {}),
   }));
   const clearFilters = () => apply(1, {});
-  const filterKeys = ['listingType', 'propertyType', 'city', 'district', 'neighborhood', 'minPrice', 'maxPrice', 'rooms', 'livingRooms', 'minArea', 'maxArea'];
+  const filterKeys = ['sellerType', 'listingType', 'propertyType', 'city', 'district', 'neighborhood', 'minPrice', 'maxPrice', 'rooms', 'livingRooms', 'minArea', 'maxArea'];
   const activeFilters = filterKeys.flatMap(key => initial[key] ? [{ key, value: initial[key] }] : []);
   const chipLabel = (key: string, value: string) => {
     const formatted = Number(value).toLocaleString('tr-TR');
@@ -320,6 +375,7 @@ function ListingPage() {
     if (key === 'rooms') return value + ' oda';
     if (key === 'livingRooms') return value + ' salon';
     if (key === 'listingType' || key === 'propertyType') return labels[value] || value;
+    if (key === 'sellerType') return sellerFilterLabel[value] || value;
     return value;
   };
   const removeFilter = (key: string) => {
@@ -340,6 +396,7 @@ function ListingPage() {
         <button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={clearFilters}>Temizle</button>
       </div>
       <div className="filter-panel-fields">
+      <FilterSelect label="İlan veren" value={filters.sellerType || ''} onChange={value => change('sellerType', value)} options={Object.entries(sellerFilterLabel)} empty="Tüm ilan verenler" />
       <FilterSelect label="İlan türü" value={filters.listingType || ''} onChange={value => change('listingType', value)} options={[["SALE", "Satılık"], ["RENT", "Kiralık"]]} empty="Satılık veya kiralık" />
       <FilterSelect label="Emlak tipi" value={filters.propertyType || ''} onChange={value => change('propertyType', value)} options={['APARTMENT', 'HOUSE', 'VILLA', 'LAND', 'WORKPLACE'].map(key => [key, labels[key]])} empty="Tüm emlak tipleri" />
       <FilterSelect label="Şehir" value={filters.city || ''} onChange={value => change('city', value)} options={(cities.data || []).map(city => [city.name, city.name])} empty="Tüm şehirler" />
@@ -373,6 +430,7 @@ function ListingPage() {
           <label className="text-sm text-muted-foreground">Sırala
             <select aria-label="İlanları sırala" className={inputClass + ' mt-1 min-w-44'} value={initial.sort || 'newest'} onChange={event => apply(1, { ...filters, sort: event.target.value })}>
               <option value="newest">En yeni</option>
+              <option value="oldest">En eski</option>
               <option value="price_asc">Fiyat: artan</option>
               <option value="price_desc">Fiyat: azalan</option>
             </select>
@@ -412,6 +470,7 @@ function ListingPage() {
     </div>
   </PublicLayout>;
 }
+const sellerFilterLabel: Record<string, string> = { INDIVIDUAL: 'Sahibinden', AGENT: 'Emlakçı', CONTRACTOR: 'Müteahhit', CONSTRUCTION_COMPANY: 'İnşaat Firması' };
 function FilterSelect({label,value,onChange,options,empty='Seçin',disabled=false,compact=false}:{label:string;value:string;onChange:(v:string)=>void;options:string[][];empty?:string;disabled?:boolean;compact?:boolean}) { return <label className={compact?'grid min-w-0 gap-1.5 text-sm font-semibold':'mb-4 block text-xs font-semibold text-muted-foreground'}>{label}<select className={inputClass+(compact?' min-w-0':' mt-1.5')} value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}><option value="">{empty}</option>{options.map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label>; }
 function FilterRange({label,min,max,onMin,onMax}:{label:string;min:string;max:string;onMin:(v:string)=>void;onMax:(v:string)=>void}) { return <fieldset className="mb-4"><legend className="mb-1.5 text-xs font-semibold text-muted-foreground">{label}</legend><div className="grid grid-cols-2 gap-2"><input type="number" min="0" step="any" className={inputClass} placeholder="Minimum" aria-label={label + ' minimum'} inputMode="decimal" value={min} onChange={e=>onMin(e.target.value)}/><input type="number" min="0" step="any" className={inputClass} placeholder="Maksimum" aria-label={label + ' maksimum'} inputMode="decimal" value={max} onChange={e=>onMax(e.target.value)}/></div></fieldset>; }
 
@@ -426,8 +485,8 @@ function PropertyDetailPage() {
   const facts=([['Oda',`${p.rooms}+${p.livingRooms}`],['Brüt alan',`${area(p.grossAreaM2)} m²`],['Net alan',p.netAreaM2?`${area(p.netAreaM2)} m²`:'—'],['Bina yaşı',p.buildingAge??'—'],['Bulunduğu kat',p.floor??'—'],['Toplam kat',p.totalFloors??'—'],['Isıtma',p.heatingType?labels[p.heatingType]:'—'],['Eşyalı',p.isFurnished?'Evet':'Hayır'],['Balkon',p.hasBalcony?'Var':'Yok'],['Asansör',p.hasElevator?'Var':'Yok'],['Otopark',p.hasParking?'Var':'Yok'],['Site içinde',p.inSite?'Evet':'Hayır']] as const).filter(([key])=>p.propertyType!=='LAND'||!['Oda','Bulunduğu kat','Toplam kat','Isıtma','Asansör'].includes(key));
   return <PublicLayout><div className="mx-auto max-w-[1280px] px-5 py-8"><Link href="/ilanlar" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground"><ArrowLeft size={16}/> İlanlara dön</Link><div className="grid gap-8 lg:grid-cols-[1.45fr_.8fr]"><section><div className="detail-image relative overflow-hidden rounded-[1.5rem] bg-muted">{imageAvailable?<img src={src!} alt={p.title} role="button" tabIndex={0} onClick={()=>setLightbox(true)} onError={()=>setImageError(src)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setLightbox(true);}}} className="h-full w-full cursor-zoom-in object-cover"/>:<div className="property-image-fallback grid h-full min-h-[340px] place-items-center" role="img" aria-label="İlan görseli kullanılamıyor"><Home size={58} className="text-emerald-900/30"/></div>}{images.length>1&&<div className="absolute inset-x-4 top-1/2 flex -translate-y-1/2 justify-between"><button className="gallery-arrow" onClick={()=>setImageIndex((imageIndex-1+images.length)%images.length)} aria-label="Önceki fotoğraf"><ChevronLeft/></button><button className="gallery-arrow" onClick={()=>setImageIndex((imageIndex+1)%images.length)} aria-label="Sonraki fotoğraf"><ChevronRight/></button></div>}<span className="absolute bottom-4 right-4 rounded-full bg-black/60 px-3 py-1 text-xs text-white">{images.length?`${imageIndex+1} / ${images.length}`:'Fotoğraf bulunmuyor'}</span></div>{images.length>1&&<div className="mt-3 flex gap-2 overflow-x-auto">{images.map((im,i)=><button key={im.id} className={`h-20 w-28 shrink-0 overflow-hidden rounded-xl border-2 ${i===imageIndex?'border-primary':'border-transparent'}`} onClick={()=>setImageIndex(i)}><img src={fileUrl(im.url)||''} alt={`${p.title} ${i+1}`} onError={e=>{e.currentTarget.style.opacity='0';}} className="h-full w-full object-cover"/></button>)}</div>}
       {lightbox&&imageAvailable&&<div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#14211e]/95 p-4" role="dialog" aria-modal="true" aria-label="İlan fotoğrafı görüntüleyici" onClick={()=>setLightbox(false)}><button className="absolute right-5 top-5 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white" aria-label="Görüntüleyiciyi kapat" onClick={()=>setLightbox(false)}><X/></button>{images.length>1&&<button className="gallery-arrow absolute left-4 top-1/2 -translate-y-1/2" onClick={e=>{e.stopPropagation();setImageIndex((imageIndex-1+images.length)%images.length);}} aria-label="Önceki fotoğraf"><ChevronLeft/></button>}<img src={src!} alt={p.title} className="max-h-[88dvh] max-w-[92vw] rounded-lg object-contain" onError={()=>setImageError(src)} onClick={e=>e.stopPropagation()}/>{images.length>1&&<button className="gallery-arrow absolute right-4 top-1/2 -translate-y-1/2" onClick={e=>{e.stopPropagation();setImageIndex((imageIndex+1)%images.length);}} aria-label="Sonraki fotoğraf"><ChevronRight/></button>}</div>}
-      <div className="mt-10"><SectionTitle eyebrow="İlan detayları" title="Öne çıkan özellikler"/><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{facts.map(([key,val])=><div key={key} className="rounded-xl bg-card p-4"><p className="text-xs text-muted-foreground">{key}</p><p className="mt-1 font-semibold">{val}</p></div>)}</div></div><div className="mt-10"><SectionTitle title="Açıklama"/><p className="whitespace-pre-line leading-7 text-muted-foreground">{p.description}</p></div><div className="mt-10"><SectionTitle title="Konum"/><div className="surface p-5"><p className="flex items-center gap-2 font-semibold"><span className="text-primary"><Home size={17}/></span>{p.neighborhood}, {p.district}, {p.city}</p><p className="mt-2 text-sm text-muted-foreground">{p.address}</p>{p.latitude && p.longitude ? <p className="mt-3 text-xs text-muted-foreground">Konum koordinatları: {p.latitude}, {p.longitude}</p> : null}</div></div></section>
-      <aside><div className="surface sticky top-28 p-6"><div className="flex items-center justify-between"><span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-bold text-primary">{labels[p.listingType]} · {labels[p.propertyType]}</span><button type="button" disabled={fav.isPending} onClick={()=>isAuthenticated?fav.mutate({id:p.id,favorite:p.isFavorite}):go(`/giris?returnTo=${encodeURIComponent(currentTarget)}`)} aria-label={p.isFavorite?'Favorilerden çıkar':'Favorilere ekle'} aria-pressed={p.isFavorite} data-testid={`button-detail-favorite-${p.id}`} className={`grid h-10 w-10 place-items-center rounded-full bg-muted ${p.isFavorite?'text-rose-600':''}`}><Heart fill={p.isFavorite?'currentColor':'none'}/></button></div><p className="mt-5 font-display text-4xl font-extrabold text-primary">{money(p.price)}</p><h1 className="mt-3 font-display text-2xl font-bold leading-snug">{p.title}</h1><p className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground">{p.neighborhood}, {p.district}, {p.city}</p><div className={`my-5 grid border-y border-border py-4 text-center ${p.propertyType==='LAND'?'grid-cols-2':'grid-cols-3'}`}>{p.propertyType!=='LAND'&&<span><b className="block">{p.rooms}+{p.livingRooms}</b><small className="text-xs text-muted-foreground">Oda</small></span>}<span><b className="block">{area(p.grossAreaM2)} m²</b><small className="text-xs text-muted-foreground">Brüt</small></span><span><b className="block">{p.buildingAge??'—'}</b><small className="text-xs text-muted-foreground">Bina yaşı</small></span></div><div className="flex items-center gap-3 rounded-xl bg-muted/70 p-4"><div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-white text-primary">{p.agent?.logoUrl&&fileUrl(p.agent.logoUrl)?<img src={fileUrl(p.agent.logoUrl)!} alt="" className="h-full w-full object-cover"/>:<Building2 size={22}/>}</div><div className="min-w-0 flex-1">{p.agent?<><Link href={`/emlakci/${p.agent.slug}`} className="block truncate font-bold hover:text-primary">{p.agent.companyName}</Link><Link href={`/emlakci/${p.agent.slug}`} className="text-xs text-primary">Emlakçı profili</Link></>:<><p className="truncate font-bold">{p.sellerDisplayName}</p><p className="text-xs text-muted-foreground">Bireysel ilan</p></>}</div></div>{p.agent?<a href={`tel:${p.agent.phone}`} className="mt-4 flex h-12 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white"><Phone size={17}/> {p.agent.phone}</a>:<p className="mt-4 rounded-xl bg-muted px-4 py-3 text-center text-sm text-muted-foreground">İletişim bilgisi bu ilanda yayımlanmıyor.</p>}<p className="mt-3 text-center text-[11px] text-muted-foreground">{p.agent?'İlan hakkında bilgi almak için emlakçıyla iletişime geçin.':'Bireysel ilan sahibi.'}</p></div></aside></div></div></PublicLayout>;
+      <div className="mt-10"><SectionTitle eyebrow="İlan detayları" title="Öne çıkan özellikler"/><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{facts.map(([key,val])=><div key={key} className="rounded-xl bg-card p-4"><p className="text-xs text-muted-foreground">{key}</p><p className="mt-1 font-semibold">{val}</p></div>)}</div></div><div className="mt-10"><SectionTitle title="Açıklama"/><p className="whitespace-pre-line leading-7 text-muted-foreground">{p.description}</p></div><LocationViewSection testId="section-property-location" latitude={p.latitude} longitude={p.longitude} address={p.address} area={`${p.neighborhood}, ${p.district}, ${p.city}`} markerLabel="İlanın konumu"/></section>
+      <aside><div className="surface sticky top-28 p-6"><div className="flex items-center justify-between"><span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-bold text-primary">{labels[p.listingType]} · {labels[p.propertyType]}</span><button type="button" disabled={fav.isPending} onClick={()=>isAuthenticated?fav.mutate({id:p.id,favorite:p.isFavorite}):go(`/giris?returnTo=${encodeURIComponent(currentTarget)}`)} aria-label={p.isFavorite?'Favorilerden çıkar':'Favorilere ekle'} aria-pressed={p.isFavorite} data-testid={`button-detail-favorite-${p.id}`} className={`grid h-10 w-10 place-items-center rounded-full bg-muted ${p.isFavorite?'text-rose-600':''}`}><Heart fill={p.isFavorite?'currentColor':'none'}/></button></div><p className="mt-5 font-display text-4xl font-extrabold text-primary">{money(p.price)}</p><h1 className="mt-3 font-display text-2xl font-bold leading-snug">{p.title}</h1><p className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground">{p.neighborhood}, {p.district}, {p.city}</p><div className={`my-5 grid border-y border-border py-4 text-center ${p.propertyType==='LAND'?'grid-cols-2':'grid-cols-3'}`}>{p.propertyType!=='LAND'&&<span><b className="block">{p.rooms}+{p.livingRooms}</b><small className="text-xs text-muted-foreground">Oda</small></span>}<span><b className="block">{area(p.grossAreaM2)} m²</b><small className="text-xs text-muted-foreground">Brüt</small></span><span><b className="block">{p.buildingAge??'—'}</b><small className="text-xs text-muted-foreground">Bina yaşı</small></span></div><div className="flex items-center gap-3 rounded-xl bg-muted/70 p-4"><div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-white text-primary">{(p.agent?.logoUrl||p.developer?.logoUrl)&&fileUrl(p.agent?.logoUrl||p.developer?.logoUrl)?<img src={fileUrl(p.agent?.logoUrl||p.developer?.logoUrl)!} alt="" className="h-full w-full object-cover"/>:<Building2 size={22}/>}</div><div className="min-w-0 flex-1">{p.developer?<><Link href={developerHref(p.developer.slug)} className="block truncate font-bold hover:text-primary" data-testid="link-detail-developer">{p.developer.displayName}</Link><p className="text-xs text-muted-foreground">{sellerTypeText(p.developer.profileType)}</p><Link href={developerHref(p.developer.slug)} className="text-xs text-primary">Firma profili</Link></>:p.agent?<><Link href={`/emlakci/${p.agent.slug}`} className="block truncate font-bold hover:text-primary">{p.agent.companyName}</Link><Link href={`/emlakci/${p.agent.slug}`} className="text-xs text-primary">Emlakçı profili</Link></>:<><p className="truncate font-bold">{p.sellerDisplayName}</p><p className="text-xs text-muted-foreground">Bireysel ilan</p></>}</div></div>{p.developer?(p.developer.phone?.trim()?<a href={`tel:${p.developer.phone.trim()}`} className="mt-4 flex h-12 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white"><Phone size={17}/> {p.developer.phone.trim()}</a>:<p className="mt-4 rounded-xl bg-muted px-4 py-3 text-center text-sm text-muted-foreground">İletişim bilgisi paylaşılmamış.</p>):p.agent?<a href={`tel:${p.agent.phone}`} className="mt-4 flex h-12 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white"><Phone size={17}/> {p.agent.phone}</a>:<p className="mt-4 rounded-xl bg-muted px-4 py-3 text-center text-sm text-muted-foreground">İletişim bilgisi bu ilanda yayımlanmıyor.</p>}<p className="mt-3 text-center text-[11px] text-muted-foreground">{p.developer?'İlan hakkında bilgi almak için firmayla iletişime geçin.':p.agent?'İlan hakkında bilgi almak için emlakçıyla iletişime geçin.':'Bireysel ilan sahibi.'}</p>{p.developer&&p.project&&<Link href={projectHref(p.project.id)} className="mt-4 block rounded-xl border border-border px-4 py-3 text-sm hover:border-primary" data-testid="link-detail-project"><span className="block text-xs text-muted-foreground">Bu ilan bir konut projesine bağlı</span><span className="mt-0.5 block truncate font-semibold text-primary">{p.project.name ?? 'Konut projesi'}</span></Link>}</div></aside></div></div></PublicLayout>;
 }
 
 function AgentPage() {
@@ -440,9 +499,9 @@ function AuthPage({mode}:{mode:'login'|'register'}) {
   const safeReturnTo=rawReturnTo&&rawReturnTo.startsWith('/')&&!rawReturnTo.startsWith('//')&&!rawReturnTo.startsWith('/giris')&&!rawReturnTo.startsWith('/kayit')?rawReturnTo:null;
   const loginHref=safeReturnTo?`/giris?returnTo=${encodeURIComponent(safeReturnTo)}`:'/giris';
   const registerHref=safeReturnTo?`/kayit?returnTo=${encodeURIComponent(safeReturnTo)}`:'/kayit';
-  useEffect(()=>{if(!isLoading&&isAuthenticated&&user){go(safeReturnTo||(user.role==='ADMIN'?'/admin':user.role==='AGENT'?'/panel':'/'));}},[isLoading,isAuthenticated,user,safeReturnTo,go]);
+  useEffect(()=>{if(!isLoading&&isAuthenticated&&user){go(safeReturnTo||(homeFor(user.role)));}},[isLoading,isAuthenticated,user,safeReturnTo,go]);
   const form=useForm<RegisterRequest>({defaultValues:{email:'',password:'',firstName:'',lastName:'',phone:''}});
-  const onSubmit=form.handleSubmit(async values=>{setError('');try{if(isLogin){const res=await login({email:values.email.trim(),password:values.password});go(safeReturnTo||(res.user.role==='ADMIN'?'/admin':res.user.role==='AGENT'?'/panel':'/'));}else{const body:RegisterRequest={email:values.email.trim(),password:values.password,...(values.firstName?.trim()?{firstName:values.firstName.trim()}:{}),...(values.lastName?.trim()?{lastName:values.lastName.trim()}:{}),...(values.phone?.trim()?{phone:values.phone.trim()}:{})};await register(body);setSuccess(true);}}catch(e){setError(showError(e));}});
+  const onSubmit=form.handleSubmit(async values=>{setError('');try{if(isLogin){const res=await login({email:values.email.trim(),password:values.password});go(safeReturnTo||(homeFor(res.user.role)));}else{const body:RegisterRequest={email:values.email.trim(),password:values.password,...(values.firstName?.trim()?{firstName:values.firstName.trim()}:{}),...(values.lastName?.trim()?{lastName:values.lastName.trim()}:{}),...(values.phone?.trim()?{phone:values.phone.trim()}:{})};await register(body);setSuccess(true);}}catch(e){setError(showError(e));}});
   if(!isLogin&&success)return <PublicLayout><div className="mx-auto max-w-xl px-5 py-20"><div className="surface p-10 text-center"><BadgeCheck className="mx-auto text-primary" size={40}/><h1 className="mt-4 font-display text-3xl font-bold">Hesabınız hazır</h1><p className="mt-2 text-muted-foreground">Kaydınız tamamlandı. Devam etmek için giriş yapın.</p><Link href={loginHref} className="mt-6 inline-block rounded-xl bg-primary px-5 py-3 font-semibold text-white">Giriş sayfasına git</Link></div></div></PublicLayout>;
   const field=(name:keyof RegisterRequest,label:string,type='text',required=false)=><FormField key={name} control={form.control} name={name} rules={{required:required?`${label} zorunludur.`:false,...(name==='password'&&!isLogin?{minLength:{value:8,message:'Şifre en az 8 karakter olmalıdır.'},maxLength:{value:128,message:'Şifre en fazla 128 karakter olabilir.'}}:name==='password'&&isLogin?{maxLength:{value:128,message:'Şifre en fazla 128 karakter olabilir.'}}:{}),...(name==='firstName'||name==='lastName'?{maxLength:{value:80,message:`${label} en fazla 80 karakter olabilir.`}}:{}),...(name==='phone'?{maxLength:{value:32,message:'Telefon en fazla 32 karakter olabilir.'}}:{})}} render={({field:input})=><FormItem><FormLabel>{label}{required?' *':''}</FormLabel><FormControl><input {...input} type={type} className={inputClass} autoComplete={name==='password'?(isLogin?'current-password':'new-password'):name==='email'?'email':'off'} data-testid={`input-${name}`}/></FormControl><FormMessage/></FormItem>}/>;
   return <PublicLayout><div className="auth-stage px-5 py-12 md:py-20"><div className="mx-auto grid max-w-[1020px] overflow-hidden rounded-[1.75rem] border border-border bg-card shadow-xl shadow-[#384d42]/8 md:grid-cols-[.85fr_1fr]"><div className="auth-aside relative hidden p-10 text-white md:flex md:flex-col md:justify-between"><YuvaLogo tone="cream"/><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#cbdacf]">Yuva’ya hoş geldiniz</p><h2 className="mt-4 font-display text-4xl font-extrabold leading-tight">Yeni bir yer,<br/>yeni bir hikâye.</h2><p className="mt-4 max-w-xs text-sm leading-6 text-white/70">Yaşamınıza uygun evi bulmak için ilanları güvenle keşfedin.</p></div><small className="text-white/50">Türkiye’de yaşam alanları için.</small></div><div className="p-7 sm:p-10"><p className="text-xs font-bold uppercase tracking-[.16em] text-primary">{isLogin?'Hesabınıza dönün':'Aramıza katılın'}</p><h1 className="mt-2 font-display text-3xl font-extrabold">{isLogin?'Giriş yap':'Hesap oluştur'}</h1><p className="mt-2 text-sm text-muted-foreground">{isLogin?'İlanları kaydetmek ve hesabınızı yönetmek için giriş yapın.':'Ücretsiz hesabınızla size uygun yaşam alanını bulun.'}</p>
@@ -453,9 +512,21 @@ function AuthPage({mode}:{mode:'login'|'register'}) {
 }
 
 function FavoritesContent() {
-  const [page,setPage]=useState(1); const q=useFavorites(page); const fav=useToggleFavorite();
-  return <><SectionTitle eyebrow="Sizin seçtikleriniz" title="Favorilerim" description="Beğendiğiniz ilanlara daha sonra buradan ulaşın."/>
-    {DATA_MODE==='mock'?<EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Favorilerinizi görüntülemek ve yönetmek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları Keşfet"/>:q.isLoading?<SkeletonGrid/>:q.error?<ErrorState retry={()=>q.refetch()} message="Favorileriniz yüklenemedi."/>:q.data?.items.length?<><div className="home-property-grid grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">{q.data.items.map(p=><PropertyCardView key={p.id} property={p} onFavorite={(id,is)=>fav.mutate({id,favorite:is})} favoriteBusy={fav.isPending}/>)}</div><Pagination page={q.data.page} limit={q.data.limit} total={q.data.total} onChange={setPage}/></>:<EmptyState title="Henüz favori ilanınız yok." text="Beğendiğiniz ilanları kalp simgesine basarak burada saklayabilirsiniz." href="/ilanlar" action="İlanları Keşfet"/>}</>;
+  const search=useSearch(); const [location,go]=useLocation(); const urlParams=new URLSearchParams(search); const tab=urlParams.get('tab')==='projeler'?'projeler':'ilanlar';
+  const page=Math.max(1,Number(urlParams.get('page'))||1); const setPage=(next:number)=>{const q=new URLSearchParams(search); if(next>1)q.set('page',String(next)); else q.delete('page'); const text=q.toString(); go(text?`${location}?${text}`:location);};
+  const q=useFavorites(page,20,tab==='ilanlar'); useClampPage(tab==='ilanlar'?q.data:undefined,setPage); const fav=useToggleFavorite();
+  const tabButton=(key:'ilanlar'|'projeler',text:string)=><button type="button" role="tab" aria-selected={tab===key} data-testid={`tab-favorites-${key}`} onClick={()=>go(key==='ilanlar'?location:`${location}?tab=projeler`)} className={`shrink-0 border-b-2 px-1 pb-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${tab===key?'border-primary text-primary':'border-transparent text-muted-foreground hover:text-foreground'}`}>{text}</button>;
+  return <><SectionTitle eyebrow="Sizin seçtikleriniz" title="Favorilerim" description="Beğendiğiniz ilanlara ve konut projelerine daha sonra buradan ulaşın."/>
+    <div role="tablist" aria-label="Favori türü" className="mb-6 flex gap-6 overflow-x-auto border-b border-[#e5e2d8]">{tabButton('ilanlar','İlanlar')}{tabButton('projeler','Konut Projeleri')}</div>
+    {tab==='projeler'?<FavoriteProjects page={page} setPage={setPage}/>:DATA_MODE==='mock'?<EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Favorilerinizi görüntülemek ve yönetmek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları Keşfet"/>:q.isLoading?<SkeletonGrid/>:q.error?<ErrorState retry={()=>q.refetch()} message="Favorileriniz yüklenemedi."/>:q.data?.items.length?<><div className="home-property-grid grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">{q.data.items.map(p=><PropertyCardView key={p.id} property={p} onFavorite={(id,is)=>fav.mutate({id,favorite:is})} favoriteBusy={fav.isPending}/>)}</div><Pagination page={q.data.page} limit={q.data.limit} total={q.data.total} onChange={setPage}/></>:<EmptyState title="Henüz favori ilanınız yok." text="Beğendiğiniz ilanları kalp simgesine basarak burada saklayabilirsiniz." href="/ilanlar" action="İlanları Keşfet"/>}</>;
+}
+function FavoriteProjects({page,setPage}:{page:number;setPage:(page:number)=>void}) {
+  const q=useFavoriteProjects(page,DATA_MODE!=='mock'); useClampPage(q.data,setPage);
+  if(DATA_MODE==='mock')return <EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Favori projelerinizi görüntülemek için gerçek API modunda giriş yapın." href={PROJECTS_PATH} action="Projeleri Keşfet"/>;
+  if(q.isLoading)return <SkeletonGrid/>;
+  if(q.error)return <ErrorState retry={()=>q.refetch()} message="Favori projeleriniz yüklenemedi."/>;
+  if(!q.data?.items.length)return <div data-testid="empty-favorite-projects"><EmptyState title="Henüz favori konut projeniz yok." text="Beğendiğiniz projeleri kalp simgesine basarak burada saklayabilirsiniz." href={PROJECTS_PATH} action="Konut Projelerini Keşfet"/></div>;
+  return <><div className="home-property-grid grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">{q.data.items.map(project=><ProjectCardView key={project.id} project={project}/>)}</div><Pagination page={q.data.page} limit={q.data.limit} total={q.data.total} onChange={setPage}/></>;
 }
 function ProfileContent() {
   const me = useMe();
@@ -519,8 +590,8 @@ function ProfileContent() {
             <section className="rounded-2xl border border-[#e4e1d4] bg-white p-5">
               <h2 className="font-semibold">Hesap türü</h2>
               <input className={inputClass + ' mt-4 cursor-not-allowed opacity-70'} value={account?.role === 'USER' ? 'Bireysel Kullanıcı' : labels[account?.role || 'USER'] || ''} readOnly disabled aria-readonly="true" data-testid="input-profile-role" />
-              <p className="mt-2 text-xs text-[#4B5563]">Hesap türü değiştirilemez. Emlakçı olmak için mevcut başvuru akışını kullanabilirsiniz.</p>
-              {account?.role === 'USER' && <Link href="/emlakci-basvuru" className="mt-3 inline-flex text-sm font-semibold text-primary">Emlakçı başvurusu</Link>}
+              <p className="mt-2 text-xs text-[#4B5563]">Hesap türü değiştirilemez. Emlakçı, müteahhit veya inşaat firması olmak için profesyonel başvuru akışını kullanabilirsiniz.</p>
+              {account?.role === 'USER' && <Link href={APPLICATION_PATH} className="mt-3 inline-flex text-sm font-semibold text-primary">Profesyonel kullanıcı başvurusu</Link>}
             </section>
             {message && <p role="status" className="text-sm text-primary">{message}</p>}
             {profileError && <p role="alert" className="text-sm text-destructive">{profileError}</p>}
@@ -536,252 +607,301 @@ function ProfileContent() {
   );
 }
 
+type ApplicationKind = 'AGENT' | 'CONTRACTOR' | 'CONSTRUCTION_COMPANY';
+const APPLICATION_KINDS: Array<{ type: ApplicationKind; title: string; text: string; icon: typeof Home }> = [
+  { type: 'AGENT', title: 'Emlakçı', text: 'Emlak ofisi veya danışmanlık firması olarak ilan yönetin.', icon: Home },
+  { type: 'CONTRACTOR', title: 'Müteahhit', text: 'Şahıs müteahhit olarak konut projelerinizi yayınlayın.', icon: HardHat },
+  { type: 'CONSTRUCTION_COMPANY', title: 'İnşaat Firması', text: 'Şirket olarak konut projeleri ve ilanları yönetin.', icon: Building2 },
+];
+const APPLICATION_DOCS: Record<ApplicationKind, AgentDocumentType[]> = {
+  AGENT: ['TAX_CERTIFICATE', 'AUTHORIZATION_CERTIFICATE'],
+  CONTRACTOR: ['TAX_CERTIFICATE', 'CONTRACTOR_AUTHORIZATION_CERTIFICATE'],
+  CONSTRUCTION_COMPANY: ['TAX_CERTIFICATE', 'CONTRACTOR_AUTHORIZATION_CERTIFICATE', 'SIGNATURE_CIRCULAR'],
+};
+const APPLICATION_DOC_LABEL: Record<AgentDocumentType, string> = {
+  TAX_CERTIFICATE: 'Vergi Levhası',
+  AUTHORIZATION_CERTIFICATE: 'Taşınmaz Ticareti Yetki Belgesi',
+  CONTRACTOR_AUTHORIZATION_CERTIFICATE: 'Yapı Müteahhitliği Yetki Belgesi sorgulama çıktısı',
+  SIGNATURE_CIRCULAR: 'İmza Sirküleri veya Temsil Yetki Belgesi',
+};
+type ApplicationField = Exclude<keyof CreateAgentApplicationRequest, 'description' | 'applicationType'>;
+function applicationFields(type: ApplicationKind) {
+  const person = type === 'CONTRACTOR';
+  const text = (label: string, min: number, max: number) => ({ required: `${label} zorunludur.`, minLength: { value: min, message: `${label} en az ${min} karakter olmalıdır.` }, maxLength: { value: max, message: `${label} en fazla ${max} karakter olabilir.` } });
+  const fields: Array<{ key: ApplicationField; label: string; type?: string; inputMode?: 'numeric'; hint?: string; rules: RegisterOptions<CreateAgentApplicationRequest, ApplicationField> }> = [];
+  if (!person) fields.push({ key: 'companyName', label: 'Firma adı', rules: text('Firma adı', 2, 120) });
+  fields.push(
+    { key: 'authorizedFirstName', label: person ? 'Ad' : 'Yetkili adı', rules: text(person ? 'Ad' : 'Yetkili adı', 2, 80) },
+    { key: 'authorizedLastName', label: person ? 'Soyad' : 'Yetkili soyadı', rules: text(person ? 'Soyad' : 'Yetkili soyadı', 2, 80) },
+    { key: 'phone', label: 'Telefon', type: 'tel', rules: text('Telefon', 7, 32) },
+    { key: 'email', label: person ? 'E-posta' : 'Firma e-postası', type: 'email', rules: { required: 'E-posta zorunludur.', maxLength: { value: 254, message: 'E-posta en fazla 254 karakter olabilir.' }, pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Geçerli bir e-posta girin.' } } },
+    { key: 'taxNumber', label: 'TC Kimlik No / Vergi Kimlik No', inputMode: 'numeric', hint: 'TCKN 11, VKN 10 rakamdır.', rules: { required: 'TC Kimlik No veya Vergi Kimlik No zorunludur.', pattern: { value: /^\d{10,11}$/, message: '10 (VKN) veya 11 (TCKN) rakam girin.' } } },
+  );
+  if (type !== 'AGENT') fields.push({ key: 'contractorLicenseNumber', label: 'Müteahhit yetki belge numarası', rules: { required: 'Müteahhit yetki belge numarası zorunludur.', pattern: { value: /^[0-9A-Za-z][0-9A-Za-z./-]{2,49}$/, message: 'Belge numarası 3–50 karakter; harf, rakam, nokta, eğik çizgi veya tire içerebilir.' } } });
+  fields.push(
+    { key: 'city', label: 'Şehir', rules: text('Şehir', 2, 80) },
+    { key: 'district', label: 'İlçe', rules: text('İlçe', 2, 80) },
+    { key: 'address', label: 'Açık adres', rules: text('Açık adres', 5, 300) },
+  );
+  return fields;
+}
+const emptyApplication = (user?: { firstName?: string | null; lastName?: string | null; phone?: string | null; email?: string | null } | null): CreateAgentApplicationRequest => ({
+  companyName: '', contractorLicenseNumber: '', authorizedFirstName: user?.firstName || '', authorizedLastName: user?.lastName || '', phone: user?.phone || '', email: user?.email || '', taxNumber: '', city: '', district: '', address: '', description: '',
+});
+
 function ApplicationPage() {
-  const {user,refresh}=useAuth(); const {toast}=useToast(); const isMock=DATA_MODE==='mock';
-  const app=useApplication(!isMock); const docs=useApplicationDocs(!isMock&&!!app.data);
-  const qc=useQueryClient(); const [feedback,setFeedback]=useState(''); const [errorMsg,setErrorMsg]=useState('');
-  const [uploadingType,setUploadingType]=useState<AgentDocumentType|null>(null); const [downloadingId,setDownloadingId]=useState<string|null>(null);
-  const syncedApprovedId=useRef<string|null>(null);
+  const { user, refresh } = useAuth(); const { toast } = useToast(); const isMock = DATA_MODE === 'mock';
+  const app = useApplication(!isMock); const docs = useApplicationDocs(!isMock && !!app.data);
+  const qc = useQueryClient(); const [feedback, setFeedback] = useState(''); const [errorMsg, setErrorMsg] = useState('');
+  const [uploadingType, setUploadingType] = useState<AgentDocumentType | null>(null); const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [docErrors, setDocErrors] = useState<Partial<Record<AgentDocumentType, string>>>({});
+  const [chosen, setChosen] = useState<ApplicationKind>('AGENT');
+  const [pendingType, setPendingType] = useState<ApplicationKind | null>(null);
+  const syncedApprovedId = useRef<string | null>(null);
+  const form = useForm<CreateAgentApplicationRequest>({ defaultValues: emptyApplication(user) });
 
-  const form=useForm<CreateAgentApplicationRequest>({
-    defaultValues:{
-      companyName:'',
-      authorizedFirstName:user?.firstName||'',
-      authorizedLastName:user?.lastName||'',
-      phone:user?.phone||'',
-      email:user?.email||'',
-      taxNumber:'',
-      city:'',
-      district:'',
-      address:'',
-      description:'',
-    },
-  });
+  const isNoApplication = app.error instanceof ApiRequestError && app.error.status === 404;
+  const hasRealError = Boolean(app.error && !isNoApplication);
+  const currentApp = isNoApplication ? undefined : app.data;
+  const type: ApplicationKind = (currentApp?.applicationType as ApplicationKind | undefined) ?? chosen;
 
-  useEffect(()=>{
-    if(app.data){
-      form.reset({
-        companyName:app.data.companyName,
-        authorizedFirstName:app.data.authorizedFirstName,
-        authorizedLastName:app.data.authorizedLastName,
-        phone:app.data.phone,
-        email:app.data.email,
-        taxNumber:app.data.taxNumber,
-        city:app.data.city,
-        district:app.data.district,
-        address:app.data.address,
-        description:app.data.description||'',
-      });
-    }else if(user&&app.error instanceof ApiRequestError&&app.error.status===404){
-      form.reset({
-        companyName:'',
-        authorizedFirstName:user.firstName||'',
-        authorizedLastName:user.lastName||'',
-        phone:user.phone||'',
-        email:user.email||'',
-        taxNumber:'',
-        city:'',
-        district:'',
-        address:'',
-        description:'',
-      });
+  useEffect(() => {
+    if (app.data && !isNoApplication) {
+      form.reset({ companyName: app.data.companyName ?? '', contractorLicenseNumber: app.data.contractorLicenseNumber ?? '', authorizedFirstName: app.data.authorizedFirstName, authorizedLastName: app.data.authorizedLastName, phone: app.data.phone, email: app.data.email, taxNumber: app.data.taxNumber, city: app.data.city, district: app.data.district, address: app.data.address, description: app.data.description || '' });
+    } else if (user && isNoApplication && !form.formState.isDirty) {
+      form.reset(emptyApplication(user));
     }
-  },[app.data,app.error,user,form]);
+  }, [app.data, app.error, user, form]);
 
-  useEffect(()=>{
-    if(app.data?.status==='APPROVED'&&user?.role==='USER'&&syncedApprovedId.current!==app.data.id){
-      syncedApprovedId.current=app.data.id;
+  useEffect(() => {
+    if (app.data?.status === 'APPROVED' && user?.role === 'USER' && syncedApprovedId.current !== app.data.id) {
+      syncedApprovedId.current = app.data.id;
       void refresh();
     }
-  },[app.data?.id,app.data?.status,user?.role,refresh]);
+  }, [app.data?.id, app.data?.status, user?.role, refresh]);
 
-  const mutation=useMutation({
-    mutationFn:(v:CreateAgentApplicationRequest)=>{
-      const isDraft=app.data?.status==='DRAFT';
-      const trimmedDesc=v.description?.trim()||'';
-      const payload:CreateAgentApplicationRequest={
-        companyName:v.companyName.trim(),
-        authorizedFirstName:v.authorizedFirstName.trim(),
-        authorizedLastName:v.authorizedLastName.trim(),
-        phone:v.phone.trim(),
-        email:v.email.trim(),
-        taxNumber:v.taxNumber.trim(),
-        city:v.city.trim(),
-        district:v.district.trim(),
-        address:v.address.trim(),
-        ...(isDraft?{description:trimmedDesc}:trimmedDesc?{description:trimmedDesc}:{}),
+  const refreshApplication = () => {
+    void qc.invalidateQueries({ queryKey: keys.application });
+    void qc.invalidateQueries({ queryKey: keys.applicationDocs });
+  };
+  const fail = (err: unknown) => { setFeedback(''); setErrorMsg(showError(err)); };
+  const done = (msg: string) => { setErrorMsg(''); setFeedback(msg); toast({ title: msg }); };
+
+  const mutation = useMutation({
+    mutationFn: (v: CreateAgentApplicationRequest) => {
+      const isDraft = currentApp?.status === 'DRAFT';
+      const trimmedDesc = v.description?.trim() || '';
+      const payload: CreateAgentApplicationRequest = {
+        ...(isDraft ? {} : { applicationType: type }),
+        ...(type !== 'CONTRACTOR' ? { companyName: (v.companyName ?? '').trim() } : {}),
+        ...(type !== 'AGENT' ? { contractorLicenseNumber: (v.contractorLicenseNumber ?? '').trim() } : {}),
+        authorizedFirstName: v.authorizedFirstName.trim(), authorizedLastName: v.authorizedLastName.trim(), phone: v.phone.trim(), email: v.email.trim(), taxNumber: v.taxNumber.trim(), city: v.city.trim(), district: v.district.trim(), address: v.address.trim(),
+        ...(isDraft ? { description: trimmedDesc } : trimmedDesc ? { description: trimmedDesc } : {}),
       };
-      return isDraft?applicationsApi.updateMyApplication(payload):applicationsApi.createApplication(payload);
+      return isDraft ? applicationsApi.updateMyApplication(payload) : applicationsApi.createApplication(payload);
     },
-    onSuccess:(saved)=>{
-      const wasDraft=app.data?.status==='DRAFT';
-      qc.setQueryData(keys.application,saved);
-      void qc.invalidateQueries({queryKey:keys.application});
-      void qc.invalidateQueries({queryKey:keys.applicationDocs});
-      const msg=wasDraft?'Başvuru bilgileriniz güncellendi.':'Başvurunuz taslak olarak kaydedildi. Başvuruya devam edin.';
-      setErrorMsg('');
-      setFeedback(msg);
-      toast({title:msg});
+    onSuccess: (saved) => {
+      const wasDraft = currentApp?.status === 'DRAFT';
+      qc.setQueryData(keys.application, saved);
+      refreshApplication();
+      done(wasDraft ? 'Başvuru bilgileriniz güncellendi.' : 'Başvurunuz taslak olarak kaydedildi. Şimdi belgeleri yükleyin.');
     },
-    onError:(err)=>{
-      const msg=showError(err);
-      setFeedback('');
-      setErrorMsg(msg);
+    onError: fail,
+  });
+  const submitReview = useMutation({
+    mutationFn: () => applicationsApi.submitMyApplication(),
+    onSuccess: (saved) => { qc.setQueryData(keys.application, saved); refreshApplication(); done('Başvurunuz incelemeye gönderildi.'); },
+    onError: fail,
+  });
+  const reviseApplication = useMutation({
+    mutationFn: () => applicationsApi.reviseMyApplication(),
+    onSuccess: (saved) => { qc.setQueryData(keys.application, saved); refreshApplication(); done('Başvurunuz yeniden düzenlemeye açıldı.'); },
+    onError: fail,
+  });
+  const cancelDraft = useMutation({
+    mutationFn: (next: ApplicationKind) => applicationsApi.cancelMyApplication().then(() => next),
+    onSuccess: (next) => {
+      const values = form.getValues();
+      setChosen(next);
+      setPendingType(null);
+      setDocErrors({});
+      qc.removeQueries({ queryKey: keys.applicationDocs });
+      form.reset({ ...emptyApplication(user), ...values, companyName: next === 'CONTRACTOR' ? '' : values.companyName, contractorLicenseNumber: next === 'AGENT' ? '' : values.contractorLicenseNumber });
+      void qc.resetQueries({ queryKey: keys.application });
+      done('Taslak başvuru iptal edildi. Yeni başvuru tipiyle devam edebilirsiniz.');
     },
+    onError: (err) => { setPendingType(null); fail(err); },
   });
 
-  const submitReview=useMutation({
-    mutationFn:()=>applicationsApi.submitMyApplication(),
-    onSuccess:(saved)=>{
-      qc.setQueryData(keys.application,saved);
-      void qc.invalidateQueries({queryKey:keys.application});
-      const msg='Başvurunuz incelemeye gönderildi.';
-      setErrorMsg('');
-      setFeedback(msg);
-      toast({title:msg});
-    },
-    onError:(err)=>{
-      setFeedback('');
-      setErrorMsg(showError(err));
-    },
-  });
+  const isDraft = currentApp?.status === 'DRAFT';
+  const isPendingReview = currentApp?.status === 'PENDING';
+  const isRejected = currentApp?.status === 'REJECTED';
+  const isApproved = currentApp?.status === 'APPROVED';
+  const canEditFields = !currentApp || isDraft;
+  const formBusy = mutation.isPending || submitReview.isPending || reviseApplication.isPending || cancelDraft.isPending;
+  const dirty = form.formState.isDirty;
+  useUnsavedChanges(!isMock && canEditFields && dirty);
 
-  const reviseApplication=useMutation({
-    mutationFn:()=>applicationsApi.reviseMyApplication(),
-    onSuccess:(saved)=>{
-      qc.setQueryData(keys.application,saved);
-      void qc.invalidateQueries({queryKey:keys.application});
-      void qc.invalidateQueries({queryKey:keys.applicationDocs});
-      const msg='Başvurunuz yeniden düzenlemeye açıldı.';
-      setErrorMsg('');
-      setFeedback(msg);
-      toast({title:msg});
-    },
-    onError:(err)=>{
-      setFeedback('');
-      setErrorMsg(showError(err));
-    },
-  });
+  const discarded = (next: ApplicationKind) => {
+    const v = form.getValues();
+    return (next === 'CONTRACTOR' && Boolean(v.companyName?.trim())) || (next === 'AGENT' && Boolean(v.contractorLicenseNumber?.trim()));
+  };
+  const pickType = (next: ApplicationKind) => {
+    if (next === type || formBusy) return;
+    if (isDraft || discarded(next)) { setPendingType(next); return; }
+    if (currentApp) return;
+    setChosen(next);
+  };
+  const confirmType = () => {
+    if (!pendingType) return;
+    if (isDraft) { cancelDraft.mutate(pendingType); return; }
+    form.setValue(pendingType === 'CONTRACTOR' ? 'companyName' : 'contractorLicenseNumber', '', { shouldDirty: true });
+    setChosen(pendingType);
+    setPendingType(null);
+  };
 
-  const upload=async(file:File,type:AgentDocumentType)=>{
-    setFeedback('');
-    setErrorMsg('');
-    if(file.size>10*1024*1024){
-      setErrorMsg('Dosya boyutu 10 MB sınırını aşamaz.');
-      return;
-    }
-    const allowedMimes=['application/pdf','image/jpeg','image/png'];
-    const lowerName=file.name.toLowerCase();
-    const validExt=lowerName.endsWith('.pdf')||lowerName.endsWith('.jpg')||lowerName.endsWith('.jpeg')||lowerName.endsWith('.png');
-    if((file.type&&!allowedMimes.includes(file.type))||(!file.type&&!validExt)){
-      setErrorMsg('Yalnızca PDF, JPEG veya PNG formatında belge yüklenebilir.');
-      return;
-    }
-    setUploadingType(type);
-    try{
-      await applicationsApi.uploadDocument(file,type);
-      await qc.invalidateQueries({queryKey:keys.applicationDocs});
-      const msg=`${labels[type]||type} yüklendi.`;
-      setFeedback(msg);
-      toast({title:msg});
-    }catch(e){
-      setErrorMsg(showError(e));
-    }finally{
+  const upload = async (file: File, docType: AgentDocumentType) => {
+    if (uploadingType) return;
+    setFeedback(''); setErrorMsg('');
+    setDocErrors((x) => ({ ...x, [docType]: '' }));
+    const lowerName = file.name.toLowerCase();
+    const validExt = /\.(pdf|jpe?g|png)$/.test(lowerName);
+    const problem = file.size > 10 * 1024 * 1024 ? 'Dosya boyutu 10 MB sınırını aşamaz.' : (file.type && !['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) || (!file.type && !validExt) ? 'Yalnızca PDF, JPEG veya PNG formatında belge yüklenebilir.' : '';
+    if (problem) { setDocErrors((x) => ({ ...x, [docType]: problem })); return; }
+    setUploadingType(docType);
+    try {
+      await applicationsApi.uploadDocument(file, docType);
+      refreshApplication();
+      done(`${APPLICATION_DOC_LABEL[docType]} yüklendi.`);
+    } catch (e) {
+      setDocErrors((x) => ({ ...x, [docType]: `${showError(e)} Önceki belge korunur.` }));
+    } finally {
       setUploadingType(null);
     }
   };
-
-  const download=async(id:string,originalName:string)=>{
-    setErrorMsg('');
-    setDownloadingId(id);
-    try{
-      const blob=await applicationsApi.getMyDocument(id);
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement('a');
-      a.href=url;
-      a.download=originalName||'basvuru-belgesi';
-      a.click();
-      URL.revokeObjectURL(url);
-    }catch(e){
+  const openDocument = async (id: string, originalName: string, mode: 'view' | 'download') => {
+    setErrorMsg(''); setDownloadingId(id);
+    const tab = mode === 'view' ? window.open('', '_blank') : null;
+    try {
+      const blob = await applicationsApi.getMyDocument(id);
+      const url = URL.createObjectURL(blob);
+      if (tab) { tab.location.href = url; setTimeout(() => URL.revokeObjectURL(url), 60000); }
+      else { const a = document.createElement('a'); a.href = url; a.download = originalName || 'basvuru-belgesi'; a.click(); URL.revokeObjectURL(url); }
+    } catch (e) {
+      tab?.close();
       setErrorMsg(showError(e));
-    }finally{
+    } finally {
       setDownloadingId(null);
     }
   };
 
-  const fieldConfigs:Array<{key:Exclude<keyof CreateAgentApplicationRequest,'description'>;label:string;type?:string;rules:RegisterOptions<CreateAgentApplicationRequest,Exclude<keyof CreateAgentApplicationRequest,'description'>>}>=[
-    {key:'companyName',label:'Firma adı',rules:{required:'Firma adı zorunludur.',minLength:{value:2,message:'Firma adı en az 2 karakter olmalıdır.'},maxLength:{value:120,message:'Firma adı en fazla 120 karakter olabilir.'}}},
-    {key:'authorizedFirstName',label:'Yetkili adı',rules:{required:'Yetkili adı zorunludur.',minLength:{value:2,message:'Yetkili adı en az 2 karakter olmalıdır.'},maxLength:{value:80,message:'Yetkili adı en fazla 80 karakter olabilir.'}}},
-    {key:'authorizedLastName',label:'Yetkili soyadı',rules:{required:'Yetkili soyadı zorunludur.',minLength:{value:2,message:'Yetkili soyadı en az 2 karakter olmalıdır.'},maxLength:{value:80,message:'Yetkili soyadı en fazla 80 karakter olabilir.'}}},
-    {key:'phone',label:'Telefon',type:'tel',rules:{required:'Telefon zorunludur.',minLength:{value:7,message:'Telefon en az 7 karakter olmalıdır.'},maxLength:{value:32,message:'Telefon en fazla 32 karakter olabilir.'}}},
-    {key:'email',label:'Firma e-postası',type:'email',rules:{required:'Firma e-postası zorunludur.',maxLength:{value:254,message:'E-posta en fazla 254 karakter olabilir.'}}},
-    {key:'taxNumber',label:'Vergi numarası',rules:{required:'Vergi numarası zorunludur.',pattern:{value:/^\d{10,11}$/,message:'Vergi numarası 10 veya 11 rakam olmalı.'}}},
-    {key:'city',label:'Şehir',rules:{required:'Şehir zorunludur.',minLength:{value:2,message:'Şehir en az 2 karakter olmalıdır.'},maxLength:{value:80,message:'Şehir en fazla 80 karakter olabilir.'}}},
-    {key:'district',label:'İlçe',rules:{required:'İlçe zorunludur.',minLength:{value:2,message:'İlçe en az 2 karakter olmalıdır.'},maxLength:{value:80,message:'İlçe en fazla 80 karakter olabilir.'}}},
-    {key:'address',label:'Açık adres',rules:{required:'Açık adres zorunludur.',minLength:{value:5,message:'Açık adres en az 5 karakter olmalıdır.'},maxLength:{value:300,message:'Açık adres en fazla 300 karakter olabilir.'}}},
+  const fields = applicationFields(type);
+  const requiredDocs = APPLICATION_DOCS[type];
+  const completion = currentApp?.documentCompletion;
+  const uploadedRequired = completion?.completedCount ?? requiredDocs.filter((d) => docs.data?.some((x) => x.documentType === d)).length;
+  const requiredCount = completion?.requiredCount ?? requiredDocs.length;
+  const missingFields = currentApp ? [
+    ...(type !== 'CONTRACTOR' && !currentApp.companyName ? ['Firma adı'] : []),
+    ...(type !== 'AGENT' && !currentApp.contractorLicenseNumber ? ['Müteahhit yetki belge numarası'] : []),
+  ] : [];
+  const missingDocs = completion ? completion.missingTypes : requiredDocs.filter((d) => !docs.data?.some((x) => x.documentType === d));
+  const submitBlockers = [
+    ...(dirty ? ['Kaydedilmemiş değişiklikleri önce kaydedin.'] : []),
+    ...missingFields.map((f) => `${f} eksik.`),
+    ...missingDocs.map((d) => `${APPLICATION_DOC_LABEL[d]} yüklenmedi.`),
   ];
+  const kindTitle = APPLICATION_KINDS.find((k) => k.type === type)?.title ?? '';
 
-  const isNoApplication=app.error instanceof ApiRequestError&&app.error.status===404;
-  const hasRealError=Boolean(app.error&&!isNoApplication);
-  const currentApp=isNoApplication?undefined:app.data;
-  const isDraft=currentApp?.status==='DRAFT';
-  const isPendingReview=currentApp?.status==='PENDING';
-  const isRejected=currentApp?.status==='REJECTED';
-  const isApproved=currentApp?.status==='APPROVED';
-  const canEditFields=!currentApp||isDraft;
-  const formBusy=mutation.isPending||submitReview.isPending||reviseApplication.isPending;
+  return <Guard roles={['USER']}><PublicLayout><div className="mx-auto max-w-4xl px-5 py-12"><SectionTitle eyebrow="Profesyonel hesap" title="Profesyonel Kullanıcı Başvurusu" description="Emlakçı, müteahhit veya inşaat firması olarak başvurunuzu ve belgelerinizi tek yerden yönetin." />
+    {isMock ? <EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Profesyonel başvuru oluşturmak ve belge yüklemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet" /> : app.isLoading ? <div className="surface p-8"><div className="skeleton h-40" /></div> : hasRealError ? <ErrorState retry={() => app.refetch()} message={showError(app.error)} /> : <div className="grid min-w-0 gap-6">
+      <section className="min-w-0" aria-labelledby="application-type-heading">
+        <h2 id="application-type-heading" className="mb-3 font-display text-lg font-bold">Başvuru tipi</h2>
+        <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Başvuru tipi">
+          {APPLICATION_KINDS.map(({ type: kind, title, text, icon: Icon }) => {
+            const selected = kind === type;
+            const locked = Boolean(currentApp) && !isDraft;
+            return <button key={kind} type="button" role="radio" aria-checked={selected} disabled={formBusy || (locked && !selected)} data-testid={`card-application-type-${kind}`} onClick={() => pickType(kind)} className={`flex min-w-0 items-start gap-3 rounded-xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-primary bg-secondary ring-1 ring-primary' : 'border-border bg-card hover:border-primary'}`}>
+              <Icon size={22} className="mt-0.5 shrink-0 text-primary" aria-hidden />
+              <span className="min-w-0"><span className="flex items-center gap-2 font-semibold">{title}{selected && <BadgeCheck size={16} className="text-primary" aria-label="Seçili" />}</span><span className="mt-1 block text-xs text-muted-foreground">{text}</span></span>
+            </button>;
+          })}
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">{!currentApp ? 'Tipi seçin ve bilgileri kaydedin. Kaydedilen taslağın tipi doğrudan değiştirilemez.' : isDraft ? 'Taslağın tipini değiştirmek için taslak iptal edilir; yüklenen belgeler silinir.' : 'Gönderilmiş başvurunun tipi değiştirilemez.'}</p>
+      </section>
 
-  return <Guard roles={['USER']}><PublicLayout><div className="mx-auto max-w-4xl px-5 py-12"><SectionTitle eyebrow="Profesyonel hesabı" title="Emlakçı başvurusu" description="Başvurunuzu ve gerekli belgeleri tek yerden yönetin."/>
-    {isMock?<EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Emlakçı başvurusu oluşturmak ve belge yüklemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/>:app.isLoading?<div className="surface p-8"><div className="skeleton h-40"/></div>:hasRealError?<ErrorState retry={()=>app.refetch()} message={showError(app.error)}/>:<div className="grid gap-6">
-      {currentApp&&<div className="surface flex flex-wrap items-center justify-between gap-3 p-5" data-testid="card-application-status">
+      {currentApp && <div className="surface flex flex-wrap items-center justify-between gap-3 p-5" data-testid="card-application-status">
         <div>
-          <p className="text-xs text-muted-foreground">Başvuru durumu</p>
-          <p className="mt-1 font-bold" data-testid="text-application-status">{labels[currentApp.status]||currentApp.status}</p>
+          <p className="text-xs text-muted-foreground">{kindTitle} başvurusu · durum</p>
+          <p className="mt-1 font-bold" data-testid="text-application-status">{labels[currentApp.status] || currentApp.status}</p>
         </div>
         <span className="rounded-full bg-secondary px-3 py-1 text-xs">{new Date(currentApp.updatedAt).toLocaleDateString('tr-TR')}</span>
-        {isDraft&&<p className="w-full text-xs text-muted-foreground">Başvurunuz henüz tamamlanmadı. Başvuruya devam edin.</p>}
-        {isPendingReview&&<p className="w-full text-xs text-muted-foreground">Başvurunuz inceleniyor.</p>}
-        {isApproved&&<div className="w-full rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Başvurunuz onaylandı.</div>}
-        {isRejected&&<div className="w-full rounded-lg bg-rose-50 p-3 text-sm text-rose-800"><p className="font-semibold">Başvurunuz reddedildi.</p><p className="mt-1">Ret gerekçesi: {currentApp.rejectionReason||'Belirtilmedi'}</p></div>}
+        {isDraft && <p className="w-full text-xs text-muted-foreground">Başvurunuz henüz gönderilmedi. Bilgileri kaydedin, belgeleri yükleyin ve incelemeye gönderin.</p>}
+        {isPendingReview && <p className="w-full text-xs text-muted-foreground">Başvurunuz yönetici incelemesinde. Bu sırada bilgiler ve belgeler değiştirilemez.</p>}
+        {isApproved && <div className="w-full rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="text-application-approved">Başvurunuz onaylandı. Hesabınız profesyonel panele yönlendiriliyor. <button type="button" className="font-semibold underline" onClick={() => void refresh()}>Paneli aç</button></div>}
+        {isRejected && <div className="w-full rounded-lg bg-rose-50 p-3 text-sm text-rose-800" data-testid="text-application-rejected"><p className="font-semibold">Başvurunuz reddedildi.</p><p className="mt-1">Ret gerekçesi: {currentApp.rejectionReason || 'Belirtilmedi'}</p><p className="mt-1 text-xs">Başvuruyu düzenlemeye açıp bilgileri veya belgeleri güncelleyerek yeniden gönderebilirsiniz.</p></div>}
       </div>}
 
-      <div className="surface p-6">
-        <h2 className="mb-5 font-display text-xl font-bold">{isDraft?'Başvuru bilgilerini güncelle':isRejected?'Reddedilen başvuru':'Firma bilgileri'}</h2>
-        <form className="grid gap-4 sm:grid-cols-2" onSubmit={form.handleSubmit(v=>{if(canEditFields)mutation.mutate(v);})}>
-          {fieldConfigs.map(({key,label,type='text',rules})=><label className="grid gap-1.5 text-sm font-semibold" key={key}>{label} *<input className={inputClass} type={type} disabled={!canEditFields||formBusy} data-testid={`input-app-${key}`} {...form.register(key,rules)}/><span className="text-xs text-destructive">{form.formState.errors[key]?.message}</span></label>)}
-          <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Açıklama<textarea className={`${inputClass} h-24 py-3`} disabled={!canEditFields||formBusy} data-testid="input-app-description" {...form.register('description',{maxLength:{value:2000,message:'Açıklama en fazla 2000 karakter olabilir.'}})}/><span className="text-xs text-destructive">{form.formState.errors.description?.message}</span></label>
-          {canEditFields&&<button disabled={formBusy} data-testid="button-submit-application" className="h-11 rounded-xl bg-primary px-5 font-bold text-white disabled:opacity-60 sm:col-span-2">{mutation.isPending?'Kaydediliyor…':isDraft?'Bilgileri kaydet':'Başvuruyu başlat'}</button>}
+      <div className="surface min-w-0 p-5 sm:p-6">
+        <h2 className="mb-5 font-display text-xl font-bold">{type === 'CONTRACTOR' ? 'Kişisel bilgiler' : 'Firma ve yetkili bilgileri'}</h2>
+        <form className="grid min-w-0 gap-4 sm:grid-cols-2" noValidate onSubmit={form.handleSubmit((v) => { if (canEditFields && !formBusy) mutation.mutate(v); })} data-testid="form-professional-application">
+          {fields.map(({ key, label, type: inputType = 'text', inputMode, hint, rules }) => <label className={`grid min-w-0 gap-1.5 text-sm font-semibold ${key === 'address' ? 'sm:col-span-2' : ''}`} key={`${type}-${key}`}>{label} *<input className={`${inputClass} min-w-0`} type={inputType} inputMode={inputMode} maxLength={key === 'taxNumber' ? 11 : undefined} aria-invalid={Boolean(form.formState.errors[key])} disabled={!canEditFields || formBusy} data-testid={`input-app-${key}`} {...form.register(key, { ...rules, ...(key === 'taxNumber' ? { onChange: (e: { target: HTMLInputElement }) => { const digits = e.target.value.replace(/\D/g, '').slice(0, 11); if (digits !== e.target.value) form.setValue('taxNumber', digits, { shouldDirty: true }); } } : {}) })} />{hint && <span className="text-xs font-normal text-muted-foreground">{hint}</span>}<span className="text-xs text-destructive">{form.formState.errors[key]?.message}</span></label>)}
+          <label className="grid min-w-0 gap-1.5 text-sm font-semibold sm:col-span-2">Açıklama<textarea className={`${inputClass} h-24 min-w-0 py-3`} disabled={!canEditFields || formBusy} data-testid="input-app-description" {...form.register('description', { maxLength: { value: 2000, message: 'Açıklama en fazla 2000 karakter olabilir.' } })} /><span className="text-xs text-destructive">{form.formState.errors.description?.message}</span></label>
+          {canEditFields && <button disabled={formBusy || (isDraft && !dirty)} data-testid="button-submit-application" className="h-11 rounded-xl bg-primary px-5 font-bold text-white disabled:opacity-60 sm:col-span-2">{mutation.isPending ? 'Kaydediliyor…' : isDraft ? 'Bilgileri kaydet' : 'Başvuruyu kaydet'}</button>}
         </form>
-        {isDraft&&<button type="button" disabled={formBusy} data-testid="button-send-application" className="mt-3 h-11 w-full rounded-xl border border-primary px-5 font-bold text-primary disabled:opacity-60" onClick={()=>submitReview.mutate()}>{submitReview.isPending?'Gönderiliyor…':'İncelemeye gönder'}</button>}
-        {isRejected&&<button type="button" disabled={formBusy} data-testid="button-revise-application" className="mt-3 h-11 w-full rounded-xl bg-primary px-5 font-bold text-white disabled:opacity-60" onClick={()=>reviseApplication.mutate()}>{reviseApplication.isPending?'Açılıyor…':'Başvuruyu düzenle'}</button>}
-        <p className="mt-3 text-xs text-muted-foreground">{isPendingReview?'İncelemedeki başvuru bilgileri ve belgeleri değiştirilemez.':isDraft?'Bilgileri kaydedin, belgeleri yükleyin ve hazır olduğunda incelemeye gönderin.':isRejected?'Düzenlemeye geçince aynı başvuru taslağa döner. Yüklü belgeler durur.':'Başvuruyu başlatmak taslak oluşturur. İncelemeye gönderilene kadar admin kuyruğuna düşmez.'}</p>
+        {isDraft && <>
+          <button type="button" disabled={formBusy || submitBlockers.length > 0} data-testid="button-send-application" className="mt-3 h-11 w-full rounded-xl border border-primary px-5 font-bold text-primary disabled:opacity-60" onClick={() => { if (!submitReview.isPending) submitReview.mutate(); }}>{submitReview.isPending ? 'Gönderiliyor…' : 'İncelemeye gönder'}</button>
+          {submitBlockers.length > 0 && <ul className="mt-2 grid gap-1 text-xs text-amber-900" data-testid="list-application-blockers">{submitBlockers.map((b) => <li key={b}>• {b}</li>)}</ul>}
+        </>}
+        {isRejected && <button type="button" disabled={formBusy} data-testid="button-revise-application" className="mt-3 h-11 w-full rounded-xl bg-primary px-5 font-bold text-white disabled:opacity-60" onClick={() => { if (!reviseApplication.isPending) reviseApplication.mutate(); }}>{reviseApplication.isPending ? 'Açılıyor…' : 'Başvuruyu düzenle'}</button>}
+        <p className="mt-3 text-xs text-muted-foreground">{isPendingReview ? 'İncelemedeki başvuru bilgileri ve belgeleri değiştirilemez.' : isDraft ? 'Bilgileri kaydedin, belgeleri yükleyin ve hazır olduğunda incelemeye gönderin.' : isRejected ? 'Düzenlemeye geçince aynı başvuru taslağa döner. Yüklü belgeler korunur.' : isApproved ? 'Onaylanmış başvuru için yeni başvuru oluşturulmaz.' : 'Kaydetmek taslak oluşturur. İncelemeye gönderilene kadar yönetici kuyruğuna düşmez.'}</p>
       </div>
 
-      {currentApp&&<div className="surface p-6" data-testid="section-application-documents">
-        <h2 className="font-display text-xl font-bold">Başvuru belgeleri</h2>
-        <p className="mt-1 text-sm text-muted-foreground">PDF, JPEG veya PNG · dosya başına en fazla 10 MB · Onay için her iki belge de zorunludur</p>
+      {currentApp && <div className="surface min-w-0 p-5 sm:p-6" data-testid="section-application-documents">
+        <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-display text-xl font-bold">Başvuru belgeleri</h2><span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold" data-testid="text-document-count">{uploadedRequired}/{requiredCount} zorunlu belge yüklendi</span></div>
+        <p className="mt-1 text-sm text-muted-foreground">PDF, JPEG veya PNG · dosya başına en fazla 10 MB. Belgeler yönetici tarafından elle incelenir; bu inceleme resmi kurum doğrulaması değildir.</p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          {(['TAX_CERTIFICATE','AUTHORIZATION_CERTIFICATE'] as AgentDocumentType[]).map((type)=>{
-            const doc=docs.data?.find(d=>d.documentType===type);
-            const isUploading=uploadingType===type;
-            return <div key={type} className="rounded-xl border border-border p-4" data-testid={`card-document-${type}`}>
-              <p className="font-semibold">{labels[type]||type}</p>
-              {doc?<div className="mt-2">
-                <button type="button" disabled={downloadingId===doc.id} data-testid={`button-download-${type}`} className="text-left text-sm font-semibold text-primary underline disabled:opacity-60" onClick={()=>void download(doc.id,doc.originalName)}>{doc.originalName} · {downloadingId===doc.id?'İndiriliyor…':'İndir'}</button>
-                <p className="mt-1 text-xs text-muted-foreground">{(doc.sizeBytes/1024).toFixed(1)} KB · {new Date(doc.createdAt).toLocaleDateString('tr-TR')}</p>
-              </div>:<p className="mt-2 text-xs text-muted-foreground">Henüz belge eklenmedi</p>}
-              {isDraft?<label className={`mt-4 flex cursor-pointer items-center justify-center rounded-lg border border-dashed border-border px-3 py-3 text-sm font-semibold hover:border-primary ${isUploading?'pointer-events-none opacity-60':''}`}>{isUploading?'Yükleniyor…':doc?'Belgeyi değiştir':'Belge yükle'}<input className="sr-only" type="file" disabled={isUploading} data-testid={`input-file-${type}`} accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file,type);e.currentTarget.value='';}}/></label>:<p className="mt-3 text-xs text-muted-foreground">{isPendingReview?'Belgeler inceleme sırasında değiştirilemez.':isRejected?'Başvuruyu düzenlemeye açtıktan sonra belgeleri değiştirebilirsiniz.':'Onaylanmış başvurunun belgeleri değiştirilemez.'}</p>}
+          {requiredDocs.map((docType) => {
+            const doc = docs.data?.find((d) => d.documentType === docType);
+            const isUploading = uploadingType === docType;
+            return <div key={docType} className="min-w-0 rounded-xl border border-border p-4" data-testid={`card-document-${docType}`}>
+              <p className="font-semibold">{APPLICATION_DOC_LABEL[docType]} *</p>
+              {docs.isLoading ? <div className="skeleton mt-2 h-8" /> : doc ? <div className="mt-2 min-w-0">
+                <p className="text-sm font-medium [overflow-wrap:anywhere]" data-testid={`text-document-name-${docType}`}>✓ {doc.originalName}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{(doc.sizeBytes / 1024).toFixed(1)} KB · {new Date(doc.createdAt).toLocaleDateString('tr-TR')}</p>
+                <div className="mt-2 flex flex-wrap gap-3 text-sm font-semibold text-primary">
+                  <button type="button" disabled={downloadingId === doc.id} data-testid={`button-view-${docType}`} className="underline disabled:opacity-60" onClick={() => void openDocument(doc.id, doc.originalName, 'view')}>{downloadingId === doc.id ? 'Açılıyor…' : 'Görüntüle'}</button>
+                  <button type="button" disabled={downloadingId === doc.id} data-testid={`button-download-${docType}`} className="underline disabled:opacity-60" onClick={() => void openDocument(doc.id, doc.originalName, 'download')}>İndir</button>
+                </div>
+              </div> : <p className="mt-2 text-xs text-muted-foreground">Henüz belge eklenmedi</p>}
+              {isDraft ? <label className={`mt-4 flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-dashed border-border px-3 py-3 text-sm font-semibold hover:border-primary focus-within:ring-2 focus-within:ring-primary ${isUploading || uploadingType ? 'pointer-events-none opacity-60' : ''}`}>{isUploading ? 'Yükleniyor…' : doc ? 'Belgeyi değiştir' : 'Belge yükle'}<input className="sr-only" type="file" disabled={Boolean(uploadingType)} data-testid={`input-file-${docType}`} accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => { const file = e.target.files?.[0]; if (file) void upload(file, docType); e.currentTarget.value = ''; }} /></label> : <p className="mt-3 text-xs text-muted-foreground">{isPendingReview ? 'Belgeler inceleme sırasında değiştirilemez.' : isRejected ? 'Başvuruyu düzenlemeye açtıktan sonra belgeleri değiştirebilirsiniz.' : 'Onaylanmış başvurunun belgeleri değiştirilemez.'}</p>}
+              {docErrors[docType] && <p role="alert" className="mt-2 text-xs text-destructive" data-testid={`text-document-error-${docType}`}>{docErrors[docType]}</p>}
             </div>;
           })}
         </div>
-        {docs.error&&<p className="mt-3 text-sm text-destructive">{showError(docs.error)}</p>}
+        {docs.error && <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-destructive"><span>{showError(docs.error)}</span><button type="button" className="font-semibold underline" onClick={() => void docs.refetch()}>Tekrar dene</button></div>}
       </div>}
 
-      {feedback&&<p role="status" className="text-sm text-primary" data-testid="text-application-feedback">{feedback}</p>}
-      {errorMsg&&<p role="alert" className="text-sm text-destructive" data-testid="text-application-error">{errorMsg}</p>}
-    </div>}</div></PublicLayout></Guard>;
+      {feedback && <p role="status" className="text-sm text-primary" data-testid="text-application-feedback">{feedback}</p>}
+      {errorMsg && <p role="alert" className="text-sm text-destructive" data-testid="text-application-error">{errorMsg}</p>}
+    </div>}
+    <Dialog open={pendingType !== null} onOpenChange={(open) => { if (!open && !cancelDraft.isPending) setPendingType(null); }}>
+      <DialogContent data-testid="dialog-application-type">
+        <DialogHeader>
+          <DialogTitle>Başvuru tipi değiştirilsin mi?</DialogTitle>
+          <DialogDescription>{isDraft ? `Mevcut ${kindTitle.toLocaleLowerCase('tr-TR')} taslağınız ve yüklenen belgeleri silinecek. ${dirty ? 'Kaydedilmemiş değişiklikler de kaybolur. ' : ''}Ortak bilgiler yeni forma taşınır; yeni taslağı tekrar kaydetmeniz gerekir.` : 'Yeni tipte kullanılmayan alanlara girdiğiniz bilgiler silinecek.'}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <button type="button" className="h-11 rounded-xl border border-border px-5 font-semibold" disabled={cancelDraft.isPending} onClick={() => setPendingType(null)}>Vazgeç</button>
+          <button type="button" className="h-11 rounded-xl bg-primary px-5 font-bold text-white disabled:opacity-60" disabled={cancelDraft.isPending} data-testid="button-confirm-application-type" onClick={confirmType}>{cancelDraft.isPending ? 'İptal ediliyor…' : isDraft ? 'Taslağı iptal et ve değiştir' : 'Tipi değiştir'}</button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </div></PublicLayout></Guard>;
 }
 
+function SuspendedDeveloperNotice() {
+  return <div role="status" data-testid="text-developer-suspended" className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">Profesyonel profiliniz askıya alınmıştır. Proje ve ilan işlemleri geçici olarak kullanılamaz.</div>;
+}
 function SuspendedAgentNotice() {
   return <div role="status" data-testid="text-agent-suspended" className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">Emlakçı hesabınız askıya alınmıştır. Profesyonel işlemler geçici olarak kullanılamaz.</div>;
 }
@@ -799,11 +919,12 @@ function AgentPropertiesPage() {
 function isOwnedFilePath(path: string) {
   return path.includes('/me/files/');
 }
-function ownerImagePath(url: string | null | undefined, individual: boolean) {
+function ownerImagePath(url: string | null | undefined, individual: boolean, developer = false) {
   if (!url) return null;
   if (isOwnedFilePath(url)) return url;
   const fileId = url.match(/\/files\/([0-9a-f-]{36})(?:$|[/?#])/i)?.[1];
   if (!fileId) return url;
+  if (developer) return `/api/v1/developer-properties/me/files/${fileId}`;
   return individual ? `/api/v1/user-properties/me/files/${fileId}` : `/api/v1/properties/me/files/${fileId}`;
 }
 function useOwnedImage(path: string | null | undefined) {
@@ -846,8 +967,8 @@ function useOwnedImage(path: string | null | undefined) {
   }, [path]);
   return { src, failed, loading, fail: () => setFailed(true) };
 }
-function EditorImage({ url, individual }: { url: string; individual: boolean }) {
-  const image = useOwnedImage(ownerImagePath(url, individual));
+function EditorImage({ url, individual, developer = false }: { url: string; individual: boolean; developer?: boolean }) {
+  const image = useOwnedImage(ownerImagePath(url, individual, developer));
   if (image.src && !image.failed) return <img src={image.src} alt="Yüklenen ilan fotoğrafı" onError={image.fail} className="aspect-[4/3] w-full object-cover"/>;
   if (image.loading) return <div className="aspect-[4/3] w-full bg-muted" aria-busy="true" aria-label="Fotoğraf yükleniyor"/>;
   return <div className="grid aspect-[4/3] w-full place-items-center bg-muted px-2 text-center text-xs font-semibold text-muted-foreground" role="img" aria-label="Görsel yüklenemedi">Görsel yüklenemedi</div>;
@@ -884,18 +1005,13 @@ function propertyPayload(v: CreatePropertyRequest, land: boolean): CreatePropert
     ...(!land && Number.isFinite(v.floor) ? { floor: Number(v.floor) } : {}),
     ...(!land && Number.isFinite(v.totalFloors) ? { totalFloors: Number(v.totalFloors) } : {}),
     ...(!land && v.heatingType ? { heatingType: v.heatingType } : {}),
-    cityId: v.cityId,
-    districtId: v.districtId,
-    neighborhoodId: v.neighborhoodId,
-    address: v.address.trim(),
-    ...(v.latitude?.trim() ? { latitude: decimalString(v.latitude, 6) } : {}),
-    ...(v.longitude?.trim() ? { longitude: decimalString(v.longitude, 6) } : {}),
+    // Location ids, structured address and inSite come from the location
+    // step (usePropertyLocation); coordinates only via the confirmation.
     isFurnished: Boolean(v.isFurnished),
     hasBalcony: Boolean(v.hasBalcony),
     hasElevator: land ? false : Boolean(v.hasElevator),
     hasParking: Boolean(v.hasParking),
-    inSite: Boolean(v.inSite),
-  };
+  } as CreatePropertyRequest;
 }
 
 function draftBody(v: CreatePropertyRequest, clientRequestId: string) {
@@ -908,7 +1024,6 @@ function draftBody(v: CreatePropertyRequest, clientRequestId: string) {
     hasBalcony: Boolean(v.hasBalcony),
     hasElevator: land ? false : Boolean(v.hasElevator),
     hasParking: Boolean(v.hasParking),
-    inSite: Boolean(v.inSite),
   };
   if (v.title.trim().length >= 5) body.title = v.title.trim();
   if (v.description.trim().length >= 20) body.description = v.description.trim();
@@ -918,17 +1033,11 @@ function draftBody(v: CreatePropertyRequest, clientRequestId: string) {
   if (!land && v.rooms !== undefined && v.rooms !== null && String(v.rooms) !== '') body.rooms = Number(v.rooms);
   if (!land && v.livingRooms !== undefined && v.livingRooms !== null && String(v.livingRooms) !== '') body.livingRooms = Number(v.livingRooms);
   if (land) { body.rooms = 0; body.livingRooms = 0; }
-  if (v.cityId && v.districtId && v.neighborhoodId) {
-    body.cityId = v.cityId;
-    body.districtId = v.districtId;
-    body.neighborhoodId = v.neighborhoodId;
-  }
-  if (v.address.trim().length >= 5) body.address = v.address.trim();
   return body;
 }
 
-function assertPropertyFields(v: CreatePropertyRequest, land: boolean) {
-  if (!v.cityId || !v.districtId || !v.neighborhoodId) {
+function assertPropertyFields(v: CreatePropertyRequest, land: boolean, hasLocation = true) {
+  if (!hasLocation) {
     throw new ApiRequestError(400, { statusCode: 400, message: 'Lütfen şehir, ilçe ve mahalle seçimlerini tamamlayın.', error: 'Bad Request', timestamp: new Date().toISOString(), path: '/api/v1/properties' });
   }
   const gross = Number(v.grossAreaM2);
@@ -956,6 +1065,7 @@ function UserAccountGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isLoading && isAuthenticated && user?.role === 'AGENT') go('/panel');
     if (!isLoading && isAuthenticated && user?.role === 'ADMIN') go('/admin');
+    if (!isLoading && isAuthenticated && isDeveloperRole(user?.role)) go(DEV_PANEL);
   }, [isLoading, isAuthenticated, user, go]);
   if (isLoading || !isAuthenticated || !user || user.role !== 'USER') return null;
   return <UserShell>{children}</UserShell>;
@@ -966,19 +1076,27 @@ function AccountDashboardPage() {
 function MyListingsPage() {
   return <UserListings />;
 }
-function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode?: 'AGENT' | 'INDIVIDUAL' }) {
-  const individual = mode === 'INDIVIDUAL';
+function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode?: 'AGENT' | 'INDIVIDUAL' | 'DEVELOPER' }) {
+  // DEVELOPER listings use the /developer-properties mirror of /user-properties.
+  const developer = mode === 'DEVELOPER';
+  const individual = mode === 'INDIVIDUAL' || developer;
+  const ownerApi = developer ? developerPropertiesApi : userPropertiesApi;
+  const listHref = developer ? `${DEV_PANEL}/ilanlar` : individual ? '/hesabim/ilanlar' : '/panel/ilanlar';
   const { user } = useAuth();
   const sessionUserId = useRef(user?.id);
   const isMock=DATA_MODE==='mock';
   const agentProfile=useMyAgentProfile(!isMock&&!individual);
-  const suspended=!individual&&agentProfile.data?.isActive===false;
+  const developerProfile=useDeveloperProfile(!isMock&&developer);
+  const suspended=developer?developerProfile.data?.isActive===false:!individual&&agentProfile.data?.isActive===false;
   const [,agentParams]=useRoute('/panel/ilanlar/:id/duzenle');
   const [,userParams]=useRoute('/hesabim/ilanlar/:id/duzenle');
-  const id=edit?((individual?userParams?.id:agentParams?.id)||''):'';
-  const [,go]=useLocation(); const qc=useQueryClient(); const invalidate=useInvalidateMarketplace(); const invalidateUser=useInvalidateUserProperties(); const {toast}=useToast();
-  const cities=useApiCities();
-  const [cityId,setCityId]=useState(''),[districtId,setDistrictId]=useState('');
+  const [,developerParams]=useRoute(`${DEV_PANEL}/ilanlar/:id/duzenle`);
+  const id=edit?((developer?developerParams?.id:individual?userParams?.id:agentParams?.id)||''):'';
+  const [,go]=useLocation(); const qc=useQueryClient(); const invalidate=useInvalidateMarketplace(); const invalidateIndividual=useInvalidateUserProperties(); const invalidateDeveloper=useInvalidateDeveloper(); const {toast}=useToast();
+  const invalidateUser=(propertyId?:string)=>developer?invalidateDeveloper():invalidateIndividual(propertyId);
+  const ownProjects=useOwnedProjects({limit:100},developer&&!isMock);
+  const [projectId,setProjectId]=useState('');
+  const savedProjectId=useRef('');
   const [uploads,setUploads]=useState<PropertyImage[]>([]);
   const [drafts,setDrafts]=useState<DraftImage[]>([]);
   const draftsRef=useRef<DraftImage[]>([]);
@@ -997,15 +1115,15 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
   const [message,setMessage]=useState(''); const [errorMsg,setErrorMsg]=useState('');
   const setDraftList=(next: DraftImage[])=>{ draftsRef.current=next; setDrafts(next); };
   useEffect(()=>()=>{ for (const draft of draftsRef.current) URL.revokeObjectURL(draft.previewUrl); },[]);
-  const districts=useApiDistricts(cityId), neighborhoods=useApiNeighborhoods(districtId);
   const agentRecord=useMineProperty(id,!individual&&edit&&!isMock);
-  const userRecord=useMyUserProperty(id,individual&&edit&&!isMock);
-  const record=individual?userRecord:agentRecord;
+  const userRecord=useMyUserProperty(id,!developer&&individual&&edit&&!isMock);
+  const developerRecord=useDeveloperProperty(id,developer&&edit&&!isMock);
+  const record=developer?developerRecord:individual?userRecord:agentRecord;
   const imageApi=individual?{
-    upload:userPropertiesApi.uploadUserPropertyImage,
-    cover:userPropertiesApi.setUserPropertyCover,
-    remove:userPropertiesApi.deleteUserPropertyImage,
-    order:userPropertiesApi.updateUserPropertyImageOrder,
+    upload:ownerApi.uploadUserPropertyImage,
+    cover:ownerApi.setUserPropertyCover,
+    remove:ownerApi.deleteUserPropertyImage,
+    order:ownerApi.updateUserPropertyImageOrder,
   }:{
     upload:propertyImagesApi.uploadPropertyImage,
     cover:propertyImagesApi.setCoverImage,
@@ -1038,13 +1156,39 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
     },
   });
 
+  const listingCreate=(body:CreatePropertyRequest&{clientRequestId:string})=>individual?ownerApi.createUserProperty(body):propertiesApi.createProperty(body);
+  const linkedProject=developer?(ownProjects.data?.items.find(p=>p.id===projectId)??null):null;
+  const loc=usePropertyLocation({
+    owner:developer?'developer':individual?'individual':'agent',
+    propertyType:form.watch('propertyType'),
+    project:linkedProject,
+    record:record.data,
+    disabled:suspended,
+    // "Konumu bul" needs a record: reuse it, or save the idempotent draft once.
+    ensureRecord:async()=>{
+      const existing=createdIdRef.current||(edit?id:'');
+      if(existing&&record.data) return record.data;
+      const body={...draftBody(form.getValues(), clientRequestId.current), ...loc.body(false), ...(developer?{projectId:projectId||null}:{})} as CreatePropertyRequest&{clientRequestId:string};
+      const created=await listingCreate(body);
+      createdIdRef.current=created.id;
+      return created as NonNullable<typeof record.data>;
+    },
+    afterConfirm:stored=>{ invalidate(stored.id); invalidateUser(stored.id); },
+    onStale:()=>{ void record.refetch(); },
+    syncDraft:async stored=>{
+      const body={...draftBody(form.getValues(), clientRequestId.current), ...loc.body(false), ...(developer?{projectId:projectId||null}:{})} as CreatePropertyRequest&{clientRequestId?:string};
+      delete body.clientRequestId;
+      const updated=individual?await ownerApi.updateUserProperty(stored.id, body as UpdatePropertyRequest):await propertiesApi.updateProperty(stored.id, body as UpdatePropertyRequest);
+      return updated as NonNullable<typeof record.data>;
+    },
+  });
+
   useEffect(()=>{
     if(record.data){
       const r=record.data;
       setUploads((r.images??[]).slice().sort((a,b)=>a.sortOrder-b.sortOrder));
       if(form.formState.isDirty)return;
-      setCityId(r.cityId);
-      setDistrictId(r.districtId);
+      if(developer){ const linked=(r as {projectId?:string|null}).projectId??''; savedProjectId.current=linked; setProjectId(linked); }
       form.reset({
         title:r.title,
         description:r.description,
@@ -1078,27 +1222,29 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
     mutationFn:async(v:CreatePropertyRequest)=>{
       if(individual){
         const land=v.propertyType==='LAND';
-        assertPropertyFields(v, land);
-        return userPropertiesApi.updateUserProperty(id, propertyPayload(v, land));
+        assertPropertyFields(v, land, !loc.problems.location);
+        return ownerApi.updateUserProperty(id, {...propertyPayload(v, land), ...loc.body(true), ...(developer?{projectId:projectId||null}:{})} as UpdatePropertyRequest);
       }
       const land=v.propertyType==='LAND';
-      assertPropertyFields(v, land);
-      const data = propertyPayload(v, land);
+      assertPropertyFields(v, land, !loc.problems.location);
+      const data = {...propertyPayload(v, land), ...loc.body(true)} as CreatePropertyRequest;
       return edit
         ? propertiesApi.updateProperty(id,data as UpdatePropertyRequest)
         : propertiesApi.createProperty(data);
     },
     onSuccess:async result=>{
       form.reset(form.getValues());
+      loc.markSaved(result as NonNullable<typeof record.data>);
       if(individual){
-        qc.setQueryData(keys.userProperty(result.id),(prev:typeof record.data)=>({
+        qc.setQueryData(developer?devKeys.property(user?.id??'',result.id):keys.userProperty(result.id),(prev:typeof record.data)=>({
           ...result,
           images:result.images??prev?.images??uploads,
         }));
         invalidateUser(result.id);
+        savedProjectId.current=projectId;
         setErrorMsg('');
         toast({title:'İlanınız güncellendi.'});
-        go('/hesabim/ilanlar');
+        go(listHref);
         return;
       }
       qc.setQueryData(keys.myProperty(result.id),(prev:typeof record.data)=>({
@@ -1128,12 +1274,12 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
     setErrorMsg('');
     const land=v.propertyType==='LAND';
     const listingApi=individual?{
-      create:userPropertiesApi.createUserProperty,
-      update:userPropertiesApi.updateUserProperty,
-      upload:userPropertiesApi.uploadUserPropertyImage,
-      order:userPropertiesApi.updateUserPropertyImageOrder,
-      cover:userPropertiesApi.setUserPropertyCover,
-      publish:userPropertiesApi.publishUserProperty,
+      create:ownerApi.createUserProperty,
+      update:ownerApi.updateUserProperty,
+      upload:ownerApi.uploadUserPropertyImage,
+      order:ownerApi.updateUserPropertyImageOrder,
+      cover:ownerApi.setUserPropertyCover,
+      publish:ownerApi.publishUserProperty,
     }:{
       create:propertiesApi.createProperty,
       update:(propertyId:string,data:CreatePropertyRequest)=>propertiesApi.updateProperty(propertyId,data),
@@ -1144,7 +1290,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
     };
     try{
       if(intent==='publish'){
-        assertPropertyFields(v, land);
+        assertPropertyFields(v, land, !loc.problems.location);
         if(!draftsRef.current.length && !uploads.length){
           setErrorMsg('Yayınlamak için en az bir fotoğraf gerekir.');
           return;
@@ -1154,7 +1300,8 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
         const problem=imageFileError(draft.file);
         if(problem){ setErrorMsg(problem); return; }
       }
-      const payload=intent==='publish'?propertyPayload(v, land):draftBody(v, clientRequestId.current);
+      const basePayload={...(intent==='publish'?propertyPayload(v, land):draftBody(v, clientRequestId.current)), ...loc.body(false)};
+      const payload=developer?{...basePayload, projectId:projectId||null}:basePayload;
       let propertyId=createdIdRef.current||(edit?id:'');
       if(!propertyId){
         const created=await listingApi.create({...payload, clientRequestId:clientRequestId.current});
@@ -1199,9 +1346,11 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
       invalidate(propertyId);
       invalidateUser(propertyId);
       form.reset(v);
+      loc.markSaved();
       setDraftList([]);
+      savedProjectId.current=projectId;
       toast({title:intent==='publish'?'İlanınız yayınlandı.':'Taslak kaydedildi.'});
-      go(individual?'/hesabim/ilanlar':'/panel/ilanlar');
+      go(listHref);
     }catch(error){
       setErrorMsg(showError(error));
     }finally{
@@ -1387,9 +1536,10 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
   const frame=(children:ReactNode)=>individual
     ? <div className="mx-auto min-w-0 max-w-4xl">{children}</div>
     : <PanelLayout>{children}</PanelLayout>;
-  const features:(string[])[]=[['isFurnished','Eşyalı'],['hasBalcony','Balkon'],...(land?[]:[['hasElevator','Asansör']]),['hasParking','Otopark'],['inSite','Site içinde']];
+  const features:(string[])[]=[['isFurnished','Eşyalı'],['hasBalcony','Balkon'],...(land?[]:[['hasElevator','Asansör']]),['hasParking','Otopark']];
 
-  useUnsavedChanges(!suspended && (form.formState.isDirty || drafts.length > 0));
+  const projectDirty=developer&&projectId!==savedProjectId.current;
+  useUnsavedChanges(!suspended && (form.formState.isDirty || loc.dirty || drafts.length > 0 || projectDirty));
   unsavedAction={
     label: edit && record.data?.status!=='DRAFT' ? 'Değişiklikleri Kaydet' : 'Taslak Olarak Kaydet',
     note: edit && record.data?.status!=='DRAFT'
@@ -1406,6 +1556,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
       clientRequestId.current=crypto.randomUUID();
       setStep(0);
       form.reset();
+      loc.reset();
     }
     sessionUserId.current=user?.id;
   },[user?.id]);
@@ -1415,16 +1566,16 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
   if(edit&&id&&(record.isLoading||record.isPending))return frame(<div className="surface p-8"><div className="skeleton h-80"/></div>);
   if(missingRecord||(edit&&record.error)){
     const notFound=missingRecord||(record.error instanceof ApiRequestError&&(record.error.status===404||(individual&&record.error.status===400)));
-    return frame(notFound?<EmptyState title={individual?'İlan bulunamadı veya bu ilana erişim yetkiniz yok.':'İlan bulunamadı'} text={individual?'Adres hatalı olabilir ya da ilan başka bir hesaba aittir.':'Bu ilan mevcut değil, silinmiş veya başka bir hesaba ait.'} href={individual?'/hesabim/ilanlar':'/panel/ilanlar'} action="İlanlarıma dön"/>:<ErrorState retry={()=>record.refetch()} message={showError(record.error)}/>);
+    return frame(notFound?<EmptyState title={individual?'İlan bulunamadı veya bu ilana erişim yetkiniz yok.':'İlan bulunamadı'} text={individual?'Adres hatalı olabilir ya da ilan başka bir hesaba aittir.':'Bu ilan mevcut değil, silinmiş veya başka bir hesaba ait.'} href={listHref} action="İlanlarıma dön"/>:<ErrorState retry={()=>record.refetch()} message={showError(record.error)}/>);
   }
 
-  const heading=individual&&!edit?'İlan Ver':edit?'İlanı Düzenle':'Yeni İlan';
+  const heading=individual&&!developer&&!edit?'İlan Ver':edit?'İlanı Düzenle':'Yeni İlan';
   const intro=individual&&!edit?'Bilgileri doldurun, fotoğrafları seçin ve ilanı yayınlayın.':edit?'İlan bilgilerini ve görsellerini güncelleyin.':'Portföyünüze yeni bir ilan ekleyin.';
   const confirmImageDelete=()=>window.confirm('Fotoğrafı silmek istediğinize emin misiniz?');
   return frame(<>
-    {suspended&&<SuspendedAgentNotice/>}
+    {suspended&&(developer?<SuspendedDeveloperNotice/>:<SuspendedAgentNotice/>)}
     <div className="mx-auto mb-5 w-full min-w-0 max-w-4xl">
-      <Link href={individual&&edit?'/hesabim/ilanlar':individual?'/ilanlar':'/panel/ilanlar'} className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><ArrowLeft size={15}/> {individual&&edit?'İlanlarıma dön':'İlanlara dön'}</Link>
+      <Link href={developer?listHref:individual&&edit?'/hesabim/ilanlar':individual?'/ilanlar':'/panel/ilanlar'} className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><ArrowLeft size={15}/> {developer||(individual&&edit)?'İlanlarıma dön':'İlanlara dön'}</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-display text-2xl font-extrabold">{heading}</h2>
@@ -1448,19 +1599,21 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
           <FilterSelect compact disabled={suspended} label="Emlak tipi *" value={form.watch('propertyType')} onChange={v=>form.setValue('propertyType',(v||'APARTMENT') as CreatePropertyRequest['propertyType'],{shouldDirty:true})} options={['APARTMENT','HOUSE','VILLA','LAND','WORKPLACE'].map(k=>[k,labels[k]])}/>
           <div className="sm:col-span-2">{field('title','İlan başlığı','text',true,'5–160 karakter')}</div>
           {field('price','Fiyat','text',true,'Örn. 4250000.50',{pattern:{value:/^\d+(\.\d{1,2})?$/,message:'Fiyat geçerli değildir.'},validate:(val)=>Number(val)>0||'Fiyat 0’dan büyük olmalıdır.'})}
+          {developer&&<div className="grid min-w-0 gap-1.5 sm:col-span-2" data-testid="field-linked-project">
+            <FilterSelect compact disabled={suspended||ownProjects.isLoading} label="Bağlı Konut Projesi" value={projectId} onChange={v=>setProjectId(v)} options={(ownProjects.data?.items||[]).map(p=>[p.id,`${p.name||'Adsız proje'}${p.status==='DRAFT'?' (Taslak)':p.status==='INACTIVE'?' (Pasif)':p.moderationStatus==='BLOCKED'?' (Yayın engeli)':''}`])} empty={ownProjects.isLoading?'Projeler yükleniyor…':'Projeye bağlı değil'}/>
+            <span className="text-xs text-muted-foreground">İsteğe bağlı. İlan yalnızca kendi projelerinizden birine bağlanabilir; bağlantıyı değiştirebilir veya kaldırabilirsiniz.</span>
+            {ownProjects.error&&<span className="text-xs text-destructive">Projeler yüklenemedi. <button type="button" className="font-semibold underline" onClick={()=>void ownProjects.refetch()}>Tekrar dene</button></span>}
+            {projectId&&ownProjects.data&&!ownProjects.data.items.some(p=>p.id===projectId)&&<span role="alert" className="text-xs text-amber-900" data-testid="text-linked-project-missing">Bağlı proje artık seçilemiyor (silinmiş veya erişilemiyor olabilir). Başka bir proje seçin veya bağlantıyı kaldırın.</span>}
+            {projectId&&<button type="button" className="justify-self-start text-xs font-semibold text-primary underline" disabled={suspended} onClick={()=>setProjectId('')} data-testid="button-unlink-project">Proje bağlantısını kaldır</button>}
+          </div>}
           <label className="grid min-w-0 gap-1.5 text-sm font-semibold sm:col-span-2">Açıklama *<textarea required disabled={suspended} aria-invalid={Boolean(form.formState.errors.description)} className={`${inputClass} h-32 min-w-0 py-3`} data-testid="input-prop-description" {...form.register('description',{required:'Açıklama zorunludur.',minLength:{value:20,message:'Açıklama en az 20 karakter olmalıdır.'},maxLength:{value:5000,message:'Açıklama en fazla 5000 karakter olabilir.'}})}/><span className="text-xs font-normal text-muted-foreground" data-testid="count-description">{String(form.watch('description')||'').length}/5000</span><span className="min-h-4 text-xs text-destructive">{form.formState.errors.description?.message as string}</span></label>
         </div>
       </section>
 
       <section className={`surface min-w-0 p-5 sm:p-6 ${step===1?'':'hidden'}`} aria-labelledby="section-location">
         <h3 id="section-location" className="font-display text-xl font-bold">Konum Bilgileri</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Şehir, ilçe ve mahalle birlikte seçilir.</p>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <FilterSelect compact disabled={suspended} label="Şehir *" value={cityId} onChange={v=>{setCityId(v);setDistrictId('');form.setValue('cityId',v,{shouldDirty:true});form.setValue('districtId','',{shouldDirty:true});form.setValue('neighborhoodId','',{shouldDirty:true});}} options={(cities.data||[]).map(c=>[c.id,c.name])} empty={cities.isLoading?'Şehirler yükleniyor…':'Seçin'}/>
-          <FilterSelect compact label="İlçe *" value={districtId} onChange={v=>{setDistrictId(v);form.setValue('districtId',v,{shouldDirty:true});form.setValue('neighborhoodId','',{shouldDirty:true});}} options={(districts.data||[]).map(c=>[c.id,c.name])} disabled={suspended||!cityId} empty={!cityId?'Önce şehir seçin':districts.isLoading?'İlçeler yükleniyor…':'Seçin'}/>
-          <FilterSelect compact label="Mahalle *" value={form.watch('neighborhoodId')} onChange={v=>form.setValue('neighborhoodId',v,{shouldDirty:true})} options={(neighborhoods.data||[]).map(c=>[c.id,c.name])} disabled={suspended||!districtId} empty={!districtId?'Önce ilçe seçin':neighborhoods.isLoading?'Mahalleler yükleniyor…':'Seçin'}/>
-        </div>
-        <label className="mt-4 grid min-w-0 gap-1.5 text-sm font-semibold">Açık adres *<textarea required disabled={suspended} rows={3} aria-invalid={Boolean(form.formState.errors.address)} placeholder="Mahalle, cadde/sokak, bina no ve diğer adres bilgilerini girin." className={`${inputClass} min-h-24 w-full min-w-0 resize-y py-3`} data-testid="input-prop-address" {...form.register('address',{required:'Açık adres zorunludur.',minLength:{value:5,message:'Açık adres en az 5 karakter olmalıdır.'},maxLength:{value:300,message:'Açık adres en fazla 300 karakter olabilir.'}})}/><span className="min-h-4 text-xs text-destructive">{form.formState.errors.address?.message as string}</span></label>
+        <p className="mt-1 text-sm text-muted-foreground">Adresi yapılandırılmış alanlarla girin, ardından taşınmazın yerini haritada onaylayın. Taslağı konum onayı olmadan da kaydedebilirsiniz.</p>
+        {loc.section('prop-address')}
       </section>
 
       <section className={`surface min-w-0 p-5 sm:p-6 ${step===2?'':'hidden'}`} aria-labelledby="section-features">
@@ -1519,7 +1672,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {uploads.map((image,i)=><div key={image.id} className="min-w-0 overflow-hidden rounded-xl border border-border" data-testid={`card-property-image-${image.id}`}>
               <div className="relative">
-                <EditorImage url={image.url} individual={individual}/>
+                <EditorImage url={image.url} individual={individual} developer={developer}/>
                 {image.isCover&&<span className="absolute left-2 top-2 rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground">Kapak Görseli</span>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 p-2">
@@ -1543,7 +1696,9 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
           {drafts[0]&&<img src={(drafts.find(image=>image.isCover)??drafts[0]).previewUrl} alt="Kapak önizlemesi" className="aspect-[4/3] w-full max-w-sm rounded-xl object-cover" data-testid="preview-cover"/>}
           <p className="font-bold">{form.watch('title')||'Başlık yok'}</p>
           <p>{form.watch('price')?money(form.watch('price')):'Fiyat yok'} · {labels[form.watch('listingType')]} · {labels[form.watch('propertyType')]}</p>
-          <p className="text-muted-foreground">{form.watch('address')||'Adres yok'}</p>
+          <p className="text-muted-foreground [overflow-wrap:anywhere]" data-testid="preview-address">{loc.standardAddress||(loc.dirty?'Adres kaydedildiğinde standart biçimde oluşturulur.':'Adres yok')}</p>
+          <p className="font-semibold" data-testid="preview-location-status">Konum: {loc.dirty&&loc.saved?.locationStatus==='CONFIRMED'?'Adres değişti, konum yeniden doğrulanmalı':loc.statusText}</p>
+          {loc.missing.length>0&&<ul className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950" data-testid="preview-location-missing">{loc.missing.map(item=><li key={item}>• {item}</li>)}</ul>}
           <p className="whitespace-pre-wrap text-muted-foreground">{form.watch('description')||'Açıklama yok'}</p>
           <p>{(edit?uploads.length:0)+drafts.length} fotoğraf · kapak seçili</p>
         </div>
@@ -1552,7 +1707,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
       {errorMsg&&<p role="alert" className="text-sm text-destructive" data-testid="text-property-error">{errorMsg}</p>}
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
         {step>0&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 font-semibold" onClick={()=>setStep(step-1)}>Geri</button>}
-        {step<4&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 font-semibold" data-testid="button-next-step" onClick={()=>{ if(!edit){ const v=form.getValues(); if(step===0&&(v.title.trim().length<5||v.description.trim().length<20||!(Number(v.price)>0))){ setErrorMsg('İlan bilgilerini tamamlayın.'); return; } if(step===1&&(!v.cityId||!v.districtId||!v.neighborhoodId||v.address.trim().length<5)){ setErrorMsg('Konum bilgilerini tamamlayın.'); return; } if(step===2&&!(Number(v.grossAreaM2)>0)){ setErrorMsg('Brüt alanı girin.'); return; } } setErrorMsg(''); setStep(step+1); }}>İleri</button>}
+        {step<4&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 font-semibold" data-testid="button-next-step" onClick={()=>{ if(!edit){ const v=form.getValues(); if(step===0&&(v.title.trim().length<5||v.description.trim().length<20||!(Number(v.price)>0))){ setErrorMsg('İlan bilgilerini tamamlayın.'); return; } if(step===1&&Object.keys(loc.problems).length>0){ loc.revealProblems(); setErrorMsg('Adres bilgilerini tamamlayın.'); return; } if(step===2&&!(Number(v.grossAreaM2)>0)){ setErrorMsg('Brüt alanı girin.'); return; } } setErrorMsg(''); setStep(step+1); }}>İleri</button>}
         {(!edit||record.data?.status==='DRAFT')&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 font-semibold disabled:opacity-60" disabled={busy||suspended} data-testid="button-save-draft" onClick={()=>void publish(form.getValues(),'draft')}>{publishing?'Kaydediliyor…':'Taslak Olarak Kaydet'}</button>}
         {edit&&record.data?.status!=='DRAFT'&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-6 font-bold text-white disabled:opacity-60" disabled={busy||imageBusy||suspended} data-testid="button-submit-property" onClick={()=>{ setMessage(''); setErrorMsg(''); mutation.mutate(form.getValues()); }}>{mutation.isPending?'Kaydediliyor…':'Değişiklikleri Kaydet'}</button>}
         {(!edit||record.data?.status==='DRAFT')&&step===4&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-6 font-bold text-white disabled:opacity-60" disabled={busy||suspended} data-testid="button-submit-property" onClick={()=>void publish(form.getValues(),'publish')}>{publishing?'İlan yayınlanıyor...':'İlanı Yayınla'}</button>}
@@ -1568,10 +1723,43 @@ function UserListingPage() {
   }, [isLoading, isAuthenticated, user, go]);
   if (isLoading || !isAuthenticated || !user) return null;
   if (user.role === 'AGENT') return null;
+  if (isDeveloperRole(user.role)) {
+    return <PublicLayout><div className="mx-auto max-w-5xl px-5 py-16"><EmptyState title="Bu sayfa bireysel ilan içindir" text="Müteahhit ve inşaat firması ilanları Proje Panelinden yönetilir." href={`${DEV_PANEL}/ilanlar/yeni`} action="Proje Paneline git"/></div></PublicLayout>;
+  }
   if (user.role !== 'USER') {
     return <PublicLayout><div className="mx-auto max-w-5xl px-5 py-16"><EmptyState title="Bu sayfa bireysel ilan içindir" text="Yönetici hesabıyla bireysel ilan formu kullanılmaz." href="/admin" action="Yönetime dön"/></div></PublicLayout>;
   }
   return <UserShell><PropertyEditor mode="INDIVIDUAL"/></UserShell>;
+}
+function DevLayout({ children }: { children: ReactNode }) {
+  return <Guard roles={['CONTRACTOR', 'CONSTRUCTION_COMPANY']}><AgentShell variant="developer">{children}</AgentShell></Guard>;
+}
+const devFallback = <div className="surface p-6"><div className="skeleton h-48"/></div>;
+function DevPage({ children, mockText }: { children: ReactNode; mockText: string }) {
+  if (DATA_MODE === 'mock') return <DevLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text={mockText} href="/ilanlar" action="İlanları keşfet"/></DevLayout>;
+  return <DevLayout><Suspense fallback={devFallback}>{children}</Suspense></DevLayout>;
+}
+type DevGuard = { dirty: boolean; action: ProfileLeaveAction | null };
+function useDevGuard() {
+  const [guard, setGuard] = useState<DevGuard>({ dirty: false, action: null });
+  const live = DATA_MODE !== 'mock' && guard.dirty;
+  useUnsavedChanges(live);
+  unsavedAction = live ? guard.action : null;
+  useEffect(() => () => { unsavedAction = null; }, []);
+  return useCallback((next: DevGuard) => setGuard(next), []);
+}
+function DevProjectEditorPage({ edit = false }: { edit?: boolean }) {
+  const onGuardChange = useDevGuard();
+  return <DevPage mockText="Projelerinizi yönetmek için gerçek API modunda giriş yapın."><ProjectEditor key={edit ? 'edit' : 'new'} edit={edit} onGuardChange={onGuardChange}/></DevPage>;
+}
+function DevProfilePage() {
+  const onGuardChange = useDevGuard();
+  return <DevPage mockText="Profilinizi yönetmek için gerçek API modunda giriş yapın."><DeveloperProfilePanel onGuardChange={onGuardChange}/></DevPage>;
+}
+function LegacyApplicationRedirect() {
+  const [, go] = useLocation();
+  useEffect(() => { go(`${APPLICATION_PATH}${window.location.search}`, { replace: true }); }, [go]);
+  return null;
 }
 function AgentProfilePage() {
   const isMock = DATA_MODE === 'mock';
@@ -1607,7 +1795,7 @@ function AdminUserDetailPage() {
 }
 function AdminApplicationsPage() {
   const isMock=DATA_MODE==='mock';
-  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Emlakçı başvurularını incelemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
+  if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Profesyonel ilan başvurularını incelemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
   return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminApplicationsPanel/></Suspense></AdminLayout>;
 }
 function AdminApplicationDetailPage() {
@@ -1641,6 +1829,10 @@ function AdminPropertyDetailPage() {
   if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="İlan detayını görüntülemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
   return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}><AdminPropertyDetailPanel/></Suspense></AdminLayout>;
 }
+function AdminLazyPage({ children, mockText }: { children: ReactNode; mockText: string }) {
+  if(DATA_MODE==='mock')return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text={mockText} href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
+  return <AdminLayout><Suspense fallback={<div className="surface p-6"><div className="skeleton h-48"/></div>}>{children}</Suspense></AdminLayout>;
+}
 function AdminAuditPage() {
   const isMock=DATA_MODE==='mock';
   if(isMock)return <AdminLayout><EmptyState title="Bu özellik gerçek API bağlantısı gerektirir" text="Audit kayıtlarını görüntülemek için gerçek API modunda giriş yapın." href="/ilanlar" action="İlanları keşfet"/></AdminLayout>;
@@ -1656,7 +1848,7 @@ function HowToListPage() {
       status: 'İlan verme mevcut',
       intro: 'Kendi taşınmazınızı satılık veya kiralık olarak yayınlayabilirsiniz. Kimlik ve mülkiyet belgesi doğrulaması henüz kullanıma açık değildir.',
       infoTitle: 'İlan formunda istenen bilgiler',
-      infoItems: ['Satılık veya kiralık tercihi ve emlak tipi', 'Başlık, açıklama ve fiyat', 'Alan, oda ve temel özellikler', 'Şehir, ilçe, mahalle, açık adres ve koordinat', 'JPEG, PNG veya WebP fotoğraflar'],
+      infoItems: ['Satılık veya kiralık tercihi ve emlak tipi', 'Başlık, açıklama ve fiyat', 'Alan, oda ve temel özellikler', 'Şehir, ilçe, mahalle, yapılandırılmış adres ve haritadan konum onayı', 'JPEG, PNG veya WebP fotoğraflar'],
       availability: 'Bireysel ilan oluşturma ve fotoğraf yükleme, giriş yapmış kullanıcı hesabıyla kullanılabilir. Telefon ve e-posta ilan detayında yayımlanmaz. Kimlik veya mülkiyet belgesi yükleme adımı yoktur.',
       nextTitle: 'Sonraki adım',
       nextDescription: 'Giriş yaptıktan sonra ilan formunu doldurup fotoğraflarınızı ekleyerek ilanı yayınlayabilirsiniz.',
@@ -1678,7 +1870,7 @@ function HowToListPage() {
       availability: 'Emlakçı başvurusu ve belge yükleme akışı gerçek API’ye bağlıdır.',
       nextTitle: 'Sonraki adım',
       nextDescription: 'Emlakçı başvurusunu ve gerekli belgeleri başvuru ekranından gönderebilirsiniz. Oturum yoksa giriş ekranına yönlendirilirsiniz.',
-      actionHref: '/emlakci-basvuru', actionLabel: 'Emlakçı başvurusuna geç',
+      actionHref: APPLICATION_PATH, actionLabel: 'Emlakçı başvurusuna geç',
       journey: [
         { title: 'Hesap oluştur veya giriş yap', description: 'Hesap kaydı ve oturum açma mevcut API işlemleridir.', status: 'Mevcut' },
         { title: 'Emlakçı başvurusunu gönder', description: 'Firma/yetkili iletişim bilgileri ve vergi numarası girilir; vergi levhası ve yetki belgesi yüklenebilir.', status: 'Mevcut' },
@@ -1696,7 +1888,7 @@ function HowToListPage() {
       availability: 'Şirket bilgileri aynı emlakçı başvuru API’sine gönderilebilir. Çoklu kullanıcı, ekip rolleri ve toplu ilan yönetimi mevcut değil.',
       nextTitle: 'Sonraki adım',
       nextDescription: 'Şirket bilgileri mevcut emlakçı başvuru formunda paylaşılabilir. Ofis ekip yönetimi ve toplu portföy yönetimi henüz kullanıma açık değil.',
-      actionHref: '/emlakci-basvuru', actionLabel: 'Ofis başvurusunu aç',
+      actionHref: APPLICATION_PATH, actionLabel: 'Ofis başvurusunu aç',
       journey: [
         { title: 'Hesap oluştur veya giriş yap', description: 'Başvuru için bir kullanıcı hesabı gerekir.', status: 'Mevcut' },
         { title: 'Şirket ve yetkili bilgilerini gir', description: 'Mevcut başvuru formu firma, yetkili, vergi ve adres bilgilerini alır.', status: 'Mevcut' },
@@ -1755,11 +1947,11 @@ function HowToListPage() {
   const selectedAction = selected?.key === 'advisor' || selected?.key === 'office'
     ? user?.role === 'AGENT'
       ? { href: '/panel/ilanlar/yeni', label: 'Yeni ilan formunu aç', title: 'Onaylı emlakçı hesabıyla devam edin', description: 'Bu bağlantı mevcut tekil ilan oluşturma formunu açar.' }
-      : { href: '/emlakci-basvuru', label: selected.key === 'office' ? 'Ofis başvurusunu aç' : 'Emlakçı başvurusuna geç', title: 'Mevcut profesyonel başvurusuna geçin', description: 'Hesabınız yoksa bu rota sizi giriş sayfasına yönlendirir. Başvuru gerçek API’ye gönderilir.' }
+      : { href: APPLICATION_PATH, label: selected.key === 'office' ? 'Ofis başvurusunu aç' : 'Emlakçı başvurusuna geç', title: 'Mevcut profesyonel başvurusuna geçin', description: 'Hesabınız yoksa bu rota sizi giriş sayfasına yönlendirir. Başvuru gerçek API’ye gönderilir.' }
     : selected ? { href: selected.actionHref, label: selected.actionLabel, title: selected.nextTitle, description: selected.nextDescription } : null;
   const faqs = [
     ['Kimler YUVA’da ilan verebilir?', 'Bireysel kullanıcılar giriş yaptıktan sonra İlan Ver ile kendi ilanlarını yayınlayabilir. Emlak danışmanları onaylı AGENT hesabıyla panelden ilan yönetir. Ofis ekip yönetimi ve müteahhit proje yönetimi henüz yoktur.'],
-    ['İlan vermek için hangi bilgiler gerekir?', 'İlan formunda başlık, satılık/kiralık türü, emlak tipi, fiyat, brüt alan, oda ve salon sayısı, açıklama, şehir, ilçe, mahalle, açık adres ve harita koordinatları istenir. Bazı ek özellikler isteğe bağlıdır.'],
+    ['İlan vermek için hangi bilgiler gerekir?', 'İlan formunda başlık, satılık/kiralık türü, emlak tipi, fiyat, brüt alan, oda ve salon sayısı, açıklama, şehir, ilçe, mahalle, yapılandırılmış adres ve haritada onaylanmış konum istenir. Bazı ek özellikler isteğe bağlıdır.'],
     ['Fotoğraf eklemek zorunlu mu?', 'Arayüzde ilanı kaydetmek için zorunlu bir minimum fotoğraf adedi belirtilmiyor. İlan ilk kez kaydedildikten sonra JPEG, PNG veya WebP biçiminde, dosya başına en fazla 10 MB ve toplamda en çok 20 fotoğraf yüklenebilir. Sunucu tarafındaki ek kurallar API tarafından belirlenebilir.'],
     ['İlanım ne zaman yayınlanır?', 'Emlakçı başvurusu yönetici incelemesinden geçer; uygulama belirli bir inceleme veya yayın süresi vaat etmiyor. İlanın durumu ve yayınlanması gerçek API yanıtına bağlıdır.'],
     ['İlanımı daha sonra düzenleyebilir veya kaldırabilir miyim?', 'Evet. Onaylı emlakçı hesabının ilan panelinde ilanı düzenleme, durumunu güncelleme ve kaldırma işlemleri bulunur. İşlemler API’ye gönderilir; bu sayfa onlar için sahte başarı üretmez.'],
@@ -1854,16 +2046,17 @@ function LegacyAccountRedirect({ kind }: { kind: 'favorites' | 'profile' }) {
 }
 function NotFoundPage() { return <PublicLayout><div className="mx-auto flex max-w-3xl flex-col items-center px-5 py-24 text-center"><span className="font-display text-7xl font-extrabold text-primary">404</span><h1 className="mt-4 font-display text-3xl font-bold">Bu sayfayı bulamadık</h1><p className="mt-2 text-muted-foreground">Adres değişmiş olabilir. İlanlara dönüp aramanıza devam edebilirsiniz.</p><Link href="/ilanlar" className="mt-6 rounded-xl bg-primary px-5 py-3 font-bold text-white">İlanları keşfet</Link></div></PublicLayout>; }
 function Routed() { const [location]=useLocation(); const search=useSearch(); return <ErrorBoundary resetKey={`${location}${search}`}><Switch>
-  <Route path="/" component={HomePage}/><Route path="/ilanlar">{()=> <ListingPage key={`${location}${search}`}/>}</Route><Route path="/emlakcilar">{()=> <PublicLayout><PublicAgentsPage/></PublicLayout>}</Route><Route path="/ilan-ver">{()=> <RequireAuth><UserListingPage/></RequireAuth>}</Route><Route path="/ilan/:id" component={PropertyDetailPage}/><Route path="/emlakci/:slug" component={AgentPage}/><Route path="/nasil-ilan-verilir" component={HowToListPage}/>
-  <Route path="/giris">{()=> <AuthPage key="login" mode="login"/>}</Route><Route path="/kayit">{()=> <AuthPage key="register" mode="register"/>}</Route><Route path="/profil">{()=> <LegacyAccountRedirect kind="profile"/>}</Route><Route path="/favoriler">{()=> <RequireAuth><FavoritesPage/></RequireAuth>}</Route><Route path="/hesabim/favoriler">{()=> <RequireAuth><FavoritesRedirect/></RequireAuth>}</Route><Route path="/hesabim/bilgiler">{()=> <RequireAuth><UserAccountGate><AccountProfilePage/></UserAccountGate></RequireAuth>}</Route><Route path="/hesabim/ilanlar/:id/duzenle">{()=> <RequireAuth><UserAccountGate><PropertyEditor mode="INDIVIDUAL" edit/></UserAccountGate></RequireAuth>}</Route><Route path="/hesabim/ilanlar">{()=> <RequireAuth><UserAccountGate><MyListingsPage/></UserAccountGate></RequireAuth>}</Route><Route path="/hesabim">{()=> <RequireAuth><UserAccountGate><AccountDashboardPage/></UserAccountGate></RequireAuth>}</Route><Route path="/emlakci-basvuru">{()=> <RequireRole roles={['USER']}><ApplicationPage/></RequireRole>}</Route>
+  <Route path="/" component={HomePage}/><Route path="/ilanlar">{()=> <ListingPage key={`${location}${search}`}/>}</Route><Route path="/emlakcilar">{()=> <PublicLayout><PublicAgentsPage/></PublicLayout>}</Route><Route path={DEVELOPERS_PATH}>{()=> <PublicLayout><PublicDevelopersPage/></PublicLayout>}</Route><Route path="/profesyonel/:slug">{()=> <PublicLayout><DeveloperStorefrontPage/></PublicLayout>}</Route><Route path={PROJECTS_PATH}>{()=> <PublicLayout><PublicProjectsPage/></PublicLayout>}</Route><Route path="/konut-projesi/:id">{()=> <PublicLayout><ProjectDetailPage/></PublicLayout>}</Route><Route path="/ilan-ver">{()=> <RequireAuth><UserListingPage/></RequireAuth>}</Route><Route path="/ilan/:id" component={PropertyDetailPage}/><Route path="/emlakci/:slug" component={AgentPage}/><Route path="/nasil-ilan-verilir" component={HowToListPage}/>
+  <Route path="/giris">{()=> <AuthPage key="login" mode="login"/>}</Route><Route path="/kayit">{()=> <AuthPage key="register" mode="register"/>}</Route><Route path="/profil">{()=> <LegacyAccountRedirect kind="profile"/>}</Route><Route path="/favoriler">{()=> <RequireAuth><FavoritesPage/></RequireAuth>}</Route><Route path="/hesabim/favoriler">{()=> <RequireAuth><FavoritesRedirect/></RequireAuth>}</Route><Route path="/hesabim/bilgiler">{()=> <RequireAuth><UserAccountGate><AccountProfilePage/></UserAccountGate></RequireAuth>}</Route><Route path="/hesabim/ilanlar/:id/duzenle">{()=> <RequireAuth><UserAccountGate><PropertyEditor mode="INDIVIDUAL" edit/></UserAccountGate></RequireAuth>}</Route><Route path="/hesabim/ilanlar">{()=> <RequireAuth><UserAccountGate><MyListingsPage/></UserAccountGate></RequireAuth>}</Route><Route path="/hesabim">{()=> <RequireAuth><UserAccountGate><AccountDashboardPage/></UserAccountGate></RequireAuth>}</Route><Route path="/emlakci-basvuru">{()=> <LegacyApplicationRedirect/>}</Route><Route path={APPLICATION_PATH}>{()=> <RequireRole roles={['USER']}><ApplicationPage/></RequireRole>}</Route>
   <Route path="/panel">{()=> <RequireRole roles={['AGENT']}><AgentHome/></RequireRole>}</Route><Route path="/panel/ilanlar">{()=> <RequireRole roles={['AGENT']}><AgentPropertiesPage/></RequireRole>}</Route><Route path="/panel/ilanlar/yeni">{()=> <RequireRole roles={['AGENT']}><PropertyEditor/></RequireRole>}</Route><Route path="/panel/ilanlar/:id/duzenle">{()=> <RequireRole roles={['AGENT']}><PropertyEditor edit/></RequireRole>}</Route><Route path="/panel/emlakci-profili">{()=> <RequireRole roles={['AGENT']}><AgentProfilePage/></RequireRole>}</Route>
-  <Route path="/admin">{()=> <RequireRole roles={['ADMIN']}><AdminHome/></RequireRole>}</Route><Route path="/admin/kullanicilar">{()=> <RequireRole roles={['ADMIN']}><AdminUsersPage/></RequireRole>}</Route><Route path="/admin/kullanicilar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminUserDetailPage/></RequireRole>}</Route><Route path="/admin/basvurular">{()=> <RequireRole roles={['ADMIN']}><AdminApplicationsPage/></RequireRole>}</Route><Route path="/admin/basvurular/:id">{()=> <RequireRole roles={['ADMIN']}><AdminApplicationDetailPage/></RequireRole>}</Route><Route path="/admin/emlakcilar">{()=> <RequireRole roles={['ADMIN']}><AdminAgentsPage/></RequireRole>}</Route><Route path="/admin/emlakcilar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminAgentDetailPage/></RequireRole>}</Route><Route path="/admin/ilanlar">{()=> <RequireRole roles={['ADMIN']}><AdminPropertiesPage/></RequireRole>}</Route><Route path="/admin/ilanlar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminPropertyDetailPage/></RequireRole>}</Route><Route path="/admin/audit-logs">{()=> <RequireRole roles={['ADMIN']}><AdminAuditPage/></RequireRole>}</Route>
+  <Route path={DEV_PANEL}>{()=> <DevPage mockText="Proje panelini kullanmak için gerçek API modunda giriş yapın."><DeveloperOverview/></DevPage>}</Route><Route path={`${DEV_PANEL}/projeler`}>{()=> <DevPage mockText="Projelerinizi yönetmek için gerçek API modunda giriş yapın."><DeveloperProjects/></DevPage>}</Route><Route path={`${DEV_PANEL}/projeler/yeni`}>{()=> <DevProjectEditorPage/>}</Route><Route path={`${DEV_PANEL}/projeler/:id/duzenle`}>{()=> <DevProjectEditorPage edit/>}</Route><Route path={`${DEV_PANEL}/ilanlar`}>{()=> <DevPage mockText="İlanlarınızı yönetmek için gerçek API modunda giriş yapın."><UserListings developer/></DevPage>}</Route><Route path={`${DEV_PANEL}/ilanlar/yeni`}>{()=> <DevPage mockText="İlan vermek için gerçek API modunda giriş yapın."><PropertyEditor mode="DEVELOPER"/></DevPage>}</Route><Route path={`${DEV_PANEL}/ilanlar/:id/duzenle`}>{()=> <DevPage mockText="İlanlarınızı yönetmek için gerçek API modunda giriş yapın."><PropertyEditor mode="DEVELOPER" edit/></DevPage>}</Route><Route path={`${DEV_PANEL}/profil`}>{()=> <DevProfilePage/>}</Route>
+  <Route path="/admin">{()=> <RequireRole roles={['ADMIN']}><AdminHome/></RequireRole>}</Route><Route path="/admin/kullanicilar">{()=> <RequireRole roles={['ADMIN']}><AdminUsersPage/></RequireRole>}</Route><Route path="/admin/kullanicilar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminUserDetailPage/></RequireRole>}</Route><Route path="/admin/basvurular">{()=> <RequireRole roles={['ADMIN']}><AdminApplicationsPage/></RequireRole>}</Route><Route path="/admin/basvurular/:id">{()=> <RequireRole roles={['ADMIN']}><AdminApplicationDetailPage/></RequireRole>}</Route><Route path="/admin/emlakcilar">{()=> <RequireRole roles={['ADMIN']}><AdminAgentsPage/></RequireRole>}</Route><Route path="/admin/emlakcilar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminAgentDetailPage/></RequireRole>}</Route><Route path="/admin/ilanlar">{()=> <RequireRole roles={['ADMIN']}><AdminPropertiesPage/></RequireRole>}</Route><Route path="/admin/ilanlar/:id">{()=> <RequireRole roles={['ADMIN']}><AdminPropertyDetailPage/></RequireRole>}</Route><Route path="/admin/muteahhitler">{()=> <RequireRole roles={['ADMIN']}><AdminLazyPage mockText="Müteahhit ve inşaat firmalarını yönetmek için gerçek API modunda giriş yapın."><AdminDevelopersPanel/></AdminLazyPage></RequireRole>}</Route><Route path="/admin/muteahhitler/:id">{()=> <RequireRole roles={['ADMIN']}><AdminLazyPage mockText="Profil detayını görüntülemek için gerçek API modunda giriş yapın."><AdminDeveloperDetailPanel/></AdminLazyPage></RequireRole>}</Route><Route path="/admin/projeler">{()=> <RequireRole roles={['ADMIN']}><AdminLazyPage mockText="Konut projelerini yönetmek için gerçek API modunda giriş yapın."><AdminProjectsPanel/></AdminLazyPage></RequireRole>}</Route><Route path="/admin/projeler/:id">{()=> <RequireRole roles={['ADMIN']}><AdminLazyPage mockText="Proje detayını görüntülemek için gerçek API modunda giriş yapın."><AdminProjectDetailPanel/></AdminLazyPage></RequireRole>}</Route><Route path="/admin/audit-logs">{()=> <RequireRole roles={['ADMIN']}><AdminAuditPage/></RequireRole>}</Route>
   <Route component={NotFoundPage}/>
 </Switch></ErrorBoundary>; }
 const unsavedListeners = new Set<(dirty: boolean) => void>();
 const unsavedPendingHandlers = new Set<(href: string) => void>();
 let unsavedDirty = false;
-let unsavedAction: { label: string; note?: string; run: () => Promise<void> | void } | null = null;
+let unsavedAction: { label: string; note?: string; run: () => Promise<boolean | void> | boolean | void } | null = null;
 let unsavedPath = '';
 let unsavedBypass = false;
 let unsavedIntercepting = false;
@@ -1961,8 +2154,9 @@ function UnsavedChanges() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [pending]);
-  const leave = () => {
-    const href = pending;
+  const leave = () => leaveTo(pending);
+  // A successful "save" from the dialog continues to where the user was going.
+  function leaveTo(href: string | null) {
     bypass.current = true;
     unsavedBypass = true;
     unsavedDirty = false;
@@ -1974,7 +2168,7 @@ function UnsavedChanges() {
       bypass.current = false;
       unsavedBypass = false;
     }, 0);
-  };
+  }
   if (!pending) return null;
   return <div className="fixed inset-0 z-[80] grid place-items-center bg-[#203b34]/40 p-4" role="presentation">
     <div role="dialog" aria-modal="true" aria-labelledby="unsaved-title" data-testid="dialog-unsaved" className="surface w-full max-w-md p-6">
@@ -1982,7 +2176,7 @@ function UnsavedChanges() {
       <p className="mt-2 text-sm text-muted-foreground">{unsavedAction?.note ?? 'Bu sayfadan ayrılırsanız yaptığınız değişiklikler kaybolacaktır.'}</p>
       <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button ref={stayRef} type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid="button-unsaved-stay" onClick={() => setPending(null)} onKeyDown={event => { if (event.key === 'Escape') setPending(null); }}>{unsavedAction ? 'Düzenlemeye Devam Et' : 'Sayfada Kal'}</button>
-        {unsavedAction&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid="button-unsaved-save" onClick={() => { const action = unsavedAction; setPending(null); void action?.run(); }}>{unsavedAction.label}</button>}
+        {unsavedAction&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid="button-unsaved-save" onClick={() => { const action = unsavedAction; const href = pending; setPending(null); void Promise.resolve(action?.run()).then((saved) => { if (saved === true && href) leaveTo(href); }); }}>{unsavedAction.label}</button>}
         <button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2" data-testid="button-unsaved-leave" onClick={leave}>{unsavedAction ? 'Kaydetmeden Ayrıl' : 'Sayfadan Ayrıl'}</button>
       </div>
     </div>

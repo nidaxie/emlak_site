@@ -7,6 +7,11 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PrismaService } from '../src/database/prisma/prisma.service';
 import { Role } from '../src/generated/prisma/enums';
+import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import {
+  confirmTestLocation,
+  TEST_STRUCTURED_ADDRESS,
+} from './strict-location';
 
 const password = 'password123';
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
@@ -130,9 +135,8 @@ describe('User properties (e2e)', () => {
       floor: 4,
       totalFloors: 8,
       heatingType: 'COMBI',
-      address: 'Yazir Mahallesi 1',
-      latitude: '37.870000',
-      longitude: '32.490000',
+      ...TEST_STRUCTURED_ADDRESS,
+      siteName: 'Test Sitesi',
       hasBalcony: true,
       hasElevator: true,
       hasParking: true,
@@ -145,20 +149,28 @@ describe('User properties (e2e)', () => {
   async function ensurePlace(cityName: string) {
     const city = await prisma.city.upsert({
       where: { name: cityName },
-      update: {},
-      create: { name: cityName },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: { name: cityName, sourceId: TEST_CATALOG_SOURCE_ID },
     });
     const district = await prisma.district.upsert({
       where: { cityId_name: { cityId: city.id, name: 'Selcuklu' } },
-      update: {},
-      create: { cityId: city.id, name: 'Selcuklu' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        cityId: city.id,
+        name: 'Selcuklu',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const neighborhood = await prisma.neighborhood.upsert({
       where: {
         districtId_name: { districtId: district.id, name: 'Yazir' },
       },
-      update: {},
-      create: { districtId: district.id, name: 'Yazir' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        districtId: district.id,
+        name: 'Yazir',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
 
     return {
@@ -181,6 +193,12 @@ describe('User properties (e2e)', () => {
       .send({ ...propertyBody(), ...place, ...extra });
   }
 
+  function confirm(base: string, id: string, token: string) {
+    return confirmTestLocation(app.getHttpServer(), prisma, base, id, token, {
+      point: { latitude: 37.87, longitude: 32.49 },
+    });
+  }
+
   async function publishOwned(token: string, id: string) {
     const image = await http()
       .post(`/api/v1/user-properties/${id}/images`)
@@ -191,6 +209,7 @@ describe('User properties (e2e)', () => {
       });
 
     if (image.status !== 201) return image;
+    await confirm('/api/v1/user-properties', id, token);
 
     return http()
       .post(`/api/v1/user-properties/${id}/publish`)
@@ -217,6 +236,7 @@ describe('User properties (e2e)', () => {
       });
 
     if (image.status !== 201) return image;
+    await confirm('/api/v1/properties', id, token);
 
     const published = await http()
       .post(`/api/v1/properties/${id}/publish`)
@@ -269,8 +289,9 @@ describe('User properties (e2e)', () => {
       price: '4250000.50',
       grossAreaM2: '145.00',
       netAreaM2: '125.00',
-      latitude: '37.870000',
-      longitude: '32.490000',
+      // Strict mode: a new draft has no coordinates until the owner confirms.
+      latitude: null,
+      longitude: null,
     });
     expect(body.ownerUserId).toBeUndefined();
     expect(body.email).toBeUndefined();
@@ -725,6 +746,7 @@ describe('User properties (e2e)', () => {
     const publicUrl = text(responseData(uploaded).url);
     const fileId = publicUrl.split('/').pop();
     const ownedUrl = `/api/v1/user-properties/me/files/${fileId}`;
+    await confirm('/api/v1/user-properties', id, owner.token);
     const published = await http()
       .post(`/api/v1/user-properties/${id}/publish`)
       .set('Authorization', `Bearer ${owner.token}`);

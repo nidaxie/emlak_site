@@ -1,14 +1,16 @@
-const key = 'yuva-user-list';
+const userKey = 'yuva-user-list';
+const developerKey = 'yuva-developer-list';
 
-export function readUserListSearch() {
+export function readUserListSearch(developer = false) {
   try {
-    return sessionStorage.getItem(key) ?? '';
+    return sessionStorage.getItem(developer ? developerKey : userKey) ?? '';
   } catch {
     return '';
   }
 }
 
-export function saveUserListSearch(search: string) {
+export function saveUserListSearch(search: string, developer = false) {
+  const key = developer ? developerKey : userKey;
   try {
     if (search) sessionStorage.setItem(key, search);
     else sessionStorage.removeItem(key);
@@ -19,7 +21,8 @@ export function saveUserListSearch(search: string) {
 
 export function clearUserListMemory() {
   try {
-    sessionStorage.removeItem(key);
+    sessionStorage.removeItem(userKey);
+    sessionStorage.removeItem(developerKey);
   } catch {
     // Logout still completes when storage is unavailable.
   }

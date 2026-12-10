@@ -23,7 +23,9 @@ import { AgentApplicationSummaryQueryDto } from './dto/agent-application-summary
 import { ListAgentApplicationsQueryDto } from './dto/list-agent-applications-query.dto';
 import { RejectAgentApplicationDto } from './dto/reject-agent-application.dto';
 
-@Controller('admin/agent-applications')
+// professional-applications is the shared name for the three account types;
+// agent-applications stays for the existing clients.
+@Controller(['admin/agent-applications', 'admin/professional-applications'])
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.ADMIN)
 export class AdminAgentApplicationsController {

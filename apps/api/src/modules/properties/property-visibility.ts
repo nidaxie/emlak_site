@@ -15,6 +15,8 @@ export const visibilityReason = {
   OWNER_ACCOUNT_INACTIVE: 'OWNER_ACCOUNT_INACTIVE',
   AGENT_PROFILE_SUSPENDED: 'AGENT_PROFILE_SUSPENDED',
   AGENT_ACCOUNT_INACTIVE: 'AGENT_ACCOUNT_INACTIVE',
+  DEVELOPER_PROFILE_SUSPENDED: 'DEVELOPER_PROFILE_SUSPENDED',
+  DEVELOPER_ACCOUNT_INACTIVE: 'DEVELOPER_ACCOUNT_INACTIVE',
 } as const;
 
 export type VisibilityReason =
@@ -36,6 +38,13 @@ export const publicPropertyWhere = {
       sellerType: PropertySellerType.INDIVIDUAL,
       ownerUser: { isActive: true },
     },
+    {
+      sellerType: PropertySellerType.DEVELOPER,
+      developerProfile: {
+        isActive: true,
+        user: { isActive: true },
+      },
+    },
   ],
 } satisfies Prisma.PropertyWhereInput;
 
@@ -46,6 +55,10 @@ export type VisibilityInput = {
   sellerType: string;
   ownerUser: { isActive: boolean } | null;
   agentProfile: {
+    isActive: boolean;
+    user: { isActive: boolean } | null;
+  } | null;
+  developerProfile?: {
     isActive: boolean;
     user: { isActive: boolean } | null;
   } | null;
@@ -78,7 +91,15 @@ export function visibilityReasonsFor(row: VisibilityInput): VisibilityReason[] {
     reasons.push(visibilityReason.MODERATION_BLOCKED);
   }
 
-  if (row.sellerType === PropertySellerType.INDIVIDUAL) {
+  if (row.sellerType === PropertySellerType.DEVELOPER) {
+    if (!row.developerProfile?.isActive) {
+      reasons.push(visibilityReason.DEVELOPER_PROFILE_SUSPENDED);
+    }
+
+    if (!row.developerProfile?.user?.isActive) {
+      reasons.push(visibilityReason.DEVELOPER_ACCOUNT_INACTIVE);
+    }
+  } else if (row.sellerType === PropertySellerType.INDIVIDUAL) {
     if (!row.ownerUser?.isActive) {
       reasons.push(visibilityReason.OWNER_ACCOUNT_INACTIVE);
     }

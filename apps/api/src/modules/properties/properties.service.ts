@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, PrismaClient } from '../../generated/prisma/client';
 import {
+  AddressKind,
   AuditAction,
   Currency,
   ModerationStatus,
@@ -18,6 +19,19 @@ import {
   PropertyType,
   Role,
 } from '../../generated/prisma/enums';
+import type { AuthUser } from '../../common/auth/auth-user';
+import { UpdateLocationDto } from '../geocoding/dto/location.dto';
+import {
+  assertDirectCoordinates,
+  assertLocationPublishable,
+  assertPublishedAddressUnchanged,
+  LocationStateRow,
+  locationStateSelect,
+  presentLocationState,
+  publicCoordinates,
+  resetLocationData,
+} from '../geocoding/location-state';
+import { LocationService } from '../geocoding/location.service';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -25,8 +39,14 @@ import {
   lockActiveAgent,
 } from '../agents/active-agent';
 import {
+  assertOwnedDeveloperProperty,
+  lockActiveDeveloper,
+  readDeveloperProfileId,
+} from '../developers/active-developer';
+import {
   adminPropertyFileUrl,
   agentOwnedFileUrl,
+  developerOwnedFileUrl,
   publicFileUrl,
   userOwnedFileUrl,
 } from '../storage/public-file-url';
@@ -56,9 +76,19 @@ import { agentListOrder, agentListWhere } from './agent-portfolio-query';
 import { userListOrder, userListWhere } from './user-portfolio-query';
 import { ListAdminPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { ListAgentPropertiesQueryDto } from './dto/list-properties-query.dto';
+import { ListDeveloperPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { ListPublicPropertiesQueryDto } from './dto/list-properties-query.dto';
+import type { PublicSellerFilter } from './dto/list-properties-query.dto';
 import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
+import { assertCatalogLocation } from '../address/address-catalog';
+import {
+  pickStructuredInput,
+  presentStructuredAddress,
+  resolveStructuredAddress,
+  structuredAddressSelect,
+  StructuredAddressRow,
+} from '../address/structured-address';
 import { assertPublishable, draftColumns } from './property-publication';
 import {
   assertAreaPair,
@@ -79,6 +109,7 @@ import {
 export { publicPropertyWhere };
 
 type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
+type OwnerKind = 'agent' | 'individual' | 'developer';
 
 const locationSelect = {
   cityId: true,
@@ -94,6 +125,8 @@ const managedSelect = {
   sellerType: true,
   agentProfileId: true,
   ownerUserId: true,
+  developerProfileId: true,
+  projectId: true,
   title: true,
   description: true,
   listingType: true,
@@ -115,6 +148,8 @@ const managedSelect = {
   heatingType: true,
   ...locationSelect,
   address: true,
+  ...structuredAddressSelect,
+  ...locationStateSelect,
   latitude: true,
   longitude: true,
   isFurnished: true,
@@ -152,6 +187,8 @@ const publicSelect = {
   district: { select: { name: true } },
   neighborhood: { select: { name: true } },
   address: true,
+  ...structuredAddressSelect,
+  ...locationStateSelect,
   latitude: true,
   longitude: true,
   isFurnished: true,
@@ -166,6 +203,27 @@ const publicSelect = {
       companyName: true,
       phone: true,
       logoFileId: true,
+    },
+  },
+  developerProfile: {
+    select: {
+      slug: true,
+      displayName: true,
+      profileType: true,
+      phone: true,
+      logoFileId: true,
+    },
+  },
+  project: {
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      moderationStatus: true,
+      deletedAt: true,
+      developerProfile: {
+        select: { isActive: true, user: { select: { isActive: true } } },
+      },
     },
   },
 } as const;
@@ -199,6 +257,9 @@ const visibilitySelect = {
   agentProfile: {
     select: { isActive: true, user: { select: { isActive: true } } },
   },
+  developerProfile: {
+    select: { isActive: true, user: { select: { isActive: true } } },
+  },
 } as const;
 
 @Injectable()
@@ -209,6 +270,7 @@ export class PropertiesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly storage: StorageService,
+    private readonly location: LocationService,
   ) {}
 
   async create(userId: string, dto: SavePropertyDraftDto) {
@@ -331,6 +393,13 @@ export class PropertiesService {
   async update(userId: string, id: string, dto: UpdatePropertyDto) {
     return this.patchOwned(userId, id, dto, async (tx) => {
       const profileId = await this.lockProfile(tx, userId);
+      this.assertOwner(await this.lockProperty(tx, id), profileId);
+    });
+  }
+
+  updateLocation(user: AuthUser, id: string, dto: UpdateLocationDto) {
+    return this.confirmLocation(user, id, dto, async (tx) => {
+      const profileId = await this.lockProfile(tx, user.id);
       this.assertOwner(await this.lockProperty(tx, id), profileId);
     });
   }
@@ -503,6 +572,16 @@ export class PropertiesService {
     });
   }
 
+  updateLocationForUser(user: AuthUser, id: string, dto: UpdateLocationDto) {
+    return this.confirmLocation(user, id, dto, async (tx) => {
+      await this.lockIndividualUser(tx, user.id);
+      this.assertIndividualOwner(
+        await this.lockIndividualProperty(tx, id),
+        user.id,
+      );
+    });
+  }
+
   async changeStatusForUser(
     userId: string,
     id: string,
@@ -559,9 +638,219 @@ export class PropertiesService {
     return deleted;
   }
 
+  // Developer (CONTRACTOR / CONSTRUCTION_COMPANY) listings reuse the same
+  // draft, publish, patch, status, and delete flows as agent listings.
+  async createForDeveloper(userId: string, dto: SavePropertyDraftDto) {
+    return this.saveDraft(userId, dto, 'developer');
+  }
+
+  async publishForDeveloper(userId: string, id: string) {
+    return this.publishOwned(userId, id, 'developer');
+  }
+
+  async listMineForDeveloper(
+    userId: string,
+    query: ListDeveloperPropertiesQueryDto,
+  ) {
+    const profileId = await readDeveloperProfileId(this.prisma, userId);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = agentListWhere(profileId, query, {
+      sellerType: PropertySellerType.DEVELOPER,
+      developerProfileId: profileId,
+      ...(query.projectId ? { projectId: query.projectId } : {}),
+    });
+    const [items, total] = await Promise.all([
+      this.prisma.property.findMany({
+        where,
+        orderBy: agentListOrder(query.sort),
+        skip: (page - 1) * limit,
+        take: limit,
+        select: { ...managedSelect, images: listCoverSelect },
+      }),
+      this.prisma.property.count({ where }),
+    ]);
+
+    return {
+      items: items.map(({ images, ...item }) => ({
+        ...presentManaged(item),
+        coverImageUrl: developerOwnedFileUrl(images[0]?.fileId),
+      })),
+      page,
+      limit,
+      total,
+    };
+  }
+
+  async developerPortfolioSummary(userId: string) {
+    const profileId = await readDeveloperProfileId(this.prisma, userId);
+    const owned = {
+      sellerType: PropertySellerType.DEVELOPER,
+      developerProfileId: profileId,
+      deletedAt: null,
+    };
+    const [total, publiclyVisible, inactive, sold, rented, blocked, draft] =
+      await Promise.all([
+        this.prisma.property.count({ where: owned }),
+        this.prisma.property.count({
+          where: { AND: [owned, publicPropertyWhere] },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.INACTIVE },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.SOLD },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.RENTED },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, moderationStatus: ModerationStatus.BLOCKED },
+        }),
+        this.prisma.property.count({
+          where: { ...owned, status: PropertyStatus.DRAFT },
+        }),
+      ]);
+
+    return { total, publiclyVisible, inactive, sold, rented, blocked, draft };
+  }
+
+  async openOwnedDeveloperImage(userId: string, fileId: string) {
+    const profileId = await readDeveloperProfileId(this.prisma, userId);
+
+    return this.openOwnedImage({
+      fileId,
+      property: {
+        deletedAt: null,
+        sellerType: PropertySellerType.DEVELOPER,
+        developerProfileId: profileId,
+      },
+    });
+  }
+
+  async getMineForDeveloper(userId: string, id: string) {
+    const profileId = await readDeveloperProfileId(this.prisma, userId);
+    const property = await this.prisma.property.findFirst({
+      where: {
+        id,
+        sellerType: PropertySellerType.DEVELOPER,
+        developerProfileId: profileId,
+        deletedAt: null,
+      },
+      select: { ...managedSelect, images: gallerySelect },
+    });
+
+    if (!property) {
+      throw new NotFoundException('Property not found');
+    }
+
+    return {
+      ...presentManaged(property),
+      images: property.images.map((image) => ({
+        id: image.id,
+        url: publicFileUrl(image.fileId)!,
+        sortOrder: image.sortOrder,
+        isCover: image.isCover,
+      })),
+    };
+  }
+
+  async updateForDeveloper(userId: string, id: string, dto: UpdatePropertyDto) {
+    return this.patchOwned(
+      userId,
+      id,
+      dto,
+      async (tx) => {
+        const profileId = await lockActiveDeveloper(tx, userId);
+        assertOwnedDeveloperProperty(
+          await this.lockProperty(tx, id),
+          profileId,
+        );
+
+        return profileId;
+      },
+      'developer',
+    );
+  }
+
+  async changeStatusForDeveloper(
+    userId: string,
+    id: string,
+    status: PropertyStatus,
+  ) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const profileId = await lockActiveDeveloper(tx, userId);
+      const current = assertOwnedDeveloperProperty(
+        await this.lockProperty(tx, id),
+        profileId,
+      );
+
+      if (!canTransition(current.status, status)) {
+        throw new ConflictException('Invalid status transition');
+      }
+
+      if (status === PropertyStatus.ACTIVE) {
+        await this.assertReadyToActivate(tx, id);
+      }
+
+      return tx.property.update({
+        where: { id },
+        data: { status },
+        select: managedSelect,
+      });
+    });
+
+    this.logger.log(
+      `developer property status propertyId=${id} userId=${userId} status=${status}`,
+    );
+
+    return presentManaged(updated);
+  }
+
+  async removeMineForDeveloper(userId: string, id: string) {
+    const deleted = await this.prisma.$transaction(async (tx) => {
+      const profileId = await lockActiveDeveloper(tx, userId);
+      assertOwnedDeveloperProperty(await this.lockProperty(tx, id), profileId);
+
+      return tx.property.update({
+        where: { id },
+        data: { deletedAt: new Date() },
+        select: { id: true, deletedAt: true },
+      });
+    });
+
+    this.logger.log(
+      `developer property deleted propertyId=${id} userId=${userId}`,
+    );
+
+    return deleted;
+  }
+
+  async listPublicForDeveloper(
+    slug: string,
+    query: ListPublicPropertiesQueryDto,
+    userId?: string,
+  ) {
+    const profile = await this.prisma.developerProfile.findFirst({
+      where: { slug, isActive: true, user: { isActive: true } },
+      select: { id: true },
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Developer profile not found');
+    }
+
+    return this.listPublic(query, { userId, developerProfileId: profile.id });
+  }
+
   async listPublic(
     query: ListPublicPropertiesQueryDto,
-    scope: { userId?: string; agentProfileId?: string } = {},
+    scope: {
+      userId?: string;
+      agentProfileId?: string;
+      developerProfileId?: string;
+      projectId?: string;
+    } = {},
   ) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
@@ -576,6 +865,11 @@ export class PropertiesService {
     const where = {
       ...publicPropertyWhere,
       ...(scope.agentProfileId ? { agentProfileId: scope.agentProfileId } : {}),
+      ...(scope.developerProfileId
+        ? { developerProfileId: scope.developerProfileId }
+        : {}),
+      ...(scope.projectId ? { projectId: scope.projectId } : {}),
+      ...sellerFilterWhere(query.sellerType),
       ...(title
         ? { title: { contains: title, mode: 'insensitive' as const } }
         : {}),
@@ -764,6 +1058,8 @@ export class PropertiesService {
               lastName: true,
             },
           },
+          developerProfile: { select: adminDeveloperSelect },
+          project: { select: { id: true, name: true, deletedAt: true } },
         },
       }),
       this.prisma.property.count({ where }),
@@ -821,6 +1117,8 @@ export class PropertiesService {
             isActive: true,
           },
         },
+        developerProfile: { select: adminDeveloperSelect },
+        project: { select: { id: true, name: true, deletedAt: true } },
       },
     });
 
@@ -1018,6 +1316,9 @@ export class PropertiesService {
             ...(current.agentProfileId
               ? { agentProfileId: current.agentProfileId }
               : {}),
+            ...(current.developerProfileId
+              ? { developerProfileId: current.developerProfileId }
+              : {}),
           },
         });
       }
@@ -1076,8 +1377,9 @@ export class PropertiesService {
   private async saveDraft(
     userId: string,
     dto: SavePropertyDraftDto,
-    kind: 'agent' | 'individual',
+    kind: OwnerKind,
   ) {
+    assertProjectUsage(kind, dto.projectId);
     const data = draftColumns(dto);
     const saved = await this.prisma.$transaction(async (tx) => {
       const owner =
@@ -1085,18 +1387,42 @@ export class PropertiesService {
           ? {
               agentProfileId: await this.lockProfile(tx, userId),
               ownerUserId: null,
+              developerProfileId: null,
             }
-          : { agentProfileId: null, ownerUserId: userId };
+          : kind === 'developer'
+            ? {
+                agentProfileId: null,
+                ownerUserId: null,
+                developerProfileId: await lockActiveDeveloper(tx, userId),
+              }
+            : {
+                agentProfileId: null,
+                ownerUserId: userId,
+                developerProfileId: null,
+              };
       if (kind === 'individual') await this.lockIndividualUser(tx, userId);
       await this.applyDraftLocation(tx, data, dto);
+
+      if (kind === 'developer' && dto.projectId !== undefined) {
+        data.projectId = await this.ownedProjectId(
+          tx,
+          owner.developerProfileId!,
+          dto.projectId,
+        );
+      }
+
+      const ownerWhere =
+        kind === 'agent'
+          ? { agentProfileId: owner.agentProfileId }
+          : kind === 'developer'
+            ? { developerProfileId: owner.developerProfileId }
+            : { ownerUserId: userId };
       const existing = dto.clientRequestId
         ? await tx.property.findFirst({
             where: {
               clientRequestId: dto.clientRequestId,
               deletedAt: null,
-              ...(kind === 'agent'
-                ? { agentProfileId: owner.agentProfileId }
-                : { ownerUserId: userId }),
+              ...ownerWhere,
             },
             select: { id: true, status: true },
           })
@@ -1108,6 +1434,50 @@ export class PropertiesService {
           select: managedSelect,
         });
       }
+
+      // Drafts may hold an incomplete structured address; completeness is
+      // checked on publish.
+      const stored = existing
+        ? await tx.property.findUniqueOrThrow({
+            where: { id: existing.id },
+            select: {
+              ...structuredAddressSelect,
+              cityId: true,
+              districtId: true,
+              neighborhoodId: true,
+              propertyType: true,
+              inSite: true,
+              projectId: true,
+              latitude: true,
+              longitude: true,
+            },
+          })
+        : null;
+      const nextProjectId =
+        data.projectId !== undefined
+          ? (data.projectId as string | null)
+          : (stored?.projectId ?? null);
+      const addressData = await resolveStructuredAddress(tx, {
+        target: 'property',
+        current: stored,
+        input: pickStructuredInput('property', dto),
+        addressGiven: dto.address !== undefined,
+        location: {
+          cityId: dto.cityId ?? stored?.cityId ?? null,
+          districtId: dto.districtId ?? stored?.districtId ?? null,
+          neighborhoodId: dto.neighborhoodId ?? stored?.neighborhoodId ?? null,
+        },
+        contextChanged: true,
+        propertyType: dto.propertyType ?? stored?.propertyType ?? null,
+        inSite: dto.inSite ?? stored?.inSite ?? false,
+        projectBlockCount: await projectBlockCount(tx, nextProjectId),
+        requireComplete: false,
+      });
+      if (addressData) Object.assign(data, addressData);
+      Object.assign(
+        data,
+        await locationAfterAddressChange(tx, data, stored, addressData),
+      );
 
       if (existing) {
         return tx.property.update({
@@ -1124,9 +1494,12 @@ export class PropertiesService {
             sellerType:
               kind === 'agent'
                 ? PropertySellerType.AGENT
-                : PropertySellerType.INDIVIDUAL,
+                : kind === 'developer'
+                  ? PropertySellerType.DEVELOPER
+                  : PropertySellerType.INDIVIDUAL,
             ownerUserId: owner.ownerUserId,
             agentProfileId: owner.agentProfileId,
+            developerProfileId: owner.developerProfileId,
             status: PropertyStatus.DRAFT,
             currency: Currency.TRY,
             clientRequestId: dto.clientRequestId ?? null,
@@ -1139,9 +1512,7 @@ export class PropertiesService {
           where: {
             clientRequestId: dto.clientRequestId,
             deletedAt: null,
-            ...(kind === 'agent'
-              ? { agentProfileId: owner.agentProfileId }
-              : { ownerUserId: userId }),
+            ...ownerWhere,
           },
           select: managedSelect,
         });
@@ -1156,15 +1527,58 @@ export class PropertiesService {
     return presentManaged(saved);
   }
 
-  private async publishOwned(
-    userId: string,
+  updateLocationForDeveloper(
+    user: AuthUser,
     id: string,
-    kind: 'agent' | 'individual',
+    dto: UpdateLocationDto,
   ) {
+    return this.confirmLocation(user, id, dto, async (tx) => {
+      const profileId = await lockActiveDeveloper(tx, user.id);
+      assertOwnedDeveloperProperty(await this.lockProperty(tx, id), profileId);
+    });
+  }
+
+  // Location confirmation (candidate or manual pin). Provider calls run
+  // before the transaction; inside it the row is locked, ownership and the
+  // address fingerprint are re-checked, and address + location are written
+  // in one update.
+  private async confirmLocation(
+    user: AuthUser,
+    id: string,
+    dto: UpdateLocationDto,
+    authorize: (tx: Tx) => Promise<void>,
+  ) {
+    const prepared = await this.location.prepareConfirmation(
+      user,
+      'property',
+      id,
+      dto,
+    );
+    const check = await this.prisma.$transaction(async (tx) => {
+      await authorize(tx);
+      return this.location.applyConfirmation(tx, 'property', id, dto, prepared);
+    });
+    const row = await this.prisma.property.findUniqueOrThrow({
+      where: { id },
+      select: managedSelect,
+    });
+    this.logger.log(
+      `property location confirmed propertyId=${id} userId=${user.id}`,
+    );
+    return { ...presentManaged(row), locationCheck: check };
+  }
+
+  private async publishOwned(userId: string, id: string, kind: OwnerKind) {
     const published = await this.prisma.$transaction(async (tx) => {
       if (kind === 'agent') {
         const profileId = await this.lockProfile(tx, userId);
         this.assertOwner(await this.lockProperty(tx, id), profileId);
+      } else if (kind === 'developer') {
+        const profileId = await lockActiveDeveloper(tx, userId);
+        assertOwnedDeveloperProperty(
+          await this.lockProperty(tx, id),
+          profileId,
+        );
       } else {
         await this.lockIndividualUser(tx, userId);
         this.assertIndividualOwner(
@@ -1222,6 +1636,12 @@ export class PropertiesService {
         districtId: true,
         neighborhoodId: true,
         address: true,
+        inSite: true,
+        projectId: true,
+        ...structuredAddressSelect,
+        ...locationStateSelect,
+        latitude: true,
+        longitude: true,
       },
     });
 
@@ -1238,7 +1658,12 @@ export class PropertiesService {
       where: { propertyId: id, deletedAt: null },
       select: { isCover: true },
     });
-    assertPublishable(row, images);
+    const { projectId, ...publishRow } = row;
+    assertPublishable({ ...publishRow, structured: row }, images, {
+      projectBlockCount: await projectBlockCount(tx, projectId),
+    });
+    // Strict mode (Paket 2): a confirmed location for the current address.
+    assertLocationPublishable(row);
   }
 
   private async applyDraftLocation(
@@ -1265,9 +1690,11 @@ export class PropertiesService {
     userId: string,
     id: string,
     dto: UpdatePropertyDto,
-    authorize: (tx: Tx) => Promise<void>,
+    authorize: (tx: Tx) => Promise<string | void>,
+    kind: OwnerKind = 'agent',
   ) {
-    const data = buildPatch(dto);
+    assertProjectUsage(kind, dto.projectId);
+    const data: Prisma.PropertyUncheckedUpdateInput = buildPatch(dto);
     const locationIds = [dto.cityId, dto.districtId, dto.neighborhoodId];
     const providedLocations = locationIds.filter(
       (value) => value !== undefined,
@@ -1277,12 +1704,27 @@ export class PropertiesService {
       throw new BadRequestException('Location fields must be updated together');
     }
 
-    if (Object.keys(data).length === 0 && providedLocations.length === 0) {
+    const structuredInput = pickStructuredInput('property', dto);
+
+    if (
+      Object.keys(data).length === 0 &&
+      providedLocations.length === 0 &&
+      dto.projectId === undefined &&
+      Object.keys(structuredInput).length === 0
+    ) {
       throw new BadRequestException('No fields to update');
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      await authorize(tx);
+      const ownerProfileId = await authorize(tx);
+
+      if (kind === 'developer' && dto.projectId !== undefined) {
+        data.projectId = await this.ownedProjectId(
+          tx,
+          ownerProfileId as string,
+          dto.projectId,
+        );
+      }
 
       if (dto.cityId && dto.districtId && dto.neighborhoodId) {
         await assertLocation(
@@ -1305,9 +1747,58 @@ export class PropertiesService {
           netAreaM2: true,
           floor: true,
           totalFloors: true,
+          status: true,
+          inSite: true,
+          projectId: true,
+          cityId: true,
+          districtId: true,
+          neighborhoodId: true,
+          latitude: true,
+          longitude: true,
+          ...structuredAddressSelect,
         },
       });
       const nextType = data.propertyType ?? current.propertyType;
+      const nextProjectId =
+        data.projectId !== undefined
+          ? (data.projectId as string | null)
+          : current.projectId;
+      // Only address-relevant changes recompute address/fingerprint; a
+      // price or description PATCH leaves them as they are.
+      const addressData = await resolveStructuredAddress(tx, {
+        target: 'property',
+        current,
+        input: structuredInput,
+        addressGiven: dto.address !== undefined,
+        location: {
+          cityId: dto.cityId ?? current.cityId,
+          districtId: dto.districtId ?? current.districtId,
+          neighborhoodId: dto.neighborhoodId ?? current.neighborhoodId,
+        },
+        contextChanged:
+          providedLocations.length > 0 ||
+          dto.propertyType !== undefined ||
+          dto.inSite !== undefined ||
+          dto.projectId !== undefined,
+        propertyType: nextType as PropertyType | null,
+        inSite: dto.inSite ?? current.inSite,
+        projectBlockCount: await projectBlockCount(tx, nextProjectId),
+        requireComplete: current.status !== PropertyStatus.DRAFT,
+      });
+      if (addressData) Object.assign(data, addressData);
+      assertPublishedAddressUnchanged(
+        current.status === PropertyStatus.ACTIVE,
+        current.addressKind
+          ? !!addressData &&
+              addressData.addressFingerprint !== current.addressFingerprint
+          : !!addressData ||
+              dto.address !== undefined ||
+              providedLocations.length > 0,
+      );
+      Object.assign(
+        data,
+        await locationAfterAddressChange(tx, data, current, addressData),
+      );
 
       if (nextType === PropertyType.LAND) {
         Object.assign(data, landRecord);
@@ -1654,6 +2145,7 @@ export class PropertiesService {
         sellerType: string;
         ownerUserId: string | null;
         agentProfileId: string | null;
+        developerProfileId: string | null;
         deletedAt: Date | null;
       }>
     >`
@@ -1663,6 +2155,7 @@ export class PropertiesService {
              "sellerType"::text AS "sellerType",
              "ownerUserId",
              "agentProfileId",
+             "developerProfileId",
              "deletedAt"
       FROM properties
       WHERE id = ${id}::uuid
@@ -1682,6 +2175,29 @@ export class PropertiesService {
     profileId: string,
   ) {
     return assertOwnedAgentProperty(row, profileId);
+  }
+
+  // A developer listing may only point at a live project of the same profile.
+  // The composite foreign key enforces the same rule in the database.
+  private async ownedProjectId(
+    tx: Tx,
+    developerProfileId: string,
+    projectId: string | null,
+  ) {
+    if (projectId === null) {
+      return null;
+    }
+
+    const project = await tx.project.findFirst({
+      where: { id: projectId, developerProfileId, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (!project) {
+      throw new NotFoundException('Project not found');
+    }
+
+    return project.id;
   }
 
   private async favoriteIds(userId: string | undefined, propertyIds: string[]) {
@@ -1725,6 +2241,56 @@ const landRecord = {
   heatingType: null,
   hasElevator: false,
 };
+
+const adminDeveloperSelect = {
+  id: true,
+  slug: true,
+  displayName: true,
+  profileType: true,
+  isActive: true,
+  user: {
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      role: true,
+      isActive: true,
+    },
+  },
+} as const;
+
+function assertProjectUsage(
+  kind: OwnerKind,
+  projectId: string | null | undefined,
+) {
+  if (kind !== 'developer' && projectId !== undefined) {
+    throw new BadRequestException(
+      'projectId is only used for developer listings',
+    );
+  }
+}
+
+function sellerFilterWhere(
+  filter: PublicSellerFilter | undefined,
+): Prisma.PropertyWhereInput {
+  if (filter === 'INDIVIDUAL') {
+    return { sellerType: PropertySellerType.INDIVIDUAL };
+  }
+
+  if (filter === 'AGENT') {
+    return { sellerType: PropertySellerType.AGENT };
+  }
+
+  if (filter === 'CONTRACTOR' || filter === 'CONSTRUCTION_COMPANY') {
+    return {
+      sellerType: PropertySellerType.DEVELOPER,
+      developerProfile: { profileType: filter },
+    };
+  }
+
+  return {};
+}
 
 function buildPatch(dto: UpdatePropertyDto) {
   return {
@@ -1804,45 +2370,54 @@ type Located = {
 };
 
 function presentManaged(
-  row: Located & {
-    id: string;
-    sellerType: string;
-    agentProfileId: string | null;
-    title: string | null;
-    description: string | null;
-    listingType: string | null;
-    propertyType: string | null;
-    status: string;
-    moderationStatus: string;
-    moderationReason: string | null;
-    moderatedAt: Date | null;
-    price: Prisma.Decimal | null;
-    currency: string;
-    grossAreaM2: Prisma.Decimal | null;
-    netAreaM2: Prisma.Decimal | null;
-    rooms: number | null;
-    livingRooms: number | null;
-    buildingAge: number | null;
-    floor: number | null;
-    totalFloors: number | null;
-    heatingType: string | null;
-    address: string | null;
-    latitude: Prisma.Decimal | null;
-    longitude: Prisma.Decimal | null;
-    isFurnished: boolean;
-    hasBalcony: boolean;
-    hasElevator: boolean;
-    hasParking: boolean;
-    inSite: boolean;
-    createdAt: Date;
-    updatedAt: Date;
-    deletedAt: Date | null;
-  },
+  row: Located &
+    StructuredAddressRow & {
+      id: string;
+      sellerType: string;
+      agentProfileId: string | null;
+      developerProfileId?: string | null;
+      projectId?: string | null;
+      title: string | null;
+      description: string | null;
+      listingType: string | null;
+      propertyType: string | null;
+      status: string;
+      moderationStatus: string;
+      moderationReason: string | null;
+      moderatedAt: Date | null;
+      price: Prisma.Decimal | null;
+      currency: string;
+      grossAreaM2: Prisma.Decimal | null;
+      netAreaM2: Prisma.Decimal | null;
+      rooms: number | null;
+      livingRooms: number | null;
+      buildingAge: number | null;
+      floor: number | null;
+      totalFloors: number | null;
+      heatingType: string | null;
+      address: string | null;
+      latitude: Prisma.Decimal | null;
+      longitude: Prisma.Decimal | null;
+      isFurnished: boolean;
+      hasBalcony: boolean;
+      hasElevator: boolean;
+      hasParking: boolean;
+      inSite: boolean;
+      createdAt: Date;
+      updatedAt: Date;
+      deletedAt: Date | null;
+    },
 ) {
   return {
     ...presentFields(row),
     sellerType: row.sellerType,
     agentProfileId: row.agentProfileId,
+    ...(row.sellerType === PropertySellerType.DEVELOPER
+      ? {
+          developerProfileId: row.developerProfileId ?? null,
+          projectId: row.projectId ?? null,
+        }
+      : {}),
     moderationStatus: row.moderationStatus,
     moderationReason: row.moderationReason,
     moderatedAt: row.moderatedAt,
@@ -1852,57 +2427,116 @@ function presentManaged(
 }
 
 function presentPublic(
-  row: Located & {
-    id: string;
-    sellerType: PropertySellerType;
-    title: string | null;
-    description: string | null;
-    listingType: string | null;
-    propertyType: string | null;
-    status: string;
-    price: Prisma.Decimal | null;
-    currency: string;
-    grossAreaM2: Prisma.Decimal | null;
-    netAreaM2: Prisma.Decimal | null;
-    rooms: number | null;
-    livingRooms: number | null;
-    buildingAge: number | null;
-    floor: number | null;
-    totalFloors: number | null;
-    heatingType: string | null;
-    address: string | null;
-    latitude: Prisma.Decimal | null;
-    longitude: Prisma.Decimal | null;
-    isFurnished: boolean;
-    hasBalcony: boolean;
-    hasElevator: boolean;
-    hasParking: boolean;
-    inSite: boolean;
-    createdAt: Date;
-    images?: Array<{
-      id?: string;
-      sortOrder?: number;
-      isCover?: boolean;
-      fileId: string;
-    }>;
-    agentProfile: {
-      slug: string;
-      companyName: string;
-      phone: string;
-      logoFileId: string | null;
-    } | null;
-  },
+  row: Located &
+    StructuredAddressRow & {
+      id: string;
+      sellerType: PropertySellerType;
+      title: string | null;
+      description: string | null;
+      listingType: string | null;
+      propertyType: string | null;
+      status: string;
+      price: Prisma.Decimal | null;
+      currency: string;
+      grossAreaM2: Prisma.Decimal | null;
+      netAreaM2: Prisma.Decimal | null;
+      rooms: number | null;
+      livingRooms: number | null;
+      buildingAge: number | null;
+      floor: number | null;
+      totalFloors: number | null;
+      heatingType: string | null;
+      address: string | null;
+      latitude: Prisma.Decimal | null;
+      longitude: Prisma.Decimal | null;
+      isFurnished: boolean;
+      hasBalcony: boolean;
+      hasElevator: boolean;
+      hasParking: boolean;
+      inSite: boolean;
+      createdAt: Date;
+      images?: Array<{
+        id?: string;
+        sortOrder?: number;
+        isCover?: boolean;
+        fileId: string;
+      }>;
+      agentProfile: {
+        slug: string;
+        companyName: string;
+        phone: string;
+        logoFileId: string | null;
+      } | null;
+      developerProfile?: {
+        slug: string;
+        displayName: string;
+        profileType: string;
+        phone: string;
+        logoFileId: string | null;
+      } | null;
+      project?: {
+        id: string;
+        name: string | null;
+        status: string;
+        moderationStatus: string;
+        deletedAt: Date | null;
+        developerProfile: {
+          isActive: boolean;
+          user: { isActive: boolean };
+        };
+      } | null;
+    },
   detail: boolean,
   isFavorite: boolean,
 ) {
   const images = row.images ?? [];
   const cover = images.find((image) => image.isCover) ?? images[0];
+
+  if (row.sellerType === PropertySellerType.DEVELOPER && row.developerProfile) {
+    const developer = row.developerProfile;
+
+    return {
+      ...presentFields(row, 'public'),
+      sellerType: PropertySellerType.DEVELOPER,
+      sellerProfileType: developer.profileType,
+      sellerName: developer.displayName,
+      coverImageUrl: publicFileUrl(cover?.fileId),
+      isFavorite,
+      ...(detail
+        ? {
+            sellerDisplayName: developer.displayName,
+            images: images.map((image) => ({
+              id: image.id,
+              url: publicFileUrl(image.fileId),
+              sortOrder: image.sortOrder,
+              isCover: image.isCover,
+            })),
+          }
+        : {}),
+      agent: null,
+      developer: detail
+        ? {
+            slug: developer.slug,
+            displayName: developer.displayName,
+            profileType: developer.profileType,
+            phone: developer.phone,
+            logoUrl: publicFileUrl(developer.logoFileId),
+          }
+        : {
+            slug: developer.slug,
+            displayName: developer.displayName,
+            profileType: developer.profileType,
+          },
+      project: publicProjectSummary(row.project ?? null),
+    };
+  }
+
   const individual =
     row.sellerType === PropertySellerType.INDIVIDUAL || !row.agentProfile;
   const agent = row.agentProfile;
 
   return {
-    ...presentFields(row),
+    ...presentFields(row, 'public'),
     sellerType: individual
       ? PropertySellerType.INDIVIDUAL
       : PropertySellerType.AGENT,
@@ -1939,69 +2573,90 @@ function presentPublic(
 }
 
 function presentAdmin(
-  row: Located & {
-    id: string;
-    sellerType: string;
-    agentProfileId: string | null;
-    title: string | null;
-    description: string | null;
-    listingType: string | null;
-    propertyType: string | null;
-    status: string;
-    moderationStatus: string;
-    moderationReason: string | null;
-    moderatedAt: Date | null;
-    moderatedById: string | null;
-    price: Prisma.Decimal | null;
-    currency: string;
-    grossAreaM2: Prisma.Decimal | null;
-    netAreaM2: Prisma.Decimal | null;
-    rooms: number | null;
-    livingRooms: number | null;
-    buildingAge: number | null;
-    floor: number | null;
-    totalFloors: number | null;
-    heatingType: string | null;
-    address: string | null;
-    latitude: Prisma.Decimal | null;
-    longitude: Prisma.Decimal | null;
-    isFurnished: boolean;
-    hasBalcony: boolean;
-    hasElevator: boolean;
-    hasParking: boolean;
-    inSite: boolean;
-    createdAt: Date;
-    updatedAt: Date;
-    deletedAt: Date | null;
-    images?: Array<{ fileId: string; isCover?: boolean }>;
-    _count?: { images: number };
-    agentProfile: {
+  row: Located &
+    StructuredAddressRow & {
       id: string;
-      slug: string;
-      companyName: string;
-      isActive: boolean;
-      phone?: string;
-      email?: string;
-      city?: string;
-      district?: string;
-      user?: {
+      sellerType: string;
+      agentProfileId: string | null;
+      title: string | null;
+      description: string | null;
+      listingType: string | null;
+      propertyType: string | null;
+      status: string;
+      moderationStatus: string;
+      moderationReason: string | null;
+      moderatedAt: Date | null;
+      moderatedById: string | null;
+      price: Prisma.Decimal | null;
+      currency: string;
+      grossAreaM2: Prisma.Decimal | null;
+      netAreaM2: Prisma.Decimal | null;
+      rooms: number | null;
+      livingRooms: number | null;
+      buildingAge: number | null;
+      floor: number | null;
+      totalFloors: number | null;
+      heatingType: string | null;
+      address: string | null;
+      latitude: Prisma.Decimal | null;
+      longitude: Prisma.Decimal | null;
+      isFurnished: boolean;
+      hasBalcony: boolean;
+      hasElevator: boolean;
+      hasParking: boolean;
+      inSite: boolean;
+      createdAt: Date;
+      updatedAt: Date;
+      deletedAt: Date | null;
+      images?: Array<{ fileId: string; isCover?: boolean }>;
+      _count?: { images: number };
+      agentProfile: {
         id: string;
+        slug: string;
+        companyName: string;
+        isActive: boolean;
+        phone?: string;
+        email?: string;
+        city?: string;
+        district?: string;
+        user?: {
+          id: string;
+          email?: string | null;
+          firstName?: string | null;
+          lastName?: string | null;
+          role: string;
+          isActive: boolean;
+        };
+      } | null;
+      ownerUser: {
+        id: string;
+        role: string;
+        isActive: boolean;
         email?: string | null;
         firstName?: string | null;
         lastName?: string | null;
-        role: string;
+      } | null;
+      developerProfile?: {
+        id: string;
+        slug: string;
+        displayName: string;
+        profileType: string;
         isActive: boolean;
-      };
-    } | null;
-    ownerUser: {
-      id: string;
-      role: string;
-      isActive: boolean;
-      email?: string | null;
-      firstName?: string | null;
-      lastName?: string | null;
-    } | null;
-  },
+        user: {
+          id: string;
+          email: string;
+          firstName: string | null;
+          lastName: string | null;
+          role: string;
+          isActive: boolean;
+        };
+      } | null;
+      project?: {
+        id: string;
+        name: string | null;
+        deletedAt: Date | null;
+      } | null;
+    },
   detail: boolean,
 ) {
   const owner = row.ownerUser;
@@ -2021,8 +2676,15 @@ function presentAdmin(
             : null,
         }
       : null,
+    developerProfile: row.developerProfile
+      ? {
+          isActive: row.developerProfile.isActive,
+          user: { isActive: row.developerProfile.user.isActive },
+        }
+      : null,
   });
   const agent = row.agentProfile;
+  const developer = row.developerProfile;
 
   return {
     ...presentManaged(row),
@@ -2063,37 +2725,92 @@ function presentAdmin(
           ...(detail && owner.email ? { email: owner.email } : {}),
         }
       : null,
+    ...(developer
+      ? {
+          developer: {
+            id: developer.id,
+            slug: developer.slug,
+            displayName: developer.displayName,
+            profileType: developer.profileType,
+            isActive: developer.isActive,
+            user: {
+              id: developer.user.id,
+              role: developer.user.role,
+              isActive: developer.user.isActive,
+              firstName: developer.user.firstName,
+              lastName: developer.user.lastName,
+              ...(detail ? { email: developer.user.email } : {}),
+            },
+          },
+          project: row.project
+            ? {
+                id: row.project.id,
+                name: row.project.name,
+                deleted: row.project.deletedAt !== null,
+              }
+            : null,
+        }
+      : {}),
   };
 }
 
-function presentFields(
-  row: Located & {
+// Shown on a public developer listing only while the linked project itself is
+// publicly visible.
+function publicProjectSummary(
+  project: {
     id: string;
-    title: string | null;
-    description: string | null;
-    listingType: string | null;
-    propertyType: string | null;
+    name: string | null;
     status: string;
-    price: Prisma.Decimal | null;
-    currency: string;
-    grossAreaM2: Prisma.Decimal | null;
-    netAreaM2: Prisma.Decimal | null;
-    rooms: number | null;
-    livingRooms: number | null;
-    buildingAge: number | null;
-    floor: number | null;
-    totalFloors: number | null;
-    heatingType: string | null;
-    address: string | null;
-    latitude: Prisma.Decimal | null;
-    longitude: Prisma.Decimal | null;
-    isFurnished: boolean;
-    hasBalcony: boolean;
-    hasElevator: boolean;
-    hasParking: boolean;
-    inSite: boolean;
-    createdAt: Date;
-  },
+    moderationStatus: string;
+    deletedAt: Date | null;
+    developerProfile: { isActive: boolean; user: { isActive: boolean } };
+  } | null,
+) {
+  if (
+    !project ||
+    project.deletedAt !== null ||
+    project.status !== 'ACTIVE' ||
+    project.moderationStatus !== ModerationStatus.ALLOWED ||
+    !project.developerProfile.isActive ||
+    !project.developerProfile.user.isActive
+  ) {
+    return null;
+  }
+
+  return { id: project.id, name: project.name };
+}
+
+function presentFields(
+  row: Located &
+    StructuredAddressRow &
+    LocationStateRow & {
+      id: string;
+      title: string | null;
+      description: string | null;
+      listingType: string | null;
+      propertyType: string | null;
+      status: string;
+      price: Prisma.Decimal | null;
+      currency: string;
+      grossAreaM2: Prisma.Decimal | null;
+      netAreaM2: Prisma.Decimal | null;
+      rooms: number | null;
+      livingRooms: number | null;
+      buildingAge: number | null;
+      floor: number | null;
+      totalFloors: number | null;
+      heatingType: string | null;
+      address: string | null;
+      latitude: Prisma.Decimal | null;
+      longitude: Prisma.Decimal | null;
+      isFurnished: boolean;
+      hasBalcony: boolean;
+      hasElevator: boolean;
+      hasParking: boolean;
+      inSite: boolean;
+      createdAt: Date;
+    },
+  audience: 'owner' | 'public' = 'owner',
 ) {
   return {
     id: row.id,
@@ -2119,8 +2836,14 @@ function presentFields(
     district: row.district?.name ?? null,
     neighborhood: row.neighborhood?.name ?? null,
     address: row.address,
-    latitude: formatCoordinate(row.latitude),
-    longitude: formatCoordinate(row.longitude),
+    ...presentStructuredAddress(row, audience),
+    ...(audience === 'public'
+      ? publicCoordinates(row)
+      : {
+          latitude: formatCoordinate(row.latitude),
+          longitude: formatCoordinate(row.longitude),
+          ...presentLocationState(row),
+        }),
     isFurnished: row.isFurnished,
     hasBalcony: row.hasBalcony,
     hasElevator: row.hasElevator,
@@ -2130,24 +2853,49 @@ function presentFields(
   };
 }
 
+// Hierarchy + catalog membership (test/hand-made location rows are refused).
 async function assertLocation(
   tx: Tx,
   cityId: string,
   districtId: string,
   neighborhoodId: string,
 ) {
-  const neighborhood = await tx.neighborhood.findUnique({
-    where: { id: neighborhoodId },
-    select: { districtId: true, district: { select: { cityId: true } } },
-  });
+  await assertCatalogLocation(tx, cityId, districtId, neighborhoodId);
+}
 
-  if (
-    !neighborhood ||
-    neighborhood.districtId !== districtId ||
-    neighborhood.district.cityId !== cityId
-  ) {
-    throw new BadRequestException('Invalid location');
-  }
+// Coordinates and confirmation after a draft save / PATCH. When the
+// fingerprint of a structured address changes, the confirmation and the old
+// point go (unless the same request sends new coordinates, which stay
+// unconfirmed). Direct coordinate writes are validated and never confirmed.
+async function locationAfterAddressChange(
+  tx: Tx,
+  data: Prisma.PropertyUncheckedUpdateInput,
+  current: {
+    addressKind: AddressKind | null;
+    addressFingerprint: string | null;
+    latitude: Prisma.Decimal | null;
+    longitude: Prisma.Decimal | null;
+  } | null,
+  addressData: Record<string, unknown> | null,
+) {
+  const coordinates = await assertDirectCoordinates(tx, data, current);
+  const fingerprintChanged =
+    !!current?.addressKind &&
+    !!addressData &&
+    addressData.addressFingerprint !== current.addressFingerprint;
+  if (!fingerprintChanged) return coordinates;
+  return resetLocationData(
+    data.latitude === undefined && data.longitude === undefined,
+  );
+}
+
+async function projectBlockCount(tx: Tx, projectId: string | null) {
+  if (!projectId) return null;
+  const project = await tx.project.findUnique({
+    where: { id: projectId },
+    select: { blockCount: true },
+  });
+  return project?.blockCount ?? null;
 }
 
 function isUniqueViolation(error: unknown) {
