@@ -51,6 +51,15 @@ services:
       AUTH_RATE_TTL_MS: ${AUTH_RATE_TTL_MS:-60000}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
       STORAGE_LOCAL_ROOT: /app/storage
+      # Backend geocoding (Paket 1). Optional: without a key geocoding answers
+      # GEOCODING_UNAVAILABLE and manual pins still work. Never the tile key.
+      GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}
+      GEOCODING_CACHE_ENABLED: ${GEOCODING_CACHE_ENABLED:-false}
+      GEOCODING_BACKEND_DAILY_CREDITS: ${GEOCODING_BACKEND_DAILY_CREDITS:-1500}
+      # strict since Paket 2: structured address + confirmed location to publish.
+      LOCATION_PUBLISH_MODE: ${LOCATION_PUBLISH_MODE:-strict}
+      # Provider coordinates are stored only when enabled (terms unclear).
+      GEOCODING_RESULT_STORAGE: ${GEOCODING_RESULT_STORAGE:-disabled}
     volumes:
       - storage_data:/app/storage
     depends_on:
@@ -76,6 +85,9 @@ services:
       args:
         VITE_DATA_MODE: api
         VITE_API_BASE_URL: /api/v1
+        # Browser map tile key (visible in the bundle by design; restrict it
+        # to the site origin in the Geoapify panel). Never the backend key.
+        VITE_GEOAPIFY_TILE_KEY: ${VITE_GEOAPIFY_TILE_KEY:-}
     restart: unless-stopped
     ports:
       - '3002:3000'

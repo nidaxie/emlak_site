@@ -7,6 +7,12 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PrismaService } from '../src/database/prisma/prisma.service';
 import { Role } from '../src/generated/prisma/enums';
+import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import {
+  confirmTestLocation,
+  TEST_PARCEL_ADDRESS,
+  TEST_STRUCTURED_ADDRESS,
+} from './strict-location';
 
 const password = 'password123';
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
@@ -117,13 +123,21 @@ describe('Public web backend (e2e)', () => {
     sequence += 1;
     const stamp = `${Date.now()} ${sequence}`;
     const city = await prisma.city.create({
-      data: { name: `Phase6 ${stamp}` },
+      data: { name: `Phase6 ${stamp}`, sourceId: TEST_CATALOG_SOURCE_ID },
     });
     const district = await prisma.district.create({
-      data: { cityId: city.id, name: 'Merkez' },
+      data: {
+        cityId: city.id,
+        name: 'Merkez',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const neighborhood = await prisma.neighborhood.create({
-      data: { districtId: district.id, name: 'Bir' },
+      data: {
+        districtId: district.id,
+        name: 'Bir',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
 
     return {
@@ -152,13 +166,12 @@ describe('Public web backend (e2e)', () => {
         netAreaM2: 80,
         rooms: 3,
         livingRooms: 1,
-        address: 'Deneme adresi 1',
-        latitude: 37.87,
-        longitude: 32.49,
+        ...TEST_STRUCTURED_ADDRESS,
         cityId: location.cityId,
         districtId: location.districtId,
         neighborhoodId: location.neighborhoodId,
         ...extra,
+        ...(extra.propertyType === 'LAND' ? TEST_PARCEL_ADDRESS : {}),
       });
     expect(created.status).toBe(201);
     const id = text(record(created.body).id);
@@ -170,6 +183,16 @@ describe('Public web backend (e2e)', () => {
         contentType: 'image/jpeg',
       });
     expect(image.status).toBe(201);
+    await confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/properties',
+      id,
+      token,
+      {
+        point: { latitude: 37.87, longitude: 32.49 },
+      },
+    );
     const published = await http()
       .post(`/api/v1/properties/${id}/publish`)
       .set('Authorization', `Bearer ${token}`);

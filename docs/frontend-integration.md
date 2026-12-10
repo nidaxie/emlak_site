@@ -1132,6 +1132,10 @@ orijinal isteği bir kez tekrarla
 
 Refresh de 401 dönerse döngüye girilmez. Access token bellekten silinir ve kullanıcı logged-out kabul edilir. Aynı anda birden fazla 401, tek bir refresh çağrısını beklemelidir.
 
+Rol ve hesap durumu her istekte veritabanından okunur: başvuru onayıyla verilen rol mevcut access token ile hemen
+geçerli olur; hesabın pasife alınması `tokenVersion`'ı artırdığı için eski access/refresh token'lar 401 alır.
+Frontend rol değişince `/auth/refresh` ile oturumu tazeler ve önbelleği temizler.
+
 # 15. Route mapping önerisi
 
 Bu path'ler backend route'u değildir.
@@ -1150,13 +1154,42 @@ Frontend                          Backend
                                   city, district, neighborhood, minPrice,
                                   maxPrice, rooms, livingRooms, minArea,
                                   maxArea, sort, page
-/favoriler                        GET /favorites
+/favoriler                        GET /favorites (İlanlar sekmesi), ?tab=projeler → GET /favorites/projects
+/konut-projeleri                  GET /projects (q→search, city, district, neighborhood, projectType,
+                                  constructionStatus, developerType, rooms, minPrice, maxPrice,
+                                  amenities, sort, page URL'de)
+/konut-projesi/:id                GET /projects/:id, GET /projects/:id/properties, POST/DELETE /favorites/projects/:id
+/muteahhitler-insaat-firmalari    GET /developers (q→search, type→profileType, city, district, sort, page)
+/profesyonel/:slug                GET /developers/:slug, /showcase, /projects, /properties
+                                  (?tab=vitrin|projeler|ilanlar|hakkinda; geçersiz sekme vitrine döner)
 /giris                            POST /auth/login
 /kayit                            POST /auth/register
-/emlakci-basvuru                  /agent-applications...
+/profesyonel-basvuru              /professional-applications/me (+ /documents, /submit, /revise, DELETE /me)
+/emlakci-basvuru                  /profesyonel-basvuru adresine yönlenir (eski bağlantı)
+/proje-paneli                     GET /projects/me/summary, /developer-properties/me/summary, /developers/me
+/proje-paneli/projeler            GET /projects/me (tab, search, construction, cityId, districtId, sort, page URL'de)
+/proje-paneli/projeler/yeni       POST /projects (clientRequestId), unit-types, images, floor-plans, publish
+/proje-paneli/projeler/:id/duzenle  GET/PATCH /projects/:id, aynı alt kaynaklar, /status
+/proje-paneli/ilanlar[/yeni|/:id/duzenle]  /developer-properties... (isteğe bağlı projectId)
+/proje-paneli/profil              /developers/me, /logo, /cover, /showcase/properties, /showcase/projects
 /panel/ilanlar                    /properties/me ve ilan yönetim API'leri
 /admin/...                        /admin/...
 ```
+
+Navbar sırası: Ana Sayfa | İlanlar (açılır: Emlak İlanları `/ilanlar`, Konut Projeleri `/konut-projeleri`) |
+Profesyonel Kullanıcılar (açılır: Emlakçılar, Müteahhitler / İnşaat Firmaları) | Favoriler | İlan Ver | hesap menüsü.
+İki açılır menü aynı bileşeni kullanır; biri açılınca diğeri kapanır. Navbar'da başvuru bağlantısı yoktur;
+"Profesyonel Kullanıcı Başvurusu" yalnız footer'dadır ve `/profesyonel-basvuru` mevcut başvuru durumunu gösterir.
+Bütün panel sidebar'larının (Hesabım, Emlakçı Paneli, Proje Paneli, Yönetim Paneli) en altında ortak
+`PanelSiteReturn` ("Siteye Dön" → `/`) bulunur; oturum korunur, kaydedilmemiş değişiklik uyarısı çalışır.
+
+Public sorgu anahtarları `['pub', <kullanıcı id | 'anon'>, ...]` biçimindedir; `isFavorite` hesaba özeldir
+ve çıkış / hesap değişiminde başka hesaba sızmaz. İlan veya proje değişikliğinden sonra `['pub']` geçersiz kılınır.
+
+Sayfalama `page` URL parametresiyle tutulur (favoriler dahil). Filtre, sıralama veya sekme değişince `page` silinir.
+Son sayfadan büyük bir `page` (eski bağlantı, silinen kayıt) public listelerde, favorilerde, Projelerim'de ve admin
+başvuru/profil/proje listelerinde son geçerli sayfaya yönlendirilir. Arama kutuları URL'yi yalnız kullanıcı yazdığında
+günceller; geri/ileri veya bağlantıyla gelen URL her zaman önceliklidir.
 
 # 16. SEO notları
 
@@ -1198,3 +1231,103 @@ Detay galerisi `images[].adminUrl` yerine `images[].fileId` ile aynı private uc
 Cache temizliği `queryClient.clear()` kullanmaz. Moderasyon ve silme `admin-properties`, `admin-property-summary`, `admin-property`, kullanıcı, emlakçı, public ilan, favori, owner ve audit anahtarlarını yeniler.
 
 FAZ 3.5.2 kapanışı izole ortamda doğrulandı. Bireysel ve profesyonel block/unblock, public 404, admin private blob, gerekçeli soft-delete, sayfa 2, URL filtrelerinin ilk liste isteği ve başarısız mutation sonrası sahte başarı olmaması geçti. Geliştirme veritabanı değişmedi. Hazards lint, eksik deprem tabloları ve guardsuz hazards ucu açık borçtur.
+
+# 13. FAZ 4B.1: Müteahhit, inşaat firması ve konut projeleri
+
+Uç noktalar `docs/api-endpoints.md` içindeki FAZ 4B.1 bölümlerindedir. Tipler `docs/frontend-types.ts` sonundaki FAZ 4B.1 bloğundadır.
+
+## 13.1 Roller ve başvuru
+
+- Yeni roller `CONTRACTOR` (müteahhit) ve `CONSTRUCTION_COMPANY` (inşaat firması). İkisi de `DeveloperProfile` sahibidir.
+- Başvuru tek akıştır: `applicationType` `AGENT`, `CONTRACTOR` veya `CONSTRUCTION_COMPANY`. Alan gönderilmezse `AGENT` sayılır; eski istemciler değişmeden çalışır.
+- Zorunlu belgeler: emlakçı için vergi levhası ve yetki belgesi; müteahhit için vergi levhası ve müteahhitlik yetki belgesi; inşaat firması için bunlara ek imza sirküleri.
+- Müteahhit başvurusunda `companyName` isteğe bağlıdır. Ekranda unvan yoksa yetkili ad soyad gösterilir.
+- Durumlar: `DRAFT` → `PENDING` → `APPROVED` / `REJECTED`. Yalnız `DRAFT` silinebilir.
+- Onay tek transaction içinde rolü değiştirir, profili oluşturur ve audit kaydı yazar.
+
+## 13.2 Profil
+
+- `GET/PATCH /developers/me`. Unvan, vergi numarası ve yetki belge numarası onaydan gelir ve kilitlidir.
+- Public profil `GET /developers/:slug`. Profil veya hesap pasifse 404 döner.
+- İki vitrin vardır: ilan vitrini ve proje vitrini. Her biri en fazla 4 öğe alır.
+
+## 13.3 Konut projeleri
+
+- Proje taslak olarak yalnız adla açılır. Yayın için eksik alanlar 400 ve mesaj dizisiyle döner; ilan yayınlama ile aynı sözleşmedir.
+- Üç bağımsız durum: yayın (`status`), inşaat (`constructionStatus`) ve admin moderasyonu (`moderationStatus`).
+- Toplam konut, satıştaki konut ve fiyat aralığı konut tiplerinden türetilir; istemci yazmaz.
+- Galeri en fazla 20 görsel. Kat planı konut tipine bağlıdır.
+- Proje silinirse bağlı ilanlar silinmez, yalnız proje bağlantısı kalkar.
+
+## 13.4 İlanlar
+
+- Müteahhit ve firma ilanları `/developer-properties` altındadır ve mevcut ilan kurallarını kullanır. `sellerType` değeri `DEVELOPER` olur.
+- İlan kartında `developer` (`slug`, `displayName`, `profileType`) ve yalnız public projeler için `project` (`id`, `name`) alanları gelir.
+- Developer rolleri bireysel `İlan Ver` akışını kullanmaz. Panel ekranları FAZ 4B.2 kapsamındadır.
+
+## 13.5 Admin ekranları
+
+- `/admin/basvurular`: "Profesyonel İlan Başvuruları", `applicationType` filtresi.
+- `/admin/muteahhitler` ve `/admin/muteahhitler/:id`: liste, detay, gerekçeli askıya alma ve aktifleştirme.
+- `/admin/projeler` ve `/admin/projeler/:id`: liste, detay, gerekçeli yayın engeli, kaldırma ve soft delete.
+- Proje yayın engeli yalnız projeyi gizler. Projeye bağlı, kendi yayın koşullarını sağlayan normal ilan yayında
+  kalır; ilan detayındaki `project` alanı proje görünür olmayana kadar `null` döner. Proje silinince bağlı ilanlar
+  silinmez, `projectId` bağlantısı kaldırılır. Sahip, admin engelini kaldıramaz.
+- Proje formundan kaydedilmemiş değişiklikle ayrılırken açılan pencerede "Kaydet" başarılı olursa kullanıcı gitmek
+  istediği sayfaya devam eder; kayıt başarısızsa formda kalır.
+- Kullanıcı, ilan ve dashboard ekranlarında yeni rol ve satıcı filtreleri vardır. Audit ekranı yeni işlemleri etiketler.
+
+# 14. FAZ 5.2A: Yapılandırılmış adres altyapısı
+
+Bu fazda yalnız backend ve tipler değişti. Yeni adres formu ve harita FAZ 5.2B'dedir.
+
+- Lokasyon listeleri artık yalnız güvenilir katalogdan gelir: 81 il, 973 ilçe ve katalog mahalleleri. Eski test satırları listede görünmez.
+- `Neighborhood` yanıtı `settlementType`, `postalCode` ve `postalCodeStatus` taşır. Posta kodu bilinmiyorsa `null` gelir. Form posta kodunu önerebilir ama kullanıcı değiştirebilir. `ESTIMATED` ve `DERIVED` kodlar kesin gösterilmemelidir.
+- Köy kayıtları henüz yüklenmedi. `settlementType: 'VILLAGE'` ileride gelecektir.
+- İlan ve proje tiplerine `PropertyStructuredAddress` / `ProjectStructuredAddress` alanları opsiyonel olarak eklendi (`docs/frontend-types.ts`). Mevcut ekranlar değişmeden çalışır.
+- Yapılandırılmış kayıtta `address` alanını göndermeyin. Sunucu standart adresi üretir. Örnek: `Yazır Mahallesi, Örnek Sokak, Yuva Apartmanı, No: 24/B, 42050 Selçuklu/Konya`.
+- Arsa için `addressKind: 'PARCEL'` ile `cadastralBlock` ve `parcelNumber`, numarasız yapı için `addressKind: 'UNNUMBERED'` ile ada/parsel veya en az 10 karakterlik `addressNote` gönderin.
+- `400` yanıtları alan adını mesajda taşır (`Street is required`, `Ada is required`, `Site name is required`, `Block is required`). Proje `publicationProblems` listesi alan adlarını döner (`street`, `buildingNo`, `addressNote`...).
+
+
+# 15. Paket 1: Konum onayı (Paket 2 için sözleşme)
+
+Backend hazır; form ve harita Paket 2'de yapılacak. Uç noktalar ve hata kodları: `docs/api-endpoints.md` → "Paket 1". Tipler: `docs/frontend-types.ts` (`GeocodeSearchResponse`, `UpdateLocationRequest`, `LocationState` vb.).
+
+## 15.1 Önerilen akış
+
+1. Kullanıcı il → ilçe → mahalle seçer (`/locations`), yapılandırılmış adresi girer ve taslağı kaydeder (`POST`/`PATCH`). Yanıttaki `addressFingerprint` saklanır.
+2. `POST /geocoding/search { target, id }`. Adres henüz kaydedilmediyse değişiklik `address` ile gönderilebilir; hiçbir şey kaydedilmez.
+3. Sonuç:
+   - `MATCHED`: tek bina adayı. Harita adayda açılır, kullanıcı "Konum doğru" der → `PUT …/:id/location { addressFingerprint, candidateId }`.
+   - `AMBIGUOUS`: adaylar listelenir, kullanıcı birini seçer ya da pini taşır.
+   - `APPROXIMATE` / `NOT_FOUND` / `MISMATCH`: harita `mapStart` (yoksa mahalle/ilçe) noktasında açılır, kullanıcı pini bırakır → `PUT …/:id/location { addressFingerprint, latitude, longitude }`.
+   - Sokak/mahalle merkezi asla onaylı konum gibi gösterilmez; yalnız haritanın başlangıcıdır.
+4. Kullanıcı aday üzerinde pini taşırsa bu elle pindir (`latitude`/`longitude`), aday değil.
+5. Adres ve konum aynı anda değişiyorsa `PUT` gövdesine `address` eklenir; ikisi tek işlemde yazılır.
+6. `409 STALE_ADDRESS_FINGERPRINT`: adres bu arada değişmiştir. Kaydı yeniden okuyup aramayı tekrarlayın.
+7. `INVALID_CANDIDATE`: aday 30 dakikayı geçti veya başka kayda aittir; yeniden arayın.
+8. Konum onayı yanıtında `locationCheck.addressCheck = 'UNVERIFIED'` ise sağlayıcıya ulaşılamamıştır; konum yine de onaylıdır. Kullanıcıya bilgi notu gösterilebilir.
+9. `GEOCODING_UNAVAILABLE` / `GEOCODING_TIMEOUT` / `GEOCODING_QUOTA_EXCEEDED`: arama yerine elle pin önerin. Elle pin anahtarsız da çalışır (Türkiye sınırı kontrolü veritabanında).
+10. Sağlayıcı verisi gösterilen her yerde `attribution` metni görünmelidir.
+
+## 15.2 Autocomplete
+
+`GET /geocoding/autocomplete?text=…&cityId=…&districtId=…` yalnız seçili il/ilçe içindeki önerileri döner. En az 3 karakter. Kullanıcı başına dakikada 60 istek; istemci tarafında en az 300 ms debounce önerilir. Öneriler adres alanlarını doldurmaya yardım eder; konumu onaylamaz.
+
+## 15.3 Görünürlük
+
+- Sahip ekranları: `locationStatus`, `locationSource`, `geocodeMatchLevel`, `locationConfirmedForCurrentAddress`. "Konum onaylandı" rozeti yalnız `locationConfirmedForCurrentAddress === true` iken.
+- Public ekranlar: `latitude`/`longitude` `null` olabilir. Yapılandırılmış ama onaysız kayıtta harita yerine mahalle bilgisi gösterilmeli.
+
+## 15.4 Paket 2'de kapatılacak eski parçalar
+
+| Eski parça | Yer | Paket 2 işi |
+| ---------- | --- | ----------- |
+| Serbest metin `address` ile yayın | ilan/proje formları | Yapılandırılmış adres formu; ardından `LOCATION_PUBLISH_MODE=strict` |
+| Formdan doğrudan `latitude`/`longitude` gönderimi | `App.tsx` ilan editörü, `project-editor.tsx` | Kaldırılacak; konum yalnız `PUT …/location` ile |
+| Public detayda ham "Konum koordinatları" metni | `App.tsx` public ilan detayı | Harita + onay durumu |
+| Eski kayıtların onaysız koordinatlarının public gösterimi | backend `legacy` modu | `strict` modda otomatik kapanır |
+| `REQUIRE_STRUCTURED_ADDRESS_FOR_PUBLISH` sabiti | kaldırıldı | Yerine `LOCATION_PUBLISH_MODE` |
+
+`strict` mod kalıcı bir bypass içermez: açıldığında yapılandırılmış adres ve onaylı konum olmadan yayın yapılamaz, doğrudan koordinat yazımı reddedilir.

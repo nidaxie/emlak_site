@@ -3,7 +3,9 @@ import { Link, useLocation } from 'wouter';
 import {
   Building2,
   ClipboardList,
+  HardHat,
   Home,
+  Landmark,
   LayoutDashboard,
   Menu,
   PanelLeft,
@@ -20,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { PanelSiteReturn } from '@/components/panel-site-return';
 import { useAuth } from '@/hooks/auth-context';
 
 const storageKey = 'yuva-admin-sidebar';
@@ -33,8 +36,10 @@ const items: Array<{
 }> = [
   { href: '/admin', label: 'Genel Bakış', icon: LayoutDashboard, testId: 'nav-admin-overview', match: (path) => path === '/admin' },
   { href: '/admin/kullanicilar', label: 'Kullanıcılar', icon: Users, testId: 'nav-admin-users', match: (path) => path.startsWith('/admin/kullanicilar') },
-  { href: '/admin/basvurular', label: 'Emlakçı Başvuruları', icon: ClipboardList, testId: 'nav-admin-applications', match: (path) => path.startsWith('/admin/basvurular') },
+  { href: '/admin/basvurular', label: 'Profesyonel İlan Başvuruları', icon: ClipboardList, testId: 'nav-admin-applications', match: (path) => path.startsWith('/admin/basvurular') },
   { href: '/admin/emlakcilar', label: 'Emlakçılar', icon: Building2, testId: 'nav-admin-agents', match: (path) => path.startsWith('/admin/emlakcilar') },
+  { href: '/admin/muteahhitler', label: 'Müteahhitler/İnşaat Firmaları', icon: HardHat, testId: 'nav-admin-developers', match: (path) => path.startsWith('/admin/muteahhitler') },
+  { href: '/admin/projeler', label: 'Konut Projeleri', icon: Landmark, testId: 'nav-admin-projects', match: (path) => path.startsWith('/admin/projeler') },
   { href: '/admin/ilanlar', label: 'İlanlar', icon: Home, testId: 'nav-admin-properties', match: (path) => path.startsWith('/admin/ilanlar') },
   { href: '/admin/audit-logs', label: 'İşlem Kayıtları', icon: ScrollText, testId: 'nav-admin-audit', match: (path) => path.startsWith('/admin/audit-logs') },
 ];
@@ -57,7 +62,11 @@ function crumbs(path: string) {
           ? 'Emlakçı Detayı'
           : current.href === '/admin/ilanlar'
             ? 'İlan Detayı'
-            : 'Detay';
+            : current.href === '/admin/muteahhitler'
+              ? 'Profil Detayı'
+              : current.href === '/admin/projeler'
+                ? 'Proje Detayı'
+                : 'Detay';
     trail.push({ href: path, label: detailLabel });
   }
 
@@ -88,7 +97,7 @@ function NavLinks({
   onNavigate?: () => void;
 }) {
   return (
-    <nav className="grid gap-1" aria-label="Yönetim menüsü">
+    <nav className="grid grid-cols-[minmax(0,1fr)] gap-1" aria-label="Yönetim menüsü">
       {items.map((item) => {
         const Icon = item.icon;
         const active = item.match(path);
@@ -106,7 +115,7 @@ function NavLinks({
             onClick={onNavigate}
           >
             <Icon size={18} aria-hidden />
-            {compact ? <span className="sr-only">{item.label}</span> : <span className="truncate">{item.label}</span>}
+            {compact ? <span className="sr-only">{item.label}</span> : <span className="min-w-0 leading-tight">{item.label}</span>}
           </Link>
         );
 
@@ -271,7 +280,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
               <img src={`${import.meta.env.BASE_URL}yuva-logo.svg`} alt="" className={compact ? 'h-8 w-8 object-cover object-left' : 'h-8 w-auto'} />
               {compact ? <span className="sr-only">Yönetim Paneli</span> : <span className="text-sm font-bold">Yönetim Paneli</span>}
             </Link>
-            <NavLinks path={path} compact={compact} />
+            <div className="min-h-0 flex-1 overflow-y-auto"><NavLinks path={path} compact={compact} /></div>
+            <PanelSiteReturn compact={compact} />
           </div>
         </aside>
         <main className="min-w-0 flex-1 overflow-x-hidden px-3 py-5 sm:px-5 lg:px-8">
@@ -292,7 +302,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
               <img src={`${import.meta.env.BASE_URL}yuva-logo.svg`} alt="" className="h-8 w-auto" />
               <span className="text-sm font-bold">Yönetim Paneli</span>
             </Link>
-            <NavLinks path={path} compact={false} onNavigate={() => setDrawer(false)} />
+            <div className="min-h-0 flex-1 overflow-y-auto"><NavLinks path={path} compact={false} onNavigate={() => setDrawer(false)} /></div>
+            <PanelSiteReturn compact={false} onNavigate={() => setDrawer(false)} />
           </aside>
         </div>
       )}

@@ -2,6 +2,10 @@ import { request } from '@/lib/api-client';
 import { adminAgentApplicationsService } from '@/services/admin-agent-applications';
 import { adminAgentsService } from '@/services/admin-agents';
 import { adminAuditService } from '@/services/admin-audit';
+import {
+  adminDevelopersService,
+  adminProjectsService,
+} from '@/services/admin-professionals';
 import { adminPropertiesService } from '@/services/admin-properties';
 import { adminUsersService } from '@/services/admin-users';
 import { agentApplicationsService } from '@/services/agent-applications';
@@ -10,7 +14,11 @@ import { authService } from '@/services/auth';
 import { favoritesService } from '@/services/favorites';
 import { propertiesService } from '@/services/properties';
 import { propertyImagesService } from '@/services/property-images';
-import { userPropertiesService } from '@/services/user-properties';
+import { developerPanelService } from '@/services/developer-panel';
+import {
+  developerPropertiesService,
+  userPropertiesService,
+} from '@/services/user-properties';
 import { usersService } from '@/services/users';
 import type * as T from '@/types/api';
 
@@ -26,6 +34,8 @@ export const locationsApi = {
 export const propertiesApi = propertiesService;
 export const propertyImagesApi = propertyImagesService;
 export const userPropertiesApi = userPropertiesService;
+export const developerPropertiesApi = developerPropertiesService;
+export const developerPanelApi = developerPanelService;
 export const favoritesApi = favoritesService;
 export const agentsApi = agentsService;
 export const applicationsApi = agentApplicationsService;
@@ -34,6 +44,8 @@ export const adminApplicationsApi = adminAgentApplicationsService;
 export const adminAgentsApi = adminAgentsService;
 export const adminPropertiesApi = adminPropertiesService;
 export const adminAuditApi = adminAuditService;
+export const adminDevelopersApi = adminDevelopersService;
+export const adminProjectsApi = adminProjectsService;
 
 export const adminApi = {
   users: adminUsersService.getUsers,

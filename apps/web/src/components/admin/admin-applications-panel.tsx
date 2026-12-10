@@ -13,18 +13,25 @@ import {
 import { ChartPeriodPicker, periodPhrase, type ChartPreset } from '@/components/admin/chart-period';
 import { adminPalette, applicationStatusColor } from '@/components/admin/palette';
 import {
+  applicantTitle,
+  applicationTypeLabel,
+  applicationTypes,
+} from '@/components/admin/professional-labels';
+import {
   formatUtcBucket,
   formatUtcDate,
   presetRange,
   type ChartRange,
 } from '@/components/admin/utc-range';
 import { EmptyState, ErrorState, inputClass, Pagination } from '@/components/market-ui';
+import { useClampPage } from '@/components/public/public-ui';
 import { useAdminApplicationSummary, useAdminApps } from '@/hooks/use-api';
 import { ApiRequestError } from '@/lib/api-client';
 import type {
   AdminAgentApplicationListItem,
   AdminAgentApplicationSummary,
   ApplicationStatus,
+  ProfessionalApplicationType,
 } from '@/types/api';
 
 const statuses = ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'] as const;
@@ -60,6 +67,13 @@ function readStatus(params: URLSearchParams): '' | ApplicationStatus {
   }
 
   return 'PENDING';
+}
+
+function readType(params: URLSearchParams): '' | ProfessionalApplicationType {
+  const raw = params.get('applicationType');
+  return raw && (applicationTypes as string[]).includes(raw)
+    ? (raw as ProfessionalApplicationType)
+    : '';
 }
 
 function companyInitials(name: string) {
@@ -109,6 +123,7 @@ export function AdminApplicationsPanel() {
   const [, navigate] = useLocation();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const status = readStatus(params);
+  const applicationType = readType(params);
   const userId = params.get('userId') ?? '';
   const city = params.get('city') ?? '';
   const createdFrom = params.get('createdFrom') ?? '';
@@ -121,9 +136,10 @@ export function AdminApplicationsPanel() {
     ? 'Oluşturulma başlangıcı, bitişten sonra olamaz.'
     : null;
   const range = useMemo(() => presetRange(preset), [preset]);
-  const population = useAdminApplicationSummary({});
+  const typeQuery = applicationType ? { applicationType } : {};
+  const population = useAdminApplicationSummary(typeQuery);
   const series = useAdminApplicationSummary(
-    range ? { createdFrom: range.from, createdTo: range.to, bucket: range.bucket } : {},
+    range ? { ...typeQuery, createdFrom: range.from, createdTo: range.to, bucket: range.bucket } : typeQuery,
     Boolean(range),
   );
   const applications = useAdminApps(
@@ -131,6 +147,7 @@ export function AdminApplicationsPanel() {
       page,
       limit: 20,
       ...(status ? { status } : {}),
+      ...typeQuery,
       ...(userId ? { userId } : {}),
       ...(params.get('search') ? { search: params.get('search') ?? '' } : {}),
       ...(city ? { city } : {}),
@@ -173,6 +190,7 @@ export function AdminApplicationsPanel() {
     const query = next.toString();
     navigate(query ? `/admin/basvurular?${query}` : '/admin/basvurular', { replace: true });
   };
+  useClampPage(applications.data, (last) => replace((next) => { next.set('page', String(last)); }));
 
   const clearFilters = () => {
     setSearchInput('');
@@ -194,10 +212,10 @@ export function AdminApplicationsPanel() {
     <div className="grid min-w-0 gap-5">
       <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Emlakçı hesabı</p>
-          <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">Emlakçı Başvuruları</h2>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Profesyonel hesaplar</p>
+          <h2 className="mt-1 font-display text-3xl font-extrabold text-[#1F2933]">Profesyonel İlan Başvuruları</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#4B5563]">
-            Başvuruları, belgeleri ve inceleme süreçlerini yönetin.
+            Emlakçı, müteahhit ve inşaat firması başvurularını, belgelerini ve inceleme süreçlerini yönetin.
           </p>
         </div>
         <ChartPeriodPicker preset={preset} onChange={setPreset} />
@@ -235,14 +253,31 @@ export function AdminApplicationsPanel() {
             Arama
             <input
               className={inputClass}
-              placeholder="Firma adı, başvuran, e-posta veya vergi numarası ile ara..."
+              placeholder="Firma / kişi adı, başvuran, e-posta, vergi veya yetki belge no ile ara..."
               id="admin-app-search"
               data-testid="input-admin-apps-search"
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
             />
           </label>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+            <label className="grid gap-1 text-sm font-semibold">
+              Başvuru türü
+              <select
+                className={inputClass}
+                aria-label="Başvuru türü filtresi"
+                data-testid="select-admin-apps-type"
+                value={applicationType}
+                onChange={(event) => replace((next) => {
+                  if (event.target.value) next.set('applicationType', event.target.value);
+                  else next.delete('applicationType');
+                  next.delete('page');
+                })}
+              >
+                <option value="">Tümü</option>
+                {applicationTypes.map((item) => <option key={item} value={item}>{applicationTypeLabel[item]}</option>)}
+              </select>
+            </label>
             <label className="grid gap-1 text-sm font-semibold">
               Durum
               <select
@@ -485,10 +520,11 @@ function CreatedChart({
 function ApplicationTable({ items }: { items: AdminAgentApplicationListItem[] }) {
   return (
     <div className="surface min-w-0 overflow-x-auto">
-      <table className="data-table min-w-[880px]">
+      <table className="data-table min-w-[980px]">
         <thead>
           <tr>
-            <th>Firma</th>
+            <th>Başvuran</th>
+            <th>Tür</th>
             <th>Konum</th>
             <th>Başvuru tarihi</th>
             <th>Belgeler</th>
@@ -507,14 +543,15 @@ function ApplicationTable({ items }: { items: AdminAgentApplicationListItem[] })
               <tr key={item.id} data-testid={`row-admin-app-${item.id}`}>
                 <td>
                   <div className="flex min-w-0 items-center gap-3">
-                    <InitialsAvatar initials={companyInitials(item.companyName)} tone={applicationStatusColor[item.status]} />
+                    <InitialsAvatar initials={companyInitials(applicantTitle(item))} tone={applicationStatusColor[item.status]} />
                     <div className="min-w-0">
-                      <b className="block break-words">{item.companyName}</b>
+                      <b className="block break-words">{applicantTitle(item)}</b>
                       <Link href={`/admin/kullanicilar/${item.user.id}`} className="break-all text-sm font-semibold text-primary">{personName(item.user)}</Link>
                       <small className="block break-all">{item.user.email}</small>
                     </div>
                   </div>
                 </td>
+                <td><span className="inline-flex rounded-full bg-[#f4f3ed] px-2.5 py-1 text-xs font-semibold" data-testid={`badge-admin-app-type-${item.id}`}>{applicationTypeLabel[item.applicationType]}</span></td>
                 <td className="break-words">{item.city}, {item.district}</td>
                 <td>
                   {formatUtcDate(item.createdAt)}

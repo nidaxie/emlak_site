@@ -11,7 +11,10 @@ import {
   AuditAction,
   FileCategory,
 } from '../../generated/prisma/enums';
-import { selectCurrentApplication } from './application-lifecycle';
+import {
+  isDocumentAllowedFor,
+  selectCurrentApplication,
+} from './application-lifecycle';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { contentDisposition } from '../storage/file-policy';
@@ -52,7 +55,7 @@ export class AgentDocumentsService {
     const draft = await this.prisma.agentApplication.findFirst({
       where: { userId, status: ApplicationStatus.DRAFT },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      select: { id: true },
+      select: { id: true, applicationType: true },
     });
 
     if (!draft) {
@@ -68,6 +71,12 @@ export class AgentDocumentsService {
       throw new ConflictException('Application is not a draft');
     }
 
+    if (!isDocumentAllowedFor(draft.applicationType, documentType)) {
+      throw new BadRequestException(
+        'Document type is not used for this application type',
+      );
+    }
+
     const saved = await this.storage.save({
       category: categoryFor(documentType),
       ownerId: draft.id,
@@ -79,7 +88,7 @@ export class AgentDocumentsService {
       const result = await this.prisma.$transaction(async (tx) => {
         const applicationId = await this.lockDraft(tx, userId);
 
-        if (!applicationId) {
+        if (!applicationId || applicationId !== draft.id) {
           throw new ConflictException('Application is not a draft');
         }
 
@@ -259,6 +268,8 @@ export class AgentDocumentsService {
   }
 }
 
+// Every non-tax professional document shares the private authorization
+// document rules: PDF/JPEG/PNG, 10 MB, never served by the public endpoint.
 function categoryFor(documentType: AgentDocumentType) {
   return documentType === AgentDocumentType.TAX_CERTIFICATE
     ? FileCategory.AGENT_TAX_DOCUMENT

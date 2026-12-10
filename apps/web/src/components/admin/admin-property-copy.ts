@@ -35,6 +35,8 @@ export const visibilityReasonLabel: Record<PropertyVisibilityReason, string> = {
   OWNER_ACCOUNT_INACTIVE: 'İlan sahibinin hesabı pasif.',
   AGENT_PROFILE_SUSPENDED: 'Emlakçı profili askıda.',
   AGENT_ACCOUNT_INACTIVE: 'Emlakçı kullanıcı hesabı pasif.',
+  DEVELOPER_PROFILE_SUSPENDED: 'Müteahhit / firma profili askıda.',
+  DEVELOPER_ACCOUNT_INACTIVE: 'Müteahhit / firma kullanıcı hesabı pasif.',
   PROPERTY_DELETED: 'İlan silinmiş.',
   PROPERTY_DRAFT: 'İlan taslak durumunda.',
 };

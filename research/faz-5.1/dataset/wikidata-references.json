@@ -1,0 +1,341 @@
+[
+  {
+    "testId": "IST-01",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "IST-02",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "IST-03",
+    "qid": "Q274141",
+    "status": "OK",
+    "lat": 41.039444444444,
+    "lon": 29.001666666667
+  },
+  {
+    "testId": "IST-04",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "IST-07",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "IST-08",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "IST-12",
+    "qid": "Q94997604",
+    "status": "OK",
+    "lat": 41.10583333333334,
+    "lon": 28.776666666666667
+  },
+  {
+    "testId": "IST-14",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "IST-15",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "IST-16",
+    "status": "AMBIGUOUS"
+  },
+  {
+    "testId": "IST-19",
+    "qid": "Q12506",
+    "status": "OK",
+    "lat": 41.00833333333333,
+    "lon": 28.98
+  },
+  {
+    "testId": "IST-20",
+    "qid": "Q170495",
+    "status": "OK",
+    "lat": 41.013,
+    "lon": 28.984
+  },
+  {
+    "testId": "ANK-01",
+    "qid": "Q6092427",
+    "status": "OK",
+    "lat": 39.939742,
+    "lon": 32.837929
+  },
+  {
+    "testId": "ANK-02",
+    "status": "AMBIGUOUS"
+  },
+  {
+    "testId": "ANK-03",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "ANK-05",
+    "qid": "Q274918",
+    "status": "OK",
+    "lat": 39.91184113282354,
+    "lon": 32.851106545745004
+  },
+  {
+    "testId": "ANK-06",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "ANK-07",
+    "qid": "Q853935",
+    "status": "OK",
+    "lat": 39.916666666667,
+    "lon": 32.860555555556
+  },
+  {
+    "testId": "ANK-08",
+    "qid": "Q12812072",
+    "status": "OK",
+    "lat": 39.900833333333,
+    "lon": 32.756944444444
+  },
+  {
+    "testId": "ANK-09",
+    "qid": "Q861904",
+    "status": "OK",
+    "lat": 39.86734689574885,
+    "lon": 32.7507705915814
+  },
+  {
+    "testId": "ANK-10",
+    "qid": "Q131627283",
+    "status": "NO_COORD"
+  },
+  {
+    "testId": "ANK-11",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "ANK-14",
+    "status": "AMBIGUOUS"
+  },
+  {
+    "testId": "IZM-01",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "IZM-02",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "IZM-03",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "IZM-09",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "IZM-11",
+    "qid": "Q47611",
+    "status": "MULTI_COORD"
+  },
+  {
+    "testId": "IZM-13",
+    "qid": "Q504382",
+    "status": "OK",
+    "lat": 38.289166666667,
+    "lon": 27.155
+  },
+  {
+    "testId": "IZM-14",
+    "qid": "Q6042254",
+    "status": "OK",
+    "lat": 38.484444444444,
+    "lon": 27.178333333333
+  },
+  {
+    "testId": "KON-01",
+    "qid": "Q902957",
+    "status": "OK",
+    "lat": 37.87055556,
+    "lon": 32.50472222
+  },
+  {
+    "testId": "KON-02",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "KON-03",
+    "qid": "Q133811999",
+    "status": "NO_COORD"
+  },
+  {
+    "testId": "KON-04",
+    "qid": "Q6095550",
+    "status": "OK",
+    "lat": 37.8643,
+    "lon": 32.5369
+  },
+  {
+    "testId": "KON-05",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "KON-06",
+    "status": "AMBIGUOUS"
+  },
+  {
+    "testId": "KON-08",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "KON-09",
+    "qid": "Q28528536",
+    "status": "OK",
+    "lat": 37.87084297298048,
+    "lon": 32.48293449569769
+  },
+  {
+    "testId": "KON-12",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "KON-16",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "KON-17",
+    "qid": "Q2494934",
+    "status": "OK",
+    "lat": 37.6832,
+    "lon": 31.7197
+  },
+  {
+    "testId": "KON-18",
+    "qid": "Q131390882",
+    "status": "OK",
+    "lat": 38.355585,
+    "lon": 31.418294
+  },
+  {
+    "testId": "KON-19",
+    "qid": "Q56346335",
+    "status": "NO_COORD"
+  },
+  {
+    "testId": "KON-20",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "ANT-01",
+    "qid": "Q28320750",
+    "status": "OK",
+    "lat": 36.895547,
+    "lon": 30.710403
+  },
+  {
+    "testId": "ANT-02",
+    "status": "AMBIGUOUS"
+  },
+  {
+    "testId": "ANT-03",
+    "qid": "Q1283114",
+    "status": "OK",
+    "lat": 36.88531,
+    "lon": 30.70835
+  },
+  {
+    "testId": "ANT-06",
+    "status": "AMBIGUOUS"
+  },
+  {
+    "testId": "ANT-07",
+    "qid": "Q81593",
+    "status": "OK",
+    "lat": 36.533333333333,
+    "lon": 31.993333333333
+  },
+  {
+    "testId": "ANT-08",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "ANT-09",
+    "qid": "Q2574216",
+    "status": "OK",
+    "lat": 36.81328,
+    "lon": 31.45449
+  },
+  {
+    "testId": "GAZ-01",
+    "qid": "Q1496654",
+    "status": "OK",
+    "lat": 37.0353041,
+    "lon": 37.3124246
+  },
+  {
+    "testId": "GAZ-02",
+    "qid": "Q196982",
+    "status": "OK",
+    "lat": 37.074881,
+    "lon": 37.386158
+  },
+  {
+    "testId": "GAZ-03",
+    "qid": "Q6026101",
+    "status": "OK",
+    "lat": 37.0664,
+    "lon": 37.3833
+  },
+  {
+    "testId": "GAZ-06",
+    "status": "AMBIGUOUS"
+  },
+  {
+    "testId": "GAZ-07",
+    "qid": "Q64435269",
+    "status": "OK",
+    "lat": 37.0153891,
+    "lon": 37.3874084
+  },
+  {
+    "testId": "GAZ-08",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "GAZ-09",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "RUR-01",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "RUR-02",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "RUR-03",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "RUR-05",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "RUR-07",
+    "status": "NO_EXACT_MATCH"
+  },
+  {
+    "testId": "RUR-08",
+    "qid": "Q2582947",
+    "status": "OK",
+    "lat": 40.9525203,
+    "lon": 41.1020508
+  },
+  {
+    "testId": "RUR-09",
+    "status": "NO_EXACT_MATCH"
+  }
+]

@@ -1,0 +1,26 @@
+-- FAZ 4B.1, step 1: additive enum values only.
+-- PostgreSQL cannot use a value added by ALTER TYPE ... ADD VALUE in the same
+-- transaction, so constraints and backfills that use these values live in the
+-- next migration. No existing value is renamed or removed.
+
+ALTER TYPE "Role" ADD VALUE IF NOT EXISTS 'CONTRACTOR';
+ALTER TYPE "Role" ADD VALUE IF NOT EXISTS 'CONSTRUCTION_COMPANY';
+
+-- Yapı Müteahhitliği Yetki Belgesi sorgulama çıktısı and
+-- İmza Sirküleri / Temsil Yetki Belgesi. Existing agent document types stay.
+ALTER TYPE "AgentDocumentType" ADD VALUE IF NOT EXISTS 'CONTRACTOR_AUTHORIZATION_CERTIFICATE';
+ALTER TYPE "AgentDocumentType" ADD VALUE IF NOT EXISTS 'SIGNATURE_CIRCULAR';
+
+ALTER TYPE "PropertySellerType" ADD VALUE IF NOT EXISTS 'DEVELOPER';
+
+ALTER TYPE "FileCategory" ADD VALUE IF NOT EXISTS 'DEVELOPER_LOGO';
+ALTER TYPE "FileCategory" ADD VALUE IF NOT EXISTS 'DEVELOPER_COVER';
+ALTER TYPE "FileCategory" ADD VALUE IF NOT EXISTS 'PROJECT_IMAGE';
+ALTER TYPE "FileCategory" ADD VALUE IF NOT EXISTS 'PROJECT_FLOOR_PLAN';
+
+ALTER TYPE "AuditAction" ADD VALUE IF NOT EXISTS 'DEVELOPER_PROFILE_CREATED';
+ALTER TYPE "AuditAction" ADD VALUE IF NOT EXISTS 'DEVELOPER_PROFILE_ACTIVATED';
+ALTER TYPE "AuditAction" ADD VALUE IF NOT EXISTS 'DEVELOPER_PROFILE_DEACTIVATED';
+ALTER TYPE "AuditAction" ADD VALUE IF NOT EXISTS 'PROJECT_MODERATION_BLOCKED';
+ALTER TYPE "AuditAction" ADD VALUE IF NOT EXISTS 'PROJECT_MODERATION_ALLOWED';
+ALTER TYPE "AuditAction" ADD VALUE IF NOT EXISTS 'PROJECT_DELETED_BY_ADMIN';

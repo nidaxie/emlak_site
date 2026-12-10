@@ -3,11 +3,12 @@ import { Prisma } from '../../generated/prisma/client';
 import {
   AgentDocumentType,
   ApplicationStatus,
+  ProfessionalApplicationType,
 } from '../../generated/prisma/enums';
 import { createdAtFilter, parseCreatedBound } from '../users/admin-user-query';
 import {
-  hasRequiredAgentDocuments,
-  requiredAgentDocuments,
+  hasRequiredDocuments,
+  requiredDocumentsFor,
 } from './application-lifecycle';
 import { ListAgentApplicationsQueryDto } from './dto/list-agent-applications-query.dto';
 
@@ -20,16 +21,18 @@ export interface DocumentCompletion {
 
 export function documentCompletion(
   presentTypes: readonly AgentDocumentType[],
+  applicationType: ProfessionalApplicationType = ProfessionalApplicationType.AGENT,
 ): DocumentCompletion {
+  const required = requiredDocumentsFor(applicationType);
   const present = new Set(presentTypes);
-  const missingTypes = requiredAgentDocuments.filter(
+  const missingTypes = required.filter(
     (documentType) => !present.has(documentType),
   );
 
   return {
-    requiredCount: requiredAgentDocuments.length,
-    completedCount: requiredAgentDocuments.length - missingTypes.length,
-    isComplete: hasRequiredAgentDocuments(present),
+    requiredCount: required.length,
+    completedCount: required.length - missingTypes.length,
+    isComplete: hasRequiredDocuments(applicationType, present),
     missingTypes: [...missingTypes],
   };
 }
@@ -49,8 +52,11 @@ export function applicationSearchWhere(
   });
   const or: Prisma.AgentApplicationWhereInput[] = [
     { companyName: contains(term) },
+    { authorizedFirstName: contains(term) },
+    { authorizedLastName: contains(term) },
     { email: contains(term) },
     { taxNumber: contains(term) },
+    { contractorLicenseNumber: contains(term) },
     { user: { email: contains(term) } },
     { user: { firstName: contains(term) } },
     { user: { lastName: contains(term) } },
@@ -112,6 +118,9 @@ export function applicationListWhere(
 
   return {
     ...(query.status ? { status: query.status } : {}),
+    ...(query.applicationType
+      ? { applicationType: query.applicationType }
+      : {}),
     ...(query.submitted ? { submittedAt: { not: null } } : {}),
     ...(query.userId ? { userId: query.userId } : {}),
     ...(city ? { city: { equals: city, mode: 'insensitive' } } : {}),

@@ -33,10 +33,32 @@ export const fileRules: Record<
     maxBytes: 10 * megabyte,
     mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
   },
+  DEVELOPER_LOGO: {
+    visibility: FileVisibility.PUBLIC,
+    maxBytes: 5 * megabyte,
+    mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+  },
+  DEVELOPER_COVER: {
+    visibility: FileVisibility.PUBLIC,
+    maxBytes: 5 * megabyte,
+    mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+  },
+  // PUBLIC only marks a file the public endpoint may serve. The endpoint still
+  // requires the owning project to pass the public visibility predicate.
+  PROJECT_IMAGE: {
+    visibility: FileVisibility.PUBLIC,
+    maxBytes: 10 * megabyte,
+    mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+  },
+  PROJECT_FLOOR_PLAN: {
+    visibility: FileVisibility.PUBLIC,
+    maxBytes: 10 * megabyte,
+    mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+  },
 };
 
 const safeKey =
-  /^(?:agents|properties)\/[0-9a-f-]+\/(?:logo|cover|documents|images)\/[0-9a-f-]+\.(?:jpg|png|webp|pdf)$/;
+  /^(?:agents|properties|developers|projects)\/[0-9a-f-]+\/(?:logo|cover|documents|images|floor-plans)\/[0-9a-f-]+\.(?:jpg|png|webp|pdf)$/;
 
 export type DetectedFile = {
   mimeType: string;
@@ -137,6 +159,22 @@ export function storageFolder(category: FileCategory, ownerId: string) {
 
   if (category === FileCategory.PROPERTY_IMAGE) {
     return `properties/${ownerId}/images`;
+  }
+
+  if (category === FileCategory.DEVELOPER_LOGO) {
+    return `developers/${ownerId}/logo`;
+  }
+
+  if (category === FileCategory.DEVELOPER_COVER) {
+    return `developers/${ownerId}/cover`;
+  }
+
+  if (category === FileCategory.PROJECT_IMAGE) {
+    return `projects/${ownerId}/images`;
+  }
+
+  if (category === FileCategory.PROJECT_FLOOR_PLAN) {
+    return `projects/${ownerId}/floor-plans`;
   }
 
   return `agents/${ownerId}/documents`;

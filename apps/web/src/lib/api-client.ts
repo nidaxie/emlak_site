@@ -66,16 +66,22 @@ function resolveErrorMessage(status: number, payload?: ApiError): string {
     ? payload.message.join(' · ')
     : payload?.message;
 
+  // Paket 1 geocoding/location errors carry a stable `code` and an already
+  // Turkish, user-facing message; keep it instead of the generic status text.
+  if (payload?.code && typeof payload.message === 'string') {
+    return payload.message;
+  }
+
   if (status === 409 && rawMessage === 'Email already registered') {
     return 'Bu e-posta adresiyle kayıtlı bir hesap zaten bulunuyor.';
   }
 
   if (status === 409 && rawMessage === 'Pending application already exists') {
-    return 'İncelemede olan bir emlakçı başvurunuz zaten bulunuyor.';
+    return 'İncelemede olan bir profesyonel başvurunuz zaten bulunuyor.';
   }
 
   if (status === 409 && rawMessage === 'Draft application already exists') {
-    return 'Tamamlanmamış bir emlakçı başvurunuz zaten bulunuyor.';
+    return 'Tamamlanmamış bir profesyonel başvurunuz zaten bulunuyor.';
   }
 
   if (status === 409 && rawMessage === 'Rejected application can be revised') {
@@ -87,7 +93,7 @@ function resolveErrorMessage(status: number, payload?: ApiError): string {
   }
 
   if (status === 409 && rawMessage === 'Required documents are missing') {
-    return 'İncelemeye göndermek için Vergi Levhası ve Yetki Belgesi birlikte yüklenmelidir.';
+    return 'İncelemeye göndermek için başvuru tipinizin tüm zorunlu belgeleri yüklenmelidir.';
   }
 
   if (status === 409 && rawMessage === 'Application is no longer pending') {
@@ -131,7 +137,7 @@ function resolveErrorMessage(status: number, payload?: ApiError): string {
   }
 
   if (status === 409 && rawMessage === 'Required documents are missing') {
-    return 'Onay için Vergi Levhası ve Yetki Belgesi dosyalarının ikisi de yüklenmiş olmalıdır.';
+    return 'Onay için başvuru tipinin tüm zorunlu belgeleri yüklenmiş olmalıdır.';
   }
 
   if (status === 409 && rawMessage === 'User account is inactive') {

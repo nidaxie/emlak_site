@@ -20,10 +20,9 @@ export type AgentListFilter = {
 export function agentListWhere(
   profileId: string,
   query: AgentListFilter,
+  owner: Prisma.PropertyWhereInput = { agentProfileId: profileId },
 ): Prisma.PropertyWhereInput {
-  const filters: Prisma.PropertyWhereInput[] = [
-    { agentProfileId: profileId, deletedAt: null },
-  ];
+  const filters: Prisma.PropertyWhereInput[] = [{ ...owner, deletedAt: null }];
 
   if (query.status) {
     filters.push({ status: query.status });
