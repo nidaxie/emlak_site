@@ -27,7 +27,7 @@ import {
   projectPublication,
 } from '@/components/developer/project-ui';
 import { useAuth } from '@/hooks/auth-context';
-import { useApiCities, useApiDistricts, useApiNeighborhoods } from '@/hooks/use-api';
+import { usePropertyLocation } from '@/components/location/property-location-step';
 import {
   devKeys,
   useDeveloperProfile,
@@ -110,8 +110,6 @@ function payloadOf(v: FormValues): SaveProjectRequest {
   const text = (value: string) => value.trim();
   const body: SaveProjectRequest = {
     shortDescription: text(v.shortDescription) || null,
-    latitude: text(v.latitude) || null,
-    longitude: text(v.longitude) || null,
     startDate: isoDay(v.startDate),
     deliveryDate: isoDay(v.deliveryDate),
     blockCount: v.blockCount.trim() ? Number(v.blockCount) : null,
@@ -120,8 +118,8 @@ function payloadOf(v: FormValues): SaveProjectRequest {
   if (text(v.name).length >= 3) body.name = text(v.name);
   if (v.projectType) body.projectType = v.projectType as ProjectType;
   if (text(v.description).length >= 20) body.description = text(v.description);
-  if (v.cityId && v.districtId && v.neighborhoodId) { body.cityId = v.cityId; body.districtId = v.districtId; body.neighborhoodId = v.neighborhoodId; }
-  if (text(v.address).length >= 5) body.address = text(v.address);
+  // Location ids and the structured address come from usePropertyLocation;
+  // coordinates only through the location confirmation.
   if (v.constructionStatus) body.constructionStatus = v.constructionStatus as ConstructionStatus;
   return body;
 }
@@ -163,11 +161,26 @@ export function ProjectEditor({ edit = false, onGuardChange }: { edit?: boolean;
   const hydratedAt = useRef(0);
   const sessionUser = useRef(user?.id);
   const form = useForm<FormValues>({ defaultValues: blank, mode: 'onChange' });
-  const cityId = form.watch('cityId');
-  const districtId = form.watch('districtId');
-  const cities = useApiCities();
-  const districts = useApiDistricts(cityId);
-  const neighborhoods = useApiNeighborhoods(districtId);
+  const loc = usePropertyLocation<OwnedProject>({
+    owner: 'project',
+    target: 'project',
+    project: null,
+    record: project,
+    disabled: suspended,
+    ensureRecord: async () => {
+      const created = await developerPanelApi.createProject({ ...payloadOf(form.getValues()), ...loc.body(false), clientRequestId: clientRequestId.current });
+      setCreatedId(created.id);
+      store(created);
+      return created;
+    },
+    afterConfirm: (saved) => { store(saved); void record.refetch(); },
+    onStale: () => { void record.refetch(); },
+    syncDraft: async (stored) => {
+      const synced = await developerPanelApi.updateProject(stored.id, { ...payloadOf(form.getValues()), ...loc.body(false) });
+      store(synced);
+      return synced;
+    },
+  });
 
   useEffect(() => {
     if (!project || record.dataUpdatedAt <= hydratedAt.current) return;
@@ -177,7 +190,7 @@ export function ProjectEditor({ edit = false, onGuardChange }: { edit?: boolean;
 
   useEffect(() => {
     if (sessionUser.current && user?.id && sessionUser.current !== user.id) {
-      setCreatedId(null); setStep(0); form.reset(blank); clientRequestId.current = crypto.randomUUID();
+      setCreatedId(null); setStep(0); form.reset(blank); loc.reset(); clientRequestId.current = crypto.randomUUID();
     }
     sessionUser.current = user?.id;
   }, [user?.id, form]);
@@ -192,11 +205,10 @@ export function ProjectEditor({ edit = false, onGuardChange }: { edit?: boolean;
     if (v.deliveryDate.trim() && !isoDay(v.deliveryDate)) return 'Teslim tarihi gg.aa.yyyy biçiminde olmalı.';
     const s = isoDay(v.startDate); const d = isoDay(v.deliveryDate);
     if (s && d && d < s) return 'Teslim tarihi başlangıç tarihinden önce olamaz.';
-    if ((v.latitude.trim() === '') !== (v.longitude.trim() === '')) return 'Koordinat için enlem ve boylam birlikte girilmelidir.';
     if (v.name.trim() && v.name.trim().length < 3) return 'Proje adı en az 3 karakter olmalıdır.';
     if (v.description.trim() && v.description.trim().length < 20) return 'Detaylı açıklama en az 20 karakter olmalıdır.';
-    if (v.address.trim() && v.address.trim().length < 5) return 'Açık adres en az 5 karakter olmalıdır.';
-    if ((v.cityId || v.districtId || v.neighborhoodId) && !(v.cityId && v.districtId && v.neighborhoodId)) return 'Şehir, ilçe ve mahalle birlikte seçilmelidir.';
+    const l = loc.values;
+    if ((l.cityId || l.districtId || l.neighborhoodId) && !(l.cityId && l.districtId && l.neighborhoodId)) return 'Şehir, ilçe ve mahalle birlikte seçilmelidir.';
     return '';
   };
 
@@ -211,15 +223,16 @@ export function ProjectEditor({ edit = false, onGuardChange }: { edit?: boolean;
     try {
       let saved: OwnedProject;
       if (!id) {
-        saved = await developerPanelApi.createProject({ ...payloadOf(values), clientRequestId: clientRequestId.current });
+        saved = await developerPanelApi.createProject({ ...payloadOf(values), ...loc.body(false), clientRequestId: clientRequestId.current });
         setCreatedId(saved.id);
-      } else if (form.formState.isDirty) {
-        saved = await developerPanelApi.updateProject(id, payloadOf(values));
+      } else if (form.formState.isDirty || loc.dirty) {
+        saved = await developerPanelApi.updateProject(id, { ...payloadOf(values), ...loc.body(true) });
       } else {
         return id;
       }
       store(saved);
       form.reset(valuesOf(saved));
+      loc.markSaved(saved);
       hydratedAt.current = Date.now();
       if (!quiet) { setMessage('Proje kaydedildi.'); toast({ title: 'Proje kaydedildi.' }); }
       return saved.id;
@@ -248,7 +261,7 @@ export function ProjectEditor({ edit = false, onGuardChange }: { edit?: boolean;
     }
   };
 
-  const dirty = form.formState.isDirty;
+  const dirty = form.formState.isDirty || loc.dirty;
   const status = project?.status ?? 'DRAFT';
   const saveLabel = status === 'DRAFT' ? 'Taslak Kaydet' : 'Değişiklikleri Kaydet';
   const guardRun = useRef(save);
@@ -310,7 +323,12 @@ export function ProjectEditor({ edit = false, onGuardChange }: { edit?: boolean;
     </label>
   );
 
-  const missing = project?.publicationProblems ?? [];
+  // Location confirmation is checked by the publish endpoint, not listed in
+  // publicationProblems: add it here so the checklist is complete.
+  const missing = [
+    ...(project?.publicationProblems ?? []),
+    ...(project && !(project.locationStatus === 'CONFIRMED' && project.locationConfirmedForCurrentAddress && !loc.dirty) ? ['locationConfirmation'] : []),
+  ];
   const busy = saving;
 
   return (
@@ -353,17 +371,8 @@ export function ProjectEditor({ edit = false, onGuardChange }: { edit?: boolean;
 
         <section className={`surface min-w-0 p-5 sm:p-6 ${step === 1 ? '' : 'hidden'}`} aria-labelledby="ps-location">
           <h2 id="ps-location" className="font-display text-xl font-bold">Konum</h2>
-          <div className="mt-5 grid gap-4 sm:grid-cols-3">
-            {select('cityId', 'Şehir', (cities.data ?? []).map((c) => [c.id, c.name]), { empty: cities.isLoading ? 'Şehirler yükleniyor…' : 'Seçin', onChange: () => { form.setValue('districtId', '', { shouldDirty: true }); form.setValue('neighborhoodId', '', { shouldDirty: true }); } })}
-            {select('districtId', 'İlçe', (districts.data ?? []).map((c) => [c.id, c.name]), { disabled: !cityId, empty: !cityId ? 'Önce şehir seçin' : 'Seçin', onChange: () => form.setValue('neighborhoodId', '', { shouldDirty: true }) })}
-            {select('neighborhoodId', 'Mahalle', (neighborhoods.data ?? []).map((c) => [c.id, c.name]), { disabled: !districtId, empty: !districtId ? 'Önce ilçe seçin' : 'Seçin' })}
-          </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">{field('address', 'Açık adres', { required: true, max: 300, placeholder: 'Cadde/sokak, ada/parsel veya bina bilgisi' })}</div>
-            {field('latitude', 'Enlem (isteğe bağlı)', { inputMode: 'decimal', placeholder: 'Örn. 41.015137' })}
-            {field('longitude', 'Boylam (isteğe bağlı)', { inputMode: 'decimal', placeholder: 'Örn. 28.979530' })}
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">Koordinat bilmiyorsanız boş bırakın; sistem tahmini koordinat üretmez.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Proje adresini yapılandırılmış alanlarla girin ve konumu haritada onaylayın. İnşaatı başlamamış veya numarası olmayan projelerde “Numarasız” seçip ada/parsel ya da adres tarifi girin.</p>
+          {loc.section('project-address')}
         </section>
 
         <section className={`surface min-w-0 p-5 sm:p-6 ${step === 2 ? '' : 'hidden'}`} aria-labelledby="ps-construction">
@@ -401,7 +410,7 @@ export function ProjectEditor({ edit = false, onGuardChange }: { edit?: boolean;
 
         <section className={`surface min-w-0 p-5 sm:p-6 ${step === 6 ? '' : 'hidden'}`} aria-labelledby="ps-preview">
           <h2 id="ps-preview" className="font-display text-xl font-bold">Önizleme ve Yayın</h2>
-          <Preview values={form.watch()} project={project} cityName={cities.data?.find((c) => c.id === cityId)?.name} />
+          <Preview values={form.watch()} project={project} standardAddress={loc.standardAddress} addressDirty={loc.dirty} locationStatus={loc.dirty && project?.locationStatus === 'CONFIRMED' ? 'Adres değişti, konum yeniden doğrulanmalı' : loc.statusText} />
           {dirty && <p className="mt-3 text-sm text-amber-900" data-testid="text-project-unsaved">Kaydedilmemiş değişiklikler var. Yayın kontrolü kaydedilmiş bilgilere göre yapılır.</p>}
           {status === 'DRAFT' && (missing.length > 0 || !project) && (
             <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" data-testid="list-project-missing">
@@ -428,7 +437,7 @@ export function ProjectEditor({ edit = false, onGuardChange }: { edit?: boolean;
   );
 }
 
-function Preview({ values, project, cityName }: { values: FormValues; project?: OwnedProject; cityName?: string }) {
+function Preview({ values, project, standardAddress, addressDirty, locationStatus }: { values: FormValues; project?: OwnedProject; standardAddress: string | null; addressDirty: boolean; locationStatus: string }) {
   const cover = project?.images.find((i) => i.isCover) ?? project?.images[0];
   return (
     <div className="mt-4 grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]" data-testid="project-preview">
@@ -436,7 +445,8 @@ function Preview({ values, project, cityName }: { values: FormValues; project?: 
       <p className="font-display text-xl font-bold">{values.name || 'Proje adı yok'}</p>
       <p>{values.projectType ? projectTypeLabel[values.projectType as ProjectType] : 'Proje tipi seçilmedi'} · {values.constructionStatus ? constructionStatusLabel[values.constructionStatus as ConstructionStatus] : 'İnşaat durumu seçilmedi'}</p>
       {values.shortDescription && <p className="text-muted-foreground">{values.shortDescription}</p>}
-      <p className="text-muted-foreground">{[project?.neighborhood, project?.district, project?.city ?? cityName].filter(Boolean).join(', ') || 'Konum seçilmedi'}{values.address ? ` · ${values.address}` : ''}</p>
+      <p className="text-muted-foreground" data-testid="preview-project-address">{standardAddress || (addressDirty ? 'Adres kaydedildiğinde standart biçimde oluşturulur.' : 'Adres girilmedi')}</p>
+      <p className="font-semibold" data-testid="preview-project-location-status">Konum: {locationStatus}</p>
       <p>Başlangıç: {values.startDate || '—'} · Teslim: {values.deliveryDate || '—'} · Blok: {values.blockCount || '—'}</p>
       <p>Toplam konut: {project?.totalUnits ?? 0} · Başlangıç fiyatı: {project?.startingPrice ? priceRange(project.startingPrice, null) : 'Fiyat belirtilmedi'}</p>
       {project && project.unitTypes.length > 0 && <ul className="grid gap-1">{project.unitTypes.map((u) => <li key={u.id}>• {u.name} ({u.roomLabel}) · {u.availableUnits}/{u.totalUnits} satışta · {priceRange(u.minPrice, u.maxPrice)}</li>)}</ul>}

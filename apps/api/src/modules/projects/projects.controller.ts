@@ -40,6 +40,7 @@ import {
   OrderIdsDto,
   UpdateUnitTypeDto,
 } from './dto/unit-type.dto';
+import { UpdateLocationDto } from '../geocoding/dto/location.dto';
 import { ProjectsService } from './projects.service';
 
 type Upload = { buffer: Buffer; originalname?: string } | undefined;
@@ -246,6 +247,17 @@ export class ProjectsController {
     @Param('imageId', ParseUUIDPipe) imageId: string,
   ) {
     return this.projects.removeImage(user.id, id, imageId);
+  }
+
+  @Put(':id/location')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(...developer)
+  updateLocation(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateLocationDto,
+  ) {
+    return this.projects.updateLocation(user, id, dto);
   }
 
   @Patch(':id')

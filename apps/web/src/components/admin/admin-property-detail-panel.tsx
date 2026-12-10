@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { adminLocationRows } from '@/components/location/admin-location-facts';
 import { Link, useLocation, useRoute } from 'wouter';
 import { adminReturnHref } from '@/components/admin/admin-list-memory';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -216,7 +217,7 @@ export function AdminPropertyDetailPanel() {
               <Fact label="İlçe" value={text(item.district)} />
               <Fact label="Mahalle" value={text(item.neighborhood)} />
               <Fact label="Adres" value={text(item.address)} />
-              <Fact label="Koordinat" value={item.latitude && item.longitude ? `${item.latitude}, ${item.longitude}` : 'Belirtilmemiş'} />
+              {adminLocationRows(item).map(([label, value]) => <Fact key={label} label={label} value={value} />)}
               <Fact label="Güncellenme" value={formatUtcDate(item.updatedAt)} />
               {item.deletedAt && <Fact label="Silinme" value={formatUtcDate(item.deletedAt)} />}
               <Fact label="Favori kaydı" value={text(item.favoriteCount)} />

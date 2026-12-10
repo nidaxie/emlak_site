@@ -32,10 +32,9 @@ export class AfadService {
     let response: Response;
 
     try {
-      response = await fetch(
-        `${this.endpoint}?limit=1000&format=json`,
-        { signal: AbortSignal.timeout(20000) },
-      );
+      response = await fetch(`${this.endpoint}?limit=1000&format=json`, {
+        signal: AbortSignal.timeout(20000),
+      });
     } catch {
       throw new ServiceUnavailableException(
         'AFAD servisine şu anda ulaşılamıyor.',
@@ -62,9 +61,7 @@ export class AfadService {
       throw new BadGatewayException('AFAD yanıtı okunamadı.');
     }
 
-    const sources = await this.prisma.$queryRaw<
-      Array<{ id: string }>
-    >`
+    const sources = await this.prisma.$queryRaw<Array<{ id: string }>>`
       SELECT id::text
       FROM hazard_data_sources
       WHERE code = 'AFAD_EVENT_API'
@@ -91,9 +88,7 @@ export class AfadService {
       const longitude = Number(event.longitude);
 
       const depth =
-        event.depth == null || event.depth === ''
-          ? null
-          : Number(event.depth);
+        event.depth == null || event.depth === '' ? null : Number(event.depth);
 
       const magnitude =
         event.magnitude == null || event.magnitude === ''
@@ -117,9 +112,7 @@ export class AfadService {
         continue;
       }
 
-      const existing = await this.prisma.$queryRaw<
-        Array<{ id: string }>
-      >`
+      const existing = await this.prisma.$queryRaw<Array<{ id: string }>>`
         SELECT id::text
         FROM earthquake_events
         WHERE "sourceId" = ${source.id}::uuid

@@ -47,6 +47,8 @@ Auth sütunu:
 | GET    | `/locations/cities/:cityId/districts`            | Yok  | —    | —       | `District[]`     | İlçeler    |
 | GET    | `/locations/districts/:districtId/neighborhoods` | Yok  | —    | —       | `Neighborhood[]` | Mahalleler |
 
+FAZ 5.2A: Uçlar yalnız güvenilir katalogdaki kayıtları döner (`sourceId` dolu; iller ayrıca `01`–`81` plaka kodlu). Katalog dışı bir il veya ilçe için alt liste `404` döner. `Neighborhood` yanıtına additive olarak `settlementType` (`NEIGHBORHOOD` / `VILLAGE`), `postalCode` (5 haneli string veya `null`) ve `postalCodeStatus` (`OFFICIAL` / `ESTIMATED` / `DERIVED` veya `null`) eklendi. İlan ve proje yazma uçları katalog dışı veya hiyerarşisi uyuşmayan `cityId` / `districtId` / `neighborhoodId` için `400 Invalid location` döner.
+
 ## Agent Applications
 
 | Method | Path                                           | Auth   | Role        | Request                          | Response                     | Purpose                     |
@@ -255,3 +257,80 @@ Yayın, inşaat ve moderasyon durumları birbirinden bağımsızdır. Public gö
 | POST / PATCH / DELETE | `/developer-properties/:id/images...` | — | Fotoğraflar |
 
 Public `GET /properties` yeni `sellerType` filtresi alır: `INDIVIDUAL`, `AGENT`, `CONTRACTOR`, `CONSTRUCTION_COMPANY`. `GET /admin/properties` `sellerType=DEVELOPER`, `developerProfileId`, `developerUserId`, `developerProfileType` ve `projectId` filtrelerini alır. `GET /admin/users` rol filtresi yeni rolleri kabul eder.
+
+## FAZ 5.2A: Yapılandırılmış adres
+
+İlan (`/properties`, `/user-properties`, `/developer-properties`) ve proje (`/projects`) create/PATCH gövdeleri şu opsiyonel alanları alır. Hepsi additive'dir. Gönderilmeyen alan değişmez. Boş string `null` sayılır.
+
+| Alan | İlan | Proje | Kural |
+| ---- | ---- | ----- | ----- |
+| `addressKind` | ✓ | ✓ | `BUILDING`, `UNNUMBERED`, `PARCEL`. Arsa (`LAND`) yalnız `PARCEL`. Diğer tipler ve projeler `BUILDING` / `UNNUMBERED` |
+| `street` | ✓ | ✓ | ≤100. `BUILDING` için zorunlu |
+| `buildingNo` | ✓ | ✓ | ≤20, string. `24`, `24A`, `12/B`, `18-20`. `0`, `-`, `yok` reddedilir. `UNNUMBERED` ve `PARCEL` ile gönderilemez |
+| `buildingName` | ✓ | — | ≤80. Projede yok, proje adı kullanılır |
+| `siteName`, `blockName` | ✓ | ✓ | ≤80 / ≤30. İlanda `inSite=true` gerekir. `inSite=true` iken site adı zorunlu. Bağlı projenin `blockCount > 1` ise veya `siteHasMultipleBlocks=true` ise blok zorunlu |
+| `siteHasMultipleBlocks` | ✓ | — | Boolean (Paket 1). Sitede birden fazla blok var. Yalnız `inSite=true` ve `PARCEL` dışı. Fingerprint'e girmez |
+| `postalCode` | ✓ | ✓ | 5 hane, string, ilk iki hane il plaka koduna eşit |
+| `addressNote` | ✓ | ✓ | ≤300. Public yanıtta yok |
+| `cadastralBlock`, `parcelNumber` | ✓ | ✓ | Ada / parsel. `PARCEL` için ikisi zorunlu. Adası olmayan parsel için ada `0` (resmî kaynakla doğrulanmadı, Paket 1 raporu) |
+
+Arsada (`PARCEL`) `street` opsiyoneldir ve gönderilebilir.
+
+Davranış:
+
+- `addressFingerprint` sunucu üretir. İstemci gönderirse `400` (whitelist).
+- İlk yapılandırılmış kayıtta `addressKind` zorunludur. Kayıt yapılandırıldıktan sonra `address` sunucu tarafından üretilir. İstemcinin `address` göndermesi `400` döner. `addressKind` temizlenemez.
+- `addressKind` gönderilmeyen eski kayıtlar serbest metin `address` ile eskisi gibi çalışır.
+- Taslakta eksik adres kabul edilir. Yayındaki kayıtta ve yayına alırken eksik adres `400` döner.
+- Adresle ilgisiz PATCH (fiyat, açıklama, fotoğraf) `address` ve fingerprint'i değiştirmez. `addressNote` fingerprint'e girmez; tek istisna, ada/parseli olmayan `UNNUMBERED` adreste notun yeri tanımlamasıdır (fingerprint `yuva-address-v2`).
+- Proje adresi değişince bağlı ilanlara dokunulmaz.
+- Owner ve admin yanıtları tüm alanları, public yanıtlar `addressNote` ve `addressFingerprint` hariç alanları döner.
+
+
+## Paket 1: Geocoding ve konum onayı
+
+Hepsi `Authorization: Bearer` ister. Geocoding uçları `AGENT`, `USER`, `CONTRACTOR`, `CONSTRUCTION_COMPANY` içindir; kayıt sahipliği kontrol edilir (başkasının kaydı `404`). Sağlayıcı Geoapify'dır; istemci sağlayıcıyı hiç çağırmaz ve anahtar görmez.
+
+| Metot | Yol | Açıklama |
+| ----- | --- | -------- |
+| POST | `/geocoding/search` | `{ target: 'property' \| 'project', id, address? }`. Sorguyu sunucu katalog adlarından kurar. Yanıt `200`: `outcome` (`MATCHED`, `AMBIGUOUS`, `APPROXIMATE`, `NOT_FOUND`, `MISMATCH`), `code`, `manualPinRecommended`, `addressFingerprint` (önerilen adresin), `standardAddress`, `mapStart`, `candidates[]`, `candidateExpiresInSeconds`, `provider`, `attribution`. Hiçbir şey kaydetmez |
+| POST | `/geocoding/reverse` | `{ latitude, longitude, cityId?, districtId?, neighborhoodId? }` (sayı). Önce Türkiye sınırı, sonra sağlayıcı. Yanıt: `boundary`, `place`, `checks` |
+| GET | `/geocoding/autocomplete` | `?text=` (3–100), `cityId`, `districtId`, `neighborhoodId`, `limit` (1–5). Seçili il/ilçe dışı öneriler elenir. Yanıt `{ items[], provider, attribution }` |
+| PUT | `/properties/:id/location` | Emlakçı ilanı konum onayı |
+| PUT | `/user-properties/:id/location` | Bireysel ilan konum onayı |
+| PUT | `/developer-properties/:id/location` | Müteahhit/firma ilanı konum onayı |
+| PUT | `/projects/:id/location` | Proje konum onayı |
+
+PUT gövdesi: `{ addressFingerprint: string | null, candidateId? , latitude?, longitude?, address? }`. `addressFingerprint` istemcinin bildiği kayıtlı değerdir; farklıysa `409 STALE_ADDRESS_FINGERPRINT`. Ya `candidateId` (aramadan gelen, imzalı, 30 dk, kayda ve kullanıcıya bağlı) ya da `latitude`+`longitude` (elle pin) gönderilir. `address` opsiyonel adres değişikliğidir; adres ve konum tek işlemde yazılır. `locationStatus`, `geocodeMatchLevel`, `geocodeConfidence` gibi alanlar istemciden kabul edilmez (`400`). Yanıt: kaydın sahip görünümü + `locationCheck` (elle pin için `{ boundary, addressCheck, neighborhood }`, aday için `null`).
+
+Yalnız `BUILDING` seviyesindeki, kapı numarası eşleşen, il/ilçe çelişmeyen sonuçlar `candidateId` taşır. Sokak/mahalle/ilçe sonuçları yalnız `mapStart` olarak döner.
+
+Kayıt alanları (sahip ve admin yanıtlarında): `locationStatus` (`UNVERIFIED`, `GEOCODED`, `CONFIRMED`; Paket 1 `GEOCODED` yazmaz), `locationSource` (`GEOCODER_CONFIRMED`, `MANUAL_PIN`), `geocodeProvider`, `geocodeMatchLevel` (`BUILDING`, `STREET`, `NEIGHBORHOOD`, `DISTRICT`, `OTHER`), `geocodeConfidence` (0–1), `geocodedAt`, `locationConfirmedAt`, `locationConfirmedForCurrentAddress`. Public yanıtlarda bu alanlar yoktur.
+
+Public `latitude`/`longitude`: onaylı ve onay mevcut adrese aitse gösterilir. `legacy` modda yapılandırılmamış (eski) kayıtların koordinatı eskisi gibi gösterilir. Yapılandırılmış kaydın onaysız veya eski adrese ait koordinatı `null` döner.
+
+Adres değişince (fingerprint değişince) onay düşer, eski koordinat silinir. Fiyat, açıklama, fotoğraf, numaralı adreste not değişikliği onayı korur ve sağlayıcıyı çağırmaz.
+
+Eski PATCH/create `latitude`/`longitude` alanları `legacy` modda çalışır: çift birlikte, aralıkta, `(0,0)` değil ve Türkiye dışında değil olmalıdır; asla onaylı sayılmaz. `strict` modda doğrudan koordinat yazımı `400 LOCATION_CONFIRMATION_REQUIRED` döner.
+
+Yayın: `LOCATION_PUBLISH_MODE=legacy` (varsayılan) eskisi gibidir. `strict` modda yapılandırılmış adres ve mevcut adrese ait `CONFIRMED` konum zorunludur.
+
+Hata gövdesi mevcut sözleşmeye ek olarak `code` taşır: `{ statusCode, message, error, code, timestamp, path }`.
+
+| `code` | HTTP | Ne zaman |
+| ------ | ---- | -------- |
+| `GEOCODING_UNAVAILABLE` | 503 | Anahtar yok, sağlayıcı/ağ hatası |
+| `GEOCODING_TIMEOUT` | 504 | Sağlayıcı 5 sn içinde yanıt vermedi |
+| `GEOCODING_QUOTA_EXCEEDED` | 429 | Kullanıcı limiti, günlük backend bütçesi veya sağlayıcı 429 (yanıtta `scope`, varsa `retryAfterSeconds`) |
+| `ADDRESS_NOT_FOUND` | 404 / arama yanıtında `code` | Sonuç yok |
+| `ADDRESS_AMBIGUOUS` | 409 / arama yanıtında `code` | Birbirinden >300 m uzak birden çok bina adayı |
+| `ADDRESS_MISMATCH` | 422 / arama yanıtında `code` | İl/ilçe açıkça çelişiyor |
+| `INVALID_COORDINATES` | 400 | Eksik, aralık dışı, `(0,0)` |
+| `LOCATION_OUTSIDE_TURKEY` | 422 | Türkiye sınırı dışında |
+| `LOCATION_VALIDATION_UNAVAILABLE` | 503 | Kıyı/sınır yakını nokta ikinci sinyalle doğrulanamadı |
+| `LOCATION_CONFIRMATION_REQUIRED` | 400 | `strict` modda onaysız yayın veya doğrudan koordinat yazımı |
+| `STALE_ADDRESS_FINGERPRINT` | 409 | Adres bu arada değişti / aday eski adrese ait |
+| `INVALID_CANDIDATE` | 400 | Aday imzası bozuk, süresi dolmuş, başka kayda/kullanıcıya ait |
+| `STRUCTURED_ADDRESS_REQUIRED` | 400 | Kayıt yapılandırılmış ve eksiksiz adres taşımıyor |
+
+Arama sonucu (`outcome`) HTTP `200` ile döner; `ADDRESS_*` kodları orada `code` alanındadır. Sağlayıcı sonuçları `attribution` ile birlikte gösterilmelidir (OSM/ODbL, Geoapify).

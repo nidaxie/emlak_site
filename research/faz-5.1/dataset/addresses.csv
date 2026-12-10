@@ -1,0 +1,101 @@
+testId,category,province,district,neighborhood,street,buildingNumber,buildingName,siteName,blockName,postalCode,formattedAddress,referenceLatitude,referenceLongitude,referenceSource,referenceAccuracy,expectedMatchLevel,addressSourceStatus,notes
+IST-01,BULVAR_BINA,İstanbul,Fatih,Kemalpaşa,15 Temmuz Şehitleri Caddesi,5,İBB Saraçhane Hizmet Binası,,,,"Kemalpaşa Mahallesi, 15 Temmuz Şehitleri Caddesi No:5, İBB Saraçhane Hizmet Binası, Fatih/İstanbul",,,,,BUILDING,UNVERIFIED_DRAFT,Büyükşehir belediye binası
+IST-02,CADDE_BINA,İstanbul,Kadıköy,Hasanpaşa,Fahrettin Kerim Gökay Caddesi,2,Kadıköy Belediyesi,,,,"Hasanpaşa Mahallesi, Fahrettin Kerim Gökay Caddesi No:2, Kadıköy Belediyesi, Kadıköy/İstanbul",,,,,BUILDING,UNVERIFIED_DRAFT,İlçe belediye binası
+IST-03,NUMARASIZ_LANDMARK,İstanbul,Beşiktaş,Vişnezade,Dolmabahçe Caddesi,,Dolmabahçe Sarayı,,,,"Vişnezade Mahallesi, Dolmabahçe Caddesi, Dolmabahçe Sarayı, Beşiktaş/İstanbul",,,,,AMENITY,UNVERIFIED_DRAFT,Numarasız büyük yapı
+IST-04,KAMPUS,İstanbul,Sarıyer,Reşitpaşa,,,İTÜ Ayazağa Kampüsü,,,,"Reşitpaşa Mahallesi, İTÜ Ayazağa Kampüsü, Sarıyer/İstanbul",,,,,AMENITY,UNVERIFIED_DRAFT,Geniş kampüs alanı; temsili nokta
+IST-05,CADDE,İstanbul,Beyoğlu,Tomtom,İstiklal Caddesi,,,,,,"Tomtom Mahallesi, İstiklal Caddesi, Beyoğlu/İstanbul",,,,,STREET,UNVERIFIED_DRAFT,Birden çok mahalleden geçen cadde
+IST-06,CADDE,İstanbul,Bakırköy,Zuhuratbaba,İstanbul Caddesi,,,,,,"Zuhuratbaba Mahallesi, İstanbul Caddesi, Bakırköy/İstanbul",,,,,STREET,UNVERIFIED_DRAFT,Aynı isimli caddeler Konya/İstanbul
+IST-07,HASTANE,İstanbul,Fatih,Cerrahpaşa,Kocamustafapaşa Caddesi,53,Cerrahpaşa Tıp Fakültesi Hastanesi,,,,"Cerrahpaşa Mahallesi, Kocamustafapaşa Caddesi No:53, Cerrahpaşa Tıp Fakültesi Hastanesi, Fatih/İstanbul",,,,,BUILDING,UNVERIFIED_DRAFT,Hastane kompleksi
+IST-08,KAMPUS,İstanbul,Fatih,Beyazıt,,,İstanbul Üniversitesi Merkez Kampüsü,,,,"Beyazıt Mahallesi, İstanbul Üniversitesi Merkez Kampüsü, Fatih/İstanbul",,,,,AMENITY,UNVERIFIED_DRAFT,Numarasız kampüs
+IST-09,SITE_BLOK,İstanbul,Ataşehir,Barbaros,,,,Varyap Meridian,A Blok,,"Barbaros Mahallesi, Varyap Meridian, A Blok, Ataşehir/İstanbul",,,,,AMENITY,UNVERIFIED_DRAFT,Site + blok; sokak ve no bilinmiyor
+IST-10,AYNI_ISIMLI_SOKAK,İstanbul,Kadıköy,Caferağa,Moda Caddesi,,,,,,"Caferağa Mahallesi, Moda Caddesi, Kadıköy/İstanbul",,,,,STREET,UNVERIFIED_DRAFT,Sokak seviyesi
+IST-11,HARFLI_NO_SENTETIK,İstanbul,Şişli,Merkez,Abide-i Hürriyet Caddesi,10A,,,,,"Merkez Mahallesi, Abide-i Hürriyet Caddesi No:10A, Şişli/İstanbul",,,,,BUILDING,SYNTHETIC,"SENTETİK harfli numara: davranış testi, doğruluk ölçülemez"
+IST-12,YENI_YAPILASMA_HARFLI,İstanbul,Başakşehir,Başakşehir,G-434 Caddesi,2L,Başakşehir Çam ve Sakura Şehir Hastanesi,,,,"Başakşehir Mahallesi, G-434 Caddesi No:2L, Başakşehir Çam ve Sakura Şehir Hastanesi, Başakşehir/İstanbul",,,,,BUILDING,UNVERIFIED_DRAFT,Kodlu cadde adı + harfli no
+IST-13,CADDE,İstanbul,Üsküdar,Mimar Sinan,Hakimiyet-i Milliye Caddesi,,,,,,"Mimar Sinan Mahallesi, Hakimiyet-i Milliye Caddesi, Üsküdar/İstanbul",,,,,STREET,UNVERIFIED_DRAFT,Tireli cadde adı
+IST-14,KUCUK_ILCE,İstanbul,Şile,,,,Şile Belediyesi,,,,"Şile Belediyesi, Şile/İstanbul",,,,,AMENITY,UNVERIFIED_DRAFT,Mahalle bilinmiyor (eksik mahalle)
+IST-15,HASTANE,İstanbul,Kartal,Cevizli,,,Dr. Lütfi Kırdar Şehir Hastanesi,,,,"Cevizli Mahallesi, Dr. Lütfi Kırdar Şehir Hastanesi, Kartal/İstanbul",,,,,AMENITY,UNVERIFIED_DRAFT,Büyük hastane kompleksi
+IST-16,NUMARASIZ_LANDMARK,İstanbul,Pendik,,,,Sabiha Gökçen Havalimanı,,,,"Sabiha Gökçen Havalimanı, Pendik/İstanbul",,,,,AMENITY,UNVERIFIED_DRAFT,Çok büyük alan
+IST-17,BULVAR,İstanbul,Esenyurt,Cumhuriyet,Doğan Araslı Bulvarı,,,,,,"Cumhuriyet Mahallesi, Doğan Araslı Bulvarı, Esenyurt/İstanbul",,,,,STREET,UNVERIFIED_DRAFT,Yaygın mahalle adı Cumhuriyet
+IST-18,AYNI_ISIMLI_SOKAK,İstanbul,Beylikdüzü,Barış,Cumhuriyet Caddesi,,,,,,"Barış Mahallesi, Cumhuriyet Caddesi, Beylikdüzü/İstanbul",,,,,STREET,UNVERIFIED_DRAFT,Çok yaygın cadde adı
+IST-19,MEYDAN_BINA,İstanbul,Fatih,Sultan Ahmet,Ayasofya Meydanı,1,Ayasofya-i Kebir Camii,,,,"Sultan Ahmet Mahallesi, Ayasofya Meydanı No:1, Ayasofya-i Kebir Camii, Fatih/İstanbul",,,,,BUILDING,UNVERIFIED_DRAFT,Meydan adresi
+IST-20,NUMARASIZ_LANDMARK,İstanbul,Fatih,Cankurtaran,,,Topkapı Sarayı,,,,"Cankurtaran Mahallesi, Topkapı Sarayı, Fatih/İstanbul",,,,,AMENITY,UNVERIFIED_DRAFT,Numarasız tarihi yapı
+ANK-01,CADDE_BINA,Ankara,Yenimahalle,Emniyet,Hipodrom Caddesi,5,Ankara Büyükşehir Belediyesi,,,,"Emniyet Mahallesi, Hipodrom Caddesi No:5, Ankara Büyükşehir Belediyesi, Yenimahalle/Ankara",,,,,BUILDING,UNVERIFIED_DRAFT,Büyükşehir belediye binası
+ANK-02,BULVAR_BINA,Ankara,Çankaya,Üniversiteler,Dumlupınar Bulvarı,1,Orta Doğu Teknik Üniversitesi,,,,"Üniversiteler Mahallesi, Dumlupınar Bulvarı No:1, Orta Doğu Teknik Üniversitesi, Çankaya/Ankara",,,,,BUILDING,UNVERIFIED_DRAFT,Kampüs; aynı isimli bulvar Antalya
+ANK-03,NUMARASIZ_LANDMARK,Ankara,Çankaya,Anıttepe,,,Anıtkabir,,,,"Anıttepe Mahallesi, Anıtkabir, Çankaya/Ankara",,,,,AMENITY,UNVERIFIED_DRAFT,Numarasız anıt
+ANK-04,BULVAR,Ankara,Çankaya,Kızılay,Atatürk Bulvarı,,,,,,"Kızılay Mahallesi, Atatürk Bulvarı, Çankaya/Ankara",,,,,STREET,UNVERIFIED_DRAFT,Çok yaygın bulvar adı
+ANK-05,EKSIK_MAHALLE,Ankara,Çankaya,,,,Türkiye Büyük Millet Meclisi,,,,"Türkiye Büyük Millet Meclisi, Çankaya/Ankara",,,,,AMENITY,UNVERIFIED_DRAFT,Mahalle verilmedi
+ANK-06,NUMARASIZ_LANDMARK,Ankara,Altındağ,Hacı Bayram,,,Hacı Bayram Veli Camii,,,,"Hacı Bayram Mahallesi, Hacı Bayram Veli Camii, Altındağ/Ankara",,,,,AMENITY,UNVERIFIED_DRAFT,
+ANK-07,NUMARASIZ_LANDMARK,Ankara,Çankaya,Kocatepe,,,Kocatepe Camii,,,,"Kocatepe Mahallesi, Kocatepe Camii, Çankaya/Ankara",,,,,AMENITY,UNVERIFIED_DRAFT,
+ANK-08,NUMARALI_CADDE_BINA,Ankara,Çankaya,Üniversiteler,1604. Cadde,9,Ankara Bilkent Şehir Hastanesi,,,,"Üniversiteler Mahallesi, 1604. Cadde No:9, Ankara Bilkent Şehir Hastanesi, Çankaya/Ankara",,,,,BUILDING,UNVERIFIED_DRAFT,Sayısal cadde adı
+ANK-09,KAMPUS,Ankara,Çankaya,Üniversiteler,,,Bilkent Üniversitesi,,,,"Üniversiteler Mahallesi, Bilkent Üniversitesi, Çankaya/Ankara",,,,,AMENITY,UNVERIFIED_DRAFT,Aynı mahallede birden çok kampüs
+ANK-10,KUCUK_ILCE,Ankara,Etimesgut,,,,Etimesgut Belediyesi,,,,"Etimesgut Belediyesi, Etimesgut/Ankara",,,,,AMENITY,UNVERIFIED_DRAFT,Eksik mahalle
+ANK-11,KUCUK_ILCE,Ankara,Polatlı,,,,Polatlı Belediyesi,,,,"Polatlı Belediyesi, Polatlı/Ankara",,,,,AMENITY,UNVERIFIED_DRAFT,Eksik mahalle
+ANK-12,MAHALLE,Ankara,Gölbaşı,Bahçelievler,,,,,,,"Bahçelievler Mahallesi, Gölbaşı/Ankara",,,,,NEIGHBORHOOD,UNVERIFIED_DRAFT,Aynı isimli mahalle Çankaya/Gölbaşı
+ANK-13,BULVAR,Ankara,Yenimahalle,Batıkent,Batı Bulvarı,,,,,,"Batıkent Mahallesi, Batı Bulvarı, Yenimahalle/Ankara",,,,,STREET,UNVERIFIED_DRAFT,Batıkent mahalle adı katalogda farklı olabilir
+ANK-14,BULVAR_BINA,Ankara,Çankaya,Kızılırmak,Dumlupınar Bulvarı,3,Next Level,,,,"Kızılırmak Mahallesi, Dumlupınar Bulvarı No:3, Next Level, Çankaya/Ankara",,,,,BUILDING,UNVERIFIED_DRAFT,Yeni yapılaşma (Çukurambar)
+ANK-15,NUMARALI_CADDE,Ankara,Çankaya,Bahçelievler,7. Cadde,,,,,,"Bahçelievler Mahallesi, 7. Cadde, Çankaya/Ankara",,,,,STREET,UNVERIFIED_DRAFT,Sayısal cadde adı
+IZM-01,BULVAR_BINA,İzmir,Konak,Alsancak,Cumhuriyet Bulvarı,144,Dokuz Eylül Üniversitesi Rektörlüğü,,,,"Alsancak Mahallesi, Cumhuriyet Bulvarı No:144, Dokuz Eylül Üniversitesi Rektörlüğü, Konak/İzmir",,,,,BUILDING,UNVERIFIED_DRAFT,Mahalle adı katalogda farklı olabilir
+IZM-02,NUMARASIZ_LANDMARK,İzmir,Konak,Konak,,,Konak Saat Kulesi,,,,"Konak Mahallesi, Konak Saat Kulesi, Konak/İzmir",,,,,AMENITY,UNVERIFIED_DRAFT,Meydan
+IZM-03,KAMPUS,İzmir,Bornova,Erzene,,,Ege Üniversitesi Kampüsü,,,,"Erzene Mahallesi, Ege Üniversitesi Kampüsü, Bornova/İzmir",,,,,AMENITY,UNVERIFIED_DRAFT,
+IZM-04,CADDE,İzmir,Karşıyaka,,Cemal Gürsel Caddesi,,,,,,"Cemal Gürsel Caddesi, Karşıyaka/İzmir",,,,,STREET,UNVERIFIED_DRAFT,Eksik mahalle
+IZM-05,NUMARALI_SOKAK,İzmir,Bornova,Kazımdirik,372. Sokak,,,,,,"Kazımdirik Mahallesi, 372. Sokak, Bornova/İzmir",,,,,STREET,UNVERIFIED_DRAFT,Sayısal sokak adı
+IZM-06,CADDE,İzmir,Konak,Alsancak,Kıbrıs Şehitleri Caddesi,,,,,,"Alsancak Mahallesi, Kıbrıs Şehitleri Caddesi, Konak/İzmir",,,,,STREET,UNVERIFIED_DRAFT,
+IZM-07,YENI_YAPILASMA,İzmir,Bayraklı,,Manas Bulvarı,,,,,,"Manas Bulvarı, Bayraklı/İzmir",,,,,STREET,UNVERIFIED_DRAFT,Yeni gökdelen bölgesi
+IZM-08,MAHALLE,İzmir,Çiğli,Ataşehir,,,,,,,"Ataşehir Mahallesi, Çiğli/İzmir",,,,,NEIGHBORHOOD,UNVERIFIED_DRAFT,Aynı isimli mahalle/ilçe adı (İstanbul Ataşehir)
+IZM-09,KAMPUS,İzmir,Buca,,,,Dokuz Eylül Üniversitesi Tınaztepe Yerleşkesi,,,,"Dokuz Eylül Üniversitesi Tınaztepe Yerleşkesi, Buca/İzmir",,,,,AMENITY,UNVERIFIED_DRAFT,
+IZM-10,KUCUK_ILCE,İzmir,Urla,İskele,,,,,,,"İskele Mahallesi, Urla/İzmir",,,,,NEIGHBORHOOD,UNVERIFIED_DRAFT,
+IZM-11,KIRSAL_LANDMARK,İzmir,Selçuk,,,,Efes Antik Kenti,,,,"Efes Antik Kenti, Selçuk/İzmir",,,,,AMENITY,UNVERIFIED_DRAFT,Numarasız kırsal alan
+IZM-12,CADDE,İzmir,Konak,,Anafartalar Caddesi,,,,,,"Anafartalar Caddesi, Konak/İzmir",,,,,STREET,UNVERIFIED_DRAFT,Kemeraltı; eksik mahalle
+IZM-13,NUMARASIZ_LANDMARK,İzmir,Gaziemir,,,,Adnan Menderes Havalimanı,,,,"Adnan Menderes Havalimanı, Gaziemir/İzmir",,,,,AMENITY,UNVERIFIED_DRAFT,Çok büyük alan
+IZM-14,HASTANE,İzmir,Bayraklı,,,,İzmir Şehir Hastanesi,,,,"İzmir Şehir Hastanesi, Bayraklı/İzmir",,,,,AMENITY,UNVERIFIED_DRAFT,
+IZM-15,AYNI_ISIMLI_SOKAK,İzmir,Narlıdere,,Mithatpaşa Caddesi,,,,,,"Mithatpaşa Caddesi, Narlıdere/İzmir",,,,,STREET,UNVERIFIED_DRAFT,Konak/Narlıdere boyunca uzanır
+KON-01,CADDE_BINA,Konya,Karatay,Aziziye,Mevlana Caddesi,1,Mevlana Müzesi,,,,"Aziziye Mahallesi, Mevlana Caddesi No:1, Mevlana Müzesi, Karatay/Konya",,,,,BUILDING,UNVERIFIED_DRAFT,
+KON-02,CADDE_BINA,Konya,Selçuklu,Akademi,Yeni İstanbul Caddesi,369,Selçuk Üniversitesi Alaeddin Keykubat Yerleşkesi,,,42130,"Akademi Mahallesi, Yeni İstanbul Caddesi No:369, Selçuk Üniversitesi Alaeddin Keykubat Yerleşkesi, 42130, Selçuklu/Konya",,,,,BUILDING,UNVERIFIED_DRAFT,Kampüs; posta kodu dolu
+KON-03,SLASHLI_NO,Konya,Karatay,Akabe,Adana Çevre Yolu Caddesi,135/1,Konya Şehir Hastanesi,,,,"Akabe Mahallesi, Adana Çevre Yolu Caddesi No:135/1, Konya Şehir Hastanesi, Karatay/Konya",,,,,BUILDING,UNVERIFIED_DRAFT,Eğik çizgili kapı no
+KON-04,CADDE_BINA,Konya,Karatay,Akabe,Alaaddin Kap Caddesi,130,KTO Karatay Üniversitesi,,,,"Akabe Mahallesi, Alaaddin Kap Caddesi No:130, KTO Karatay Üniversitesi, Karatay/Konya",,,,,BUILDING,UNVERIFIED_DRAFT,
+KON-05,SOKAK_BINA,Konya,Meram,Dere Aşıklar,Demeç Sokak,42,Necmettin Erbakan Üniversitesi Köyceğiz Yerleşkesi,,,,"Dere Aşıklar Mahallesi, Demeç Sokak No:42, Necmettin Erbakan Üniversitesi Köyceğiz Yerleşkesi, Meram/Konya",,,,,BUILDING,UNVERIFIED_DRAFT,Mahalle adı katalogla teyit edilmeli
+KON-06,NUMARASIZ_LANDMARK,Konya,Karatay,,,,Alaeddin Camii,,,,"Alaeddin Camii, Karatay/Konya",,,,,AMENITY,UNVERIFIED_DRAFT,Alaaddin Tepesi; eksik mahalle; yazım Alaeddin/Alaaddin
+KON-07,CADDE,Konya,Selçuklu,,Yeni İstanbul Caddesi,,,,,,"Yeni İstanbul Caddesi, Selçuklu/Konya",,,,,STREET,UNVERIFIED_DRAFT,Çok uzun cadde; sokak merkezi riski
+KON-08,CADDE,Konya,Selçuklu,Feritpaşa,Kule Caddesi,,Kule Site AVM,,,,"Feritpaşa Mahallesi, Kule Caddesi, Kule Site AVM, Selçuklu/Konya",,,,,STREET,UNVERIFIED_DRAFT,AVM; numara bilinmiyor
+KON-09,CADDE_BINA,Konya,Meram,,Mimar Muzaffer Caddesi,1,Konya Büyükşehir Belediyesi,,,,"Mimar Muzaffer Caddesi No:1, Konya Büyükşehir Belediyesi, Meram/Konya",,,,,BUILDING,UNVERIFIED_DRAFT,İlçe ve mahalle teyit edilmeli
+KON-10,YENI_YAPILASMA,Konya,Selçuklu,Bosna Hersek,,,,,,,"Bosna Hersek Mahallesi, Selçuklu/Konya",,,,,NEIGHBORHOOD,UNVERIFIED_DRAFT,Yeni yapılaşma bölgesi
+KON-11,KIRSAL_MAHALLE,Konya,Selçuklu,Sille,,,,,,,"Sille Mahallesi, Selçuklu/Konya",,,,,NEIGHBORHOOD,UNVERIFIED_DRAFT,"Eski köy, bugün mahalle"
+KON-12,NUMARASIZ_LANDMARK,Konya,Selçuklu,,,,Konya Şehirlerarası Otobüs Terminali,,,,"Konya Şehirlerarası Otobüs Terminali, Selçuklu/Konya",,,,,AMENITY,UNVERIFIED_DRAFT,
+KON-13,CADDE,Konya,Meram,,Meram Yeni Yol Caddesi,,,,,,"Meram Yeni Yol Caddesi, Meram/Konya",,,,,STREET,UNVERIFIED_DRAFT,
+KON-14,AYNI_ISIMLI_MAHALLE,Konya,Selçuklu,Cumhuriyet,,,,,,,"Cumhuriyet Mahallesi, Selçuklu/Konya",,,,,NEIGHBORHOOD,UNVERIFIED_DRAFT,Türkiye genelinde 346 Cumhuriyet mahallesi
+KON-15,AYNI_ISIMLI_SOKAK,Konya,Karatay,,İstanbul Caddesi,,,,,,"İstanbul Caddesi, Karatay/Konya",,,,,STREET,UNVERIFIED_DRAFT,İstanbul Caddesi Bakırköy ile aynı
+KON-16,KUCUK_ILCE,Konya,Ereğli,,,,Ereğli Belediyesi,,,,"Ereğli Belediyesi, Ereğli/Konya",,,,,AMENITY,UNVERIFIED_DRAFT,Aynı isimli ilçe (Zonguldak Ereğli)
+KON-17,KUCUK_ILCE,Konya,Beyşehir,,,,Eşrefoğlu Camii,,,,"Eşrefoğlu Camii, Beyşehir/Konya",,,,,AMENITY,UNVERIFIED_DRAFT,
+KON-18,KUCUK_ILCE,Konya,Akşehir,,,,Nasreddin Hoca Türbesi,,,,"Nasreddin Hoca Türbesi, Akşehir/Konya",,,,,AMENITY,UNVERIFIED_DRAFT,
+KON-19,KAMU_BINASI,Konya,Selçuklu,,,,Selçuklu Belediyesi,,,,"Selçuklu Belediyesi, Selçuklu/Konya",,,,,AMENITY,UNVERIFIED_DRAFT,Eksik mahalle
+KON-20,KAMU_BINASI,Konya,Meram,,,,Meram Belediyesi,,,,"Meram Belediyesi, Meram/Konya",,,,,AMENITY,UNVERIFIED_DRAFT,Eksik mahalle
+ANT-01,BULVAR_BINA,Antalya,Muratpaşa,Yüksekalan,Adnan Menderes Bulvarı,20,Antalya Büyükşehir Belediyesi,,,,"Yüksekalan Mahallesi, Adnan Menderes Bulvarı No:20, Antalya Büyükşehir Belediyesi, Muratpaşa/Antalya",,,,,BUILDING,UNVERIFIED_DRAFT,
+ANT-02,AYNI_ISIMLI_SOKAK,Antalya,Konyaaltı,Pınarbaşı,Dumlupınar Bulvarı,,Akdeniz Üniversitesi,,,,"Pınarbaşı Mahallesi, Dumlupınar Bulvarı, Akdeniz Üniversitesi, Konyaaltı/Antalya",,,,,AMENITY,UNVERIFIED_DRAFT,Ankara ODTÜ ile aynı bulvar adı
+ANT-03,NUMARASIZ_LANDMARK,Antalya,Muratpaşa,,,,Hadrian Kapısı,,,,"Hadrian Kapısı, Muratpaşa/Antalya",,,,,AMENITY,UNVERIFIED_DRAFT,Kaleiçi
+ANT-04,AYNI_ISIMLI_SOKAK,Antalya,Muratpaşa,,Atatürk Caddesi,,,,,,"Atatürk Caddesi, Muratpaşa/Antalya",,,,,STREET,UNVERIFIED_DRAFT,Çok yaygın cadde adı
+ANT-05,BULVAR,Antalya,Konyaaltı,,Akdeniz Bulvarı,,,,,,"Akdeniz Bulvarı, Konyaaltı/Antalya",,,,,STREET,UNVERIFIED_DRAFT,
+ANT-06,HASTANE,Antalya,Muratpaşa,Varlık,Kazım Karabekir Caddesi,,Antalya Eğitim ve Araştırma Hastanesi,,,,"Varlık Mahallesi, Kazım Karabekir Caddesi, Antalya Eğitim ve Araştırma Hastanesi, Muratpaşa/Antalya",,,,,AMENITY,UNVERIFIED_DRAFT,
+ANT-07,NUMARASIZ_LANDMARK,Antalya,Alanya,,,,Alanya Kalesi,,,,"Alanya Kalesi, Alanya/Antalya",,,,,AMENITY,UNVERIFIED_DRAFT,
+ANT-08,KUCUK_ILCE,Antalya,Kaş,,,,Kaş Belediyesi,,,,"Kaş Belediyesi, Kaş/Antalya",,,,,AMENITY,UNVERIFIED_DRAFT,Kıyı; sınır dosyası kıyı hassasiyeti
+ANT-09,KIRSAL_LANDMARK,Antalya,Manavgat,,,,Manavgat Şelalesi,,,,"Manavgat Şelalesi, Manavgat/Antalya",,,,,AMENITY,UNVERIFIED_DRAFT,
+ANT-10,CADDE,Antalya,Muratpaşa,,Lara Caddesi,,,,,,"Lara Caddesi, Muratpaşa/Antalya",,,,,STREET,UNVERIFIED_DRAFT,
+GAZ-01,KAMPUS,Gaziantep,Şehitkamil,,Üniversite Bulvarı,,Gaziantep Üniversitesi,,,,"Üniversite Bulvarı, Gaziantep Üniversitesi, Şehitkamil/Gaziantep",,,,,AMENITY,UNVERIFIED_DRAFT,
+GAZ-02,BULVAR,Gaziantep,Şehitkamil,Mithatpaşa,Hacı Sani Konukoğlu Bulvarı,,Zeugma Mozaik Müzesi,,,,"Mithatpaşa Mahallesi, Hacı Sani Konukoğlu Bulvarı, Zeugma Mozaik Müzesi, Şehitkamil/Gaziantep",,,,,AMENITY,UNVERIFIED_DRAFT,
+GAZ-03,NUMARASIZ_LANDMARK,Gaziantep,Şahinbey,,,,Gaziantep Kalesi,,,,"Gaziantep Kalesi, Şahinbey/Gaziantep",,,,,AMENITY,UNVERIFIED_DRAFT,
+GAZ-04,AYNI_ISIMLI_SOKAK,Gaziantep,Şahinbey,,Atatürk Bulvarı,,,,,,"Atatürk Bulvarı, Şahinbey/Gaziantep",,,,,STREET,UNVERIFIED_DRAFT,Ankara ile aynı bulvar adı
+GAZ-05,MAHALLE,Gaziantep,Şehitkamil,İncilipınar,,,,,,,"İncilipınar Mahallesi, Şehitkamil/Gaziantep",,,,,NEIGHBORHOOD,UNVERIFIED_DRAFT,
+GAZ-06,NUMARASIZ_LANDMARK,Gaziantep,Şahinbey,,,,Bakırcılar Çarşısı,,,,"Bakırcılar Çarşısı, Şahinbey/Gaziantep",,,,,AMENITY,UNVERIFIED_DRAFT,
+GAZ-07,HASTANE,Gaziantep,Şehitkamil,,,,Gaziantep Şehir Hastanesi,,,,"Gaziantep Şehir Hastanesi, Şehitkamil/Gaziantep",,,,,AMENITY,UNVERIFIED_DRAFT,
+GAZ-08,KUCUK_ILCE,Gaziantep,Nizip,,,,Nizip Belediyesi,,,,"Nizip Belediyesi, Nizip/Gaziantep",,,,,AMENITY,UNVERIFIED_DRAFT,
+GAZ-09,KUCUK_ILCE,Gaziantep,İslahiye,,,,İslahiye Belediyesi,,,,"İslahiye Belediyesi, İslahiye/Gaziantep",,,,,AMENITY,UNVERIFIED_DRAFT,
+GAZ-10,BULVAR,Gaziantep,Şehitkamil,,Gazi Muhtar Paşa Bulvarı,,,,,,"Gazi Muhtar Paşa Bulvarı, Şehitkamil/Gaziantep",,,,,STREET,UNVERIFIED_DRAFT,
+RUR-01,KIRSAL_LANDMARK,Konya,Çumra,Küçükköy,,,Çatalhöyük Neolitik Kenti,,,,"Küçükköy Mahallesi, Çatalhöyük Neolitik Kenti, Çumra/Konya",,,,,AMENITY,UNVERIFIED_DRAFT,"Köy/kırsal, numarasız"
+RUR-02,KUCUK_ILCE,Konya,Hadim,,,,Hadim Belediyesi,,,,"Hadim Belediyesi, Hadim/Konya",,,,,AMENITY,UNVERIFIED_DRAFT,
+RUR-03,KUCUK_ILCE,Konya,Derbent,,,,Derbent Belediyesi,,,,"Derbent Belediyesi, Derbent/Konya",,,,,AMENITY,UNVERIFIED_DRAFT,Katalogdaki en küçük ilçelerden
+RUR-04,KOY,Konya,Seydişehir,Ketenli,,,,,,,"Ketenli Mahallesi, Seydişehir/Konya",,,,,NEIGHBORHOOD,UNVERIFIED_DRAFT,Köy; mevcut katalogda bulunmayabilir
+RUR-05,KUCUK_ILCE,Ankara,Beypazarı,,,,Beypazarı Belediyesi,,,,"Beypazarı Belediyesi, Beypazarı/Ankara",,,,,AMENITY,UNVERIFIED_DRAFT,
+RUR-06,KIRSAL_MAHALLE,Nevşehir,Ürgüp,Mustafapaşa,,,,,,,"Mustafapaşa Mahallesi, Ürgüp/Nevşehir",,,,,NEIGHBORHOOD,UNVERIFIED_DRAFT,Eski belde
+RUR-07,KUCUK_ILCE,Bayburt,Aydıntepe,,,,Aydıntepe Belediyesi,,,,"Aydıntepe Belediyesi, Aydıntepe/Bayburt",,,,,AMENITY,UNVERIFIED_DRAFT,
+RUR-08,KIRSAL_LANDMARK,Rize,Çamlıhemşin,,,,Ayder Yaylası,,,,"Ayder Yaylası, Çamlıhemşin/Rize",,,,,AMENITY,UNVERIFIED_DRAFT,Yayla
+RUR-09,KUCUK_ILCE,Konya,Ahırlı,,,,Ahırlı Belediyesi,,,,"Ahırlı Belediyesi, Ahırlı/Konya",,,,,AMENITY,UNVERIFIED_DRAFT,
+RUR-10,KOY,Muğla,Datça,Eski Datça,,,,,,,"Eski Datça Mahallesi, Datça/Muğla",,,,,NEIGHBORHOOD,UNVERIFIED_DRAFT,Köy/mahalle

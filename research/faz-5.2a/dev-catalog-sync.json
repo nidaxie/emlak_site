@@ -1,0 +1,111 @@
+{
+  "database": "emlak",
+  "mode": "apply",
+  "cities": {
+    "db": 805,
+    "source": 81,
+    "matched": 81,
+    "toUpdate": 81
+  },
+  "districts": {
+    "db": 1735,
+    "source": 973,
+    "matched": 973,
+    "sourceMissingInDb": 0,
+    "toUpdate": 973
+  },
+  "neighborhoods": {
+    "db": 32721,
+    "sourceRows": 32254,
+    "sourceGroups": 31922,
+    "matched": 31922,
+    "sourceMissingInDb": 0,
+    "postalConflictGroups": 234,
+    "postalStatus": {
+      "OFFICIAL": 31583,
+      "ESTIMATED": 36,
+      "DERIVED": 69,
+      "none": 234
+    },
+    "toUpdate": 31922
+  },
+  "conflicts": [],
+  "nonCatalog": {
+    "cities": {
+      "total": 724,
+      "referenced": 1
+    },
+    "districts": {
+      "total": 762,
+      "referenced": 1,
+      "underCatalogParent": 1
+    },
+    "neighborhoods": {
+      "total": 799,
+      "referenced": 1
+    }
+  },
+  "referencedNonCatalog": {
+    "cities": [
+      {
+        "id": "f7b29b9a-6efa-425f-8357-9e0c724b974d",
+        "name": "AdminCity 22",
+        "properties": 1,
+        "projects": 0,
+        "districts": 1,
+        "catalogDistricts": 0
+      }
+    ],
+    "districts": [
+      {
+        "id": "8d439e8e-7111-4654-8af2-503b01515070",
+        "name": "Selcuklu",
+        "cityId": "f7b29b9a-6efa-425f-8357-9e0c724b974d",
+        "properties": 1,
+        "projects": 0,
+        "neighborhoods": 1,
+        "catalogNeighborhoods": 0,
+        "cityIsCatalog": 0
+      }
+    ],
+    "neighborhoods": [
+      {
+        "id": "51fd250a-c827-40f3-b456-9fc681ee8077",
+        "name": "Yazir",
+        "districtId": "8d439e8e-7111-4654-8af2-503b01515070",
+        "properties": 1,
+        "projects": 0,
+        "pois": 0,
+        "demographics": 0,
+        "analyses": 0,
+        "boundaries": 0
+      }
+    ]
+  },
+  "nonCatalogUnderCatalogCity": [
+    {
+      "id": "4286c248-38d5-41e2-a739-fab1ceadd208",
+      "name": "Selcuklu",
+      "cityId": "5ad16db7-d28e-4b9c-9004-33eefd2437ce",
+      "properties": 0,
+      "projects": 0,
+      "neighborhoods": 1,
+      "catalogNeighborhoods": 0,
+      "cityIsCatalog": 1
+    }
+  ],
+  "deleted": {
+    "neighborhoods": 798,
+    "districts": 761,
+    "cities": 723
+  },
+  "after": {
+    "cities": "82",
+    "catalog_cities": "81",
+    "districts": "974",
+    "catalog_districts": "973",
+    "neighborhoods": "31923",
+    "catalog_neighborhoods": "31922",
+    "with_postal": "31688"
+  }
+}

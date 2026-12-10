@@ -170,10 +170,186 @@ export interface District {
   name: string;
 }
 
+export type SettlementType = 'NEIGHBORHOOD' | 'VILLAGE';
+export type PostalCodeStatus = 'OFFICIAL' | 'ESTIMATED' | 'DERIVED';
+
 export interface Neighborhood {
   id: string;
   districtId: string;
   name: string;
+  settlementType?: SettlementType;
+  postalCode?: string | null;
+  postalCodeStatus?: PostalCodeStatus | null;
+}
+
+// FAZ 5.2A structured address. All fields are optional and additive: legacy
+// records keep `addressKind: null` and their free-text `address`. Once a
+// record is structured the server generates `address` and the fingerprint;
+// public responses omit `addressNote` and `addressFingerprint`.
+export type AddressKind = 'BUILDING' | 'UNNUMBERED' | 'PARCEL';
+
+export interface ProjectStructuredAddress {
+  addressKind?: AddressKind | null;
+  street?: string | null;
+  buildingNo?: string | null;
+  siteName?: string | null;
+  blockName?: string | null;
+  postalCode?: string | null;
+  addressNote?: string | null;
+  cadastralBlock?: string | null;
+  parcelNumber?: string | null;
+  addressFingerprint?: string | null;
+}
+
+export interface PropertyStructuredAddress extends ProjectStructuredAddress {
+  buildingName?: string | null;
+  // Paket 1: a site with several blocks; makes blockName required.
+  siteHasMultipleBlocks?: boolean | null;
+}
+
+// Paket 1: location confirmation. Owner/admin responses carry these fields;
+// public responses do not. Public latitude/longitude are null unless the
+// location is confirmed for the current address (legacy free-text records
+// keep showing theirs while LOCATION_PUBLISH_MODE=legacy).
+export type LocationStatus = 'UNVERIFIED' | 'GEOCODED' | 'CONFIRMED';
+export type LocationSource = 'GEOCODER_CONFIRMED' | 'MANUAL_PIN';
+export type GeocodeMatchLevel =
+  'BUILDING' | 'STREET' | 'NEIGHBORHOOD' | 'DISTRICT' | 'OTHER';
+
+export interface LocationState {
+  locationStatus?: LocationStatus;
+  locationSource?: LocationSource | null;
+  geocodeProvider?: string | null;
+  geocodeMatchLevel?: GeocodeMatchLevel | null;
+  geocodeConfidence?: number | null;
+  geocodedAt?: string | null;
+  locationConfirmedAt?: string | null;
+  locationConfirmedForCurrentAddress?: boolean;
+}
+
+export type GeoErrorCode =
+  | 'GEOCODING_UNAVAILABLE'
+  | 'GEOCODING_TIMEOUT'
+  | 'GEOCODING_QUOTA_EXCEEDED'
+  | 'ADDRESS_NOT_FOUND'
+  | 'ADDRESS_AMBIGUOUS'
+  | 'ADDRESS_MISMATCH'
+  | 'INVALID_COORDINATES'
+  | 'LOCATION_OUTSIDE_TURKEY'
+  | 'LOCATION_VALIDATION_UNAVAILABLE'
+  | 'LOCATION_CONFIRMATION_REQUIRED'
+  | 'STALE_ADDRESS_FINGERPRINT'
+  | 'INVALID_CANDIDATE'
+  | 'STRUCTURED_ADDRESS_REQUIRED';
+
+export type AddressCheck = 'MATCH' | 'MISMATCH' | 'MISSING' | 'NOT_APPLICABLE';
+
+// Address change sent with a search or a confirmation.
+export interface LocationAddressInput extends Omit<
+  PropertyStructuredAddress,
+  'addressFingerprint'
+> {
+  cityId?: string;
+  districtId?: string;
+  neighborhoodId?: string;
+}
+
+export interface GeocodeSearchRequest {
+  target: 'property' | 'project';
+  id: string;
+  address?: LocationAddressInput;
+}
+
+export interface GeocodeCandidate {
+  // Present only on confirmable (building-level) candidates.
+  candidateId: string | null;
+  confirmable: boolean;
+  latitude: number;
+  longitude: number;
+  matchLevel: GeocodeMatchLevel;
+  confidence: number | null;
+  label: string | null;
+  checks: {
+    province: AddressCheck;
+    district: AddressCheck;
+    neighborhood: AddressCheck;
+    buildingNo: AddressCheck;
+  };
+}
+
+export interface GeocodeSearchResponse {
+  outcome: 'MATCHED' | 'AMBIGUOUS' | 'APPROXIMATE' | 'NOT_FOUND' | 'MISMATCH';
+  code: GeoErrorCode | null;
+  manualPinRecommended: boolean;
+  addressFingerprint: string;
+  standardAddress: string;
+  // Where to open the map; never a confirmed location by itself.
+  mapStart: {
+    latitude: number;
+    longitude: number;
+    matchLevel: GeocodeMatchLevel;
+  } | null;
+  candidates: GeocodeCandidate[];
+  candidateExpiresInSeconds: number;
+  provider: string;
+  attribution: string;
+}
+
+export interface GeocodePlace {
+  label: string | null;
+  resultType: string | null;
+  street: string | null;
+  housenumber: string | null;
+  neighborhood: string | null;
+  district: string | null;
+  province: string | null;
+  postcode: string | null;
+  latitude: number;
+  longitude: number;
+}
+
+export interface GeocodeReverseRequest {
+  latitude: number;
+  longitude: number;
+  cityId?: string;
+  districtId?: string;
+  neighborhoodId?: string;
+}
+
+export interface GeocodeReverseResponse {
+  latitude: number;
+  longitude: number;
+  boundary: 'INSIDE' | 'UNCERTAIN';
+  place: GeocodePlace | null;
+  checks: {
+    province: AddressCheck;
+    district: AddressCheck;
+    neighborhood: AddressCheck;
+  } | null;
+  provider: string;
+  attribution: string;
+}
+
+export interface GeocodeAutocompleteResponse {
+  items: GeocodePlace[];
+  provider: string;
+  attribution: string;
+}
+
+// PUT /properties|user-properties|developer-properties|projects/:id/location
+// Send either candidateId or latitude + longitude.
+export interface UpdateLocationRequest {
+  addressFingerprint: string | null;
+  candidateId?: string;
+  latitude?: number;
+  longitude?: number;
+  address?: LocationAddressInput;
+}
+
+export interface ManualPinCheck {
+  boundary: 'INSIDE' | 'UNCERTAIN';
+  addressCheck: 'MATCH' | 'PARTIAL' | 'UNVERIFIED';
+  neighborhood: 'MATCH' | 'MISMATCH' | 'MISSING' | 'UNVERIFIED';
 }
 
 export interface AgentCardSummary {
@@ -267,7 +443,8 @@ export interface FavoriteRemovalResponse {
   propertyId: string;
 }
 
-export interface PropertyRecord {
+export interface PropertyRecord
+  extends PropertyStructuredAddress, LocationState {
   id: string;
   sellerType: PropertySellerType;
   agentProfileId: string | null;
@@ -330,7 +507,10 @@ export interface UpdateUserPropertyStatusRequest {
   status: 'ACTIVE' | 'INACTIVE';
 }
 
-export interface CreatePropertyRequest {
+export interface CreatePropertyRequest extends Omit<
+  PropertyStructuredAddress,
+  'addressFingerprint'
+> {
   title: string;
   description: string;
   listingType: ListingType;
@@ -1272,7 +1452,9 @@ export interface ProjectImage {
   isCover: boolean;
 }
 
-export interface ProjectFields {
+// LocationState fields appear in owner and admin project responses only.
+
+export interface ProjectFields extends ProjectStructuredAddress, LocationState {
   id: string;
   developerProfileId: string;
   name: string | null;
@@ -1319,7 +1501,10 @@ export interface OwnedProject extends ProjectFields {
   visibilityReasons: ProjectVisibilityReason[];
 }
 
-export interface SaveProjectRequest {
+export interface SaveProjectRequest extends Omit<
+  ProjectStructuredAddress,
+  'addressFingerprint'
+> {
   name?: string | null;
   projectType?: ProjectType | null;
   shortDescription?: string | null;

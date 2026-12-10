@@ -7,6 +7,11 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PrismaService } from '../src/database/prisma/prisma.service';
 import { Role } from '../src/generated/prisma/enums';
+import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import {
+  confirmTestLocation,
+  TEST_STRUCTURED_ADDRESS,
+} from './strict-location';
 
 const password = 'password123';
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
@@ -121,16 +126,31 @@ describe('Backend readiness (e2e)', () => {
 
   async function place(suffix: string) {
     const city = await prisma.city.create({
-      data: { name: `Phase5 ${suffix} ${Date.now()} ${sequence}` },
+      data: {
+        name: `Phase5 ${suffix} ${Date.now()} ${sequence}`,
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const district = await prisma.district.create({
-      data: { cityId: city.id, name: 'Merkez' },
+      data: {
+        cityId: city.id,
+        name: 'Merkez',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const otherDistrict = await prisma.district.create({
-      data: { cityId: city.id, name: 'Kirsal' },
+      data: {
+        cityId: city.id,
+        name: 'Kirsal',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const neighborhood = await prisma.neighborhood.create({
-      data: { districtId: district.id, name: 'Bir' },
+      data: {
+        districtId: district.id,
+        name: 'Bir',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
 
     return { city, district, otherDistrict, neighborhood };
@@ -160,13 +180,20 @@ describe('Backend readiness (e2e)', () => {
         cityId: location.city.id,
         districtId: location.district.id,
         neighborhoodId: location.neighborhood.id,
-        address: 'Bir Mahallesi 1',
-        latitude: 37.874321,
-        longitude: 32.49321,
+        ...TEST_STRUCTURED_ADDRESS,
       });
     expect(created.status).toBe(201);
+    const body = created.body as { id: string; city: string; latitude: string };
+    // Strict mode: the coordinates come from the owner's map confirmation.
+    await confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/properties',
+      body.id,
+      token,
+    );
 
-    return created.body as { id: string; city: string; latitude: string };
+    return body;
   }
 
   it('stores a public logo and keeps private documents private', async () => {
@@ -344,9 +371,7 @@ describe('Backend readiness (e2e)', () => {
         cityId: location.city.id,
         districtId: location.otherDistrict.id,
         neighborhoodId: location.neighborhood.id,
-        address: 'Bir Mahallesi 2',
-        latitude: 37.87,
-        longitude: 32.49,
+        ...TEST_STRUCTURED_ADDRESS,
       });
     const cities = await http().get('/api/v1/locations/cities');
     const districts = await http().get(

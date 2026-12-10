@@ -7,6 +7,12 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PrismaService } from '../src/database/prisma/prisma.service';
 import { Role } from '../src/generated/prisma/enums';
+import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import {
+  confirmTestLocation,
+  TEST_PARCEL_ADDRESS,
+  TEST_STRUCTURED_ADDRESS,
+} from './strict-location';
 
 const password = 'password123';
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
@@ -138,9 +144,8 @@ describe('Properties (e2e)', () => {
       floor: 4,
       totalFloors: 8,
       heatingType: 'COMBI',
-      address: 'Yazir Mahallesi 1',
-      latitude: 37.87,
-      longitude: 32.49,
+      ...TEST_STRUCTURED_ADDRESS,
+      siteName: 'Test Sitesi',
       hasBalcony: true,
       hasElevator: true,
       hasParking: true,
@@ -158,20 +163,28 @@ describe('Properties (e2e)', () => {
       typeof extra.neighborhood === 'string' ? extra.neighborhood : 'Yazir';
     const city = await prisma.city.upsert({
       where: { name: cityName },
-      update: {},
-      create: { name: cityName },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: { name: cityName, sourceId: TEST_CATALOG_SOURCE_ID },
     });
     const district = await prisma.district.upsert({
       where: { cityId_name: { cityId: city.id, name: districtName } },
-      update: {},
-      create: { cityId: city.id, name: districtName },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        cityId: city.id,
+        name: districtName,
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const neighborhood = await prisma.neighborhood.upsert({
       where: {
         districtId_name: { districtId: district.id, name: neighborhoodName },
       },
-      update: {},
-      create: { districtId: district.id, name: neighborhoodName },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        districtId: district.id,
+        name: neighborhoodName,
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
 
     return {
@@ -191,10 +204,32 @@ describe('Properties (e2e)', () => {
     delete rest.district;
     delete rest.neighborhood;
 
-    return http()
+    const created = await http()
       .post('/api/v1/properties')
       .set('Authorization', `Bearer ${token}`)
-      .send({ ...propertyBody(), ...rest, ...place });
+      .send({
+        ...propertyBody(),
+        ...rest,
+        ...(rest.propertyType === 'LAND' ? TEST_PARCEL_ADDRESS : {}),
+        ...place,
+      });
+    // Strict mode: the owner confirms the location on the map before publish.
+    if (created.status === 201)
+      await confirm(token, text(responseData(created).id));
+    return created;
+  }
+
+  function confirm(token: string, id: string) {
+    return confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/properties',
+      id,
+      token,
+      {
+        point: { latitude: 37.87, longitude: 32.49 },
+      },
+    );
   }
 
   async function postProperty(
@@ -1555,6 +1590,7 @@ describe('Properties (e2e)', () => {
     const storedImages = await prisma.propertyImage.count({
       where: { propertyId: id, deletedAt: null },
     });
+    await confirm(agent.token, id);
     const published = await http()
       .post(`/api/v1/properties/${id}/publish`)
       .set('Authorization', `Bearer ${agent.token}`);
@@ -1625,6 +1661,7 @@ describe('Properties (e2e)', () => {
         title: 'Kismi fotograf ilani',
       });
     const id = text(responseData(created).id);
+    await confirm(agent.token, id);
     const good = await http()
       .post(`/api/v1/properties/${id}/images`)
       .set('Authorization', `Bearer ${agent.token}`)

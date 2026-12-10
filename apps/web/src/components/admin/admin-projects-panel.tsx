@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { adminLocationRows } from '@/components/location/admin-location-facts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useRoute, useSearch } from 'wouter';
 import { ArrowLeft, Ban, Building, Eye, FileClock, Trash2 } from 'lucide-react';
@@ -393,6 +394,7 @@ export function AdminProjectDetailPanel() {
             <Term label="İnşaat durumu" value={project.constructionStatus ? constructionStatusLabel[project.constructionStatus] : '—'} />
             <Term label="Konum" value={[project.neighborhood, project.district, project.city].filter(Boolean).join(', ') || '—'} />
             <Term label="Adres" value={project.address ?? '—'} />
+            {adminLocationRows(project).map(([label, value]) => <Term key={label} label={label} value={value} />)}
             <Term label="Blok sayısı" value={project.blockCount != null ? String(project.blockCount) : '—'} />
             <Term label="Başlangıç / teslim" value={`${formatDayDate(project.startDate)} / ${formatDayDate(project.deliveryDate)}`} />
             <Term label="Toplam konut (türetilmiş)" value={numberFormat.format(project.totalUnits)} />

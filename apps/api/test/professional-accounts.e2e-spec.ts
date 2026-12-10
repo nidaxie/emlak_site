@@ -11,6 +11,11 @@ import {
   DeveloperProfileType,
   Role,
 } from '../src/generated/prisma/enums';
+import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import {
+  confirmTestLocation,
+  TEST_STRUCTURED_ADDRESS,
+} from './strict-location';
 
 const password = 'password123';
 const prefix = 'phase4b1-';
@@ -117,18 +122,26 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
   async function ensurePlace(cityName = 'Konya') {
     const city = await prisma.city.upsert({
       where: { name: cityName },
-      update: {},
-      create: { name: cityName },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: { name: cityName, sourceId: TEST_CATALOG_SOURCE_ID },
     });
     const district = await prisma.district.upsert({
       where: { cityId_name: { cityId: city.id, name: 'Selcuklu' } },
-      update: {},
-      create: { cityId: city.id, name: 'Selcuklu' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        cityId: city.id,
+        name: 'Selcuklu',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const neighborhood = await prisma.neighborhood.upsert({
       where: { districtId_name: { districtId: district.id, name: 'Yazir' } },
-      update: {},
-      create: { districtId: district.id, name: 'Yazir' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        districtId: district.id,
+        name: 'Yazir',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
 
     return {
@@ -160,7 +173,7 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
         projectType: 'RESIDENTIAL_PROJECT',
         shortDescription: 'Bahceli site',
         description: 'Sosyal tesisli, yesil alanli yeni konut projesi.',
-        address: 'Yazir Mahallesi 10',
+        ...TEST_STRUCTURED_ADDRESS,
         constructionStatus: 'UNDER_CONSTRUCTION',
         startDate: '2026-01-15',
         deliveryDate: '2027-12-31',
@@ -202,6 +215,20 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
       .attach('file', jpeg, { filename: 'p.jpg', contentType: 'image/jpeg' });
   }
 
+  function confirmProject(token: string, id: string) {
+    return confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/projects',
+      id,
+      token,
+      {
+        target: 'project',
+        point: { latitude: 37.87, longitude: 32.49 },
+      },
+    );
+  }
+
   async function publishedProject(
     token: string,
     extra: Record<string, unknown> = {},
@@ -212,6 +239,7 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
     const id = text(data(draft).id);
     expect((await addUnit(token, id, unit)).status).toBe(201);
     expect((await uploadProjectImage(token, id)).status).toBe(201);
+    await confirmProject(token, id);
     const published = await http()
       .post(`/api/v1/projects/${id}/publish`)
       .set(auth(token));
@@ -241,7 +269,7 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
         floor: 2,
         totalFloors: 8,
         heatingType: 'COMBI',
-        address: 'Yazir Mahallesi 10',
+        ...TEST_STRUCTURED_ADDRESS,
         ...place,
         ...extra,
       });
@@ -255,6 +283,18 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
       .set(auth(token))
       .attach('file', jpeg, { filename: 'l.jpg', contentType: 'image/jpeg' });
     expect(image.status).toBe(201);
+    // Strict mode: confirm the location first (negative cases still fail).
+    await confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/developer-properties',
+      id,
+      token,
+      {
+        point: { latitude: 37.87, longitude: 32.49 },
+        allowFailure: true,
+      },
+    );
 
     return http()
       .post(`/api/v1/developer-properties/${id}/publish`)
@@ -885,6 +925,7 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
       ).status,
     ).toBe(404);
 
+    await confirmProject(developer.token, id);
     const published = await http()
       .post(`/api/v1/projects/${id}/publish`)
       .set(auth(developer.token));

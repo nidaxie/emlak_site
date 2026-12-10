@@ -22,13 +22,14 @@ import {
   ProjectType,
 } from '../../../generated/prisma/enums';
 import { normalizeDecimal } from '../../properties/property-rules';
+import { WithProjectAddressFields } from '../../address/structured-address.dto';
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const notNull = (_object: unknown, value: unknown) => value !== null;
 
 // Shared by draft create (POST) and update (PATCH). Every field is optional so
 // a draft can be saved in parts; publishing checks completeness.
-export class UpdateProjectDto {
+class UpdateProjectDtoFields {
   @IsOptional()
   @Transform(trimValue)
   @IsString()
@@ -113,6 +114,10 @@ export class UpdateProjectDto {
   @IsEnum(ProjectAmenity, { each: true })
   amenities?: ProjectAmenity[];
 }
+
+export class UpdateProjectDto extends WithProjectAddressFields(
+  UpdateProjectDtoFields,
+) {}
 
 export class SaveProjectDraftDto extends UpdateProjectDto {
   @IsOptional()

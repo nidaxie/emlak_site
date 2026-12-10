@@ -66,6 +66,12 @@ function resolveErrorMessage(status: number, payload?: ApiError): string {
     ? payload.message.join(' · ')
     : payload?.message;
 
+  // Paket 1 geocoding/location errors carry a stable `code` and an already
+  // Turkish, user-facing message; keep it instead of the generic status text.
+  if (payload?.code && typeof payload.message === 'string') {
+    return payload.message;
+  }
+
   if (status === 409 && rawMessage === 'Email already registered') {
     return 'Bu e-posta adresiyle kayıtlı bir hesap zaten bulunuyor.';
   }

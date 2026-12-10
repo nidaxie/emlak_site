@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useRoute } from 'wouter';
-import { ArrowLeft, Building2, CheckCircle2, ChevronLeft, ChevronRight, Mail, MapPin, MessageCircle, Phone, Share2, X } from 'lucide-react';
+import { LocationViewSection } from '@/components/location/location-view-section';
+import { ArrowLeft, Building2, CheckCircle2, ChevronLeft, ChevronRight, Mail, MessageCircle, Phone, Share2, X } from 'lucide-react';
 import { ApiRequestError, fileUrl } from '@/lib/api-client';
 import { whatsappNumber } from '@/lib/whatsapp-number';
 import { EmptyState, ErrorState, PropertyCardView, SectionTitle } from '@/components/market-ui';
@@ -180,13 +181,7 @@ function Detail({ project }: { project: PublicProjectDetail }) {
             </div>
           )}
 
-          <div className="mt-10" data-testid="section-project-location">
-            <SectionTitle title="Konum" />
-            <div className="surface p-5">
-              <p className="flex items-center gap-2 font-semibold"><MapPin size={17} className="shrink-0 text-primary" />{place || 'Konum bilgisi paylaşılmamış.'}</p>
-              {project.address && <p className="mt-2 whitespace-pre-line text-sm text-muted-foreground">{project.address}</p>}
-            </div>
-          </div>
+          <LocationViewSection testId="section-project-location" latitude={project.latitude} longitude={project.longitude} address={project.address} area={place || ''} markerLabel="Projenin konumu" />
         </section>
 
         <aside className="min-w-0">

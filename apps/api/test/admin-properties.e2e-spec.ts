@@ -9,6 +9,11 @@ import { configureApp } from '../src/app.setup';
 import { PrismaService } from '../src/database/prisma/prisma.service';
 import { AuditService } from '../src/modules/audit/audit.service';
 import { Role } from '../src/generated/prisma/enums';
+import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import {
+  confirmTestLocation,
+  TEST_STRUCTURED_ADDRESS,
+} from './strict-location';
 
 const password = 'password123';
 const png = Buffer.from(
@@ -123,20 +128,28 @@ describe('Admin properties (e2e)', () => {
   async function place(cityName: string) {
     const city = await prisma.city.upsert({
       where: { name: cityName },
-      update: {},
-      create: { name: cityName },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: { name: cityName, sourceId: TEST_CATALOG_SOURCE_ID },
     });
     const district = await prisma.district.upsert({
       where: { cityId_name: { cityId: city.id, name: 'Merkez' } },
-      update: {},
-      create: { cityId: city.id, name: 'Merkez' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        cityId: city.id,
+        name: 'Merkez',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const neighborhood = await prisma.neighborhood.upsert({
       where: {
         districtId_name: { districtId: district.id, name: 'Yeni' },
       },
-      update: {},
-      create: { districtId: district.id, name: 'Yeni' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        districtId: district.id,
+        name: 'Yeni',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
 
     return {
@@ -164,9 +177,7 @@ describe('Admin properties (e2e)', () => {
       floor: 2,
       totalFloors: 5,
       heatingType: 'COMBI',
-      address: 'Test mahallesi 1',
-      latitude: 37.87,
-      longitude: 32.49,
+      ...TEST_STRUCTURED_ADDRESS,
       ...ids,
     };
   }
@@ -187,6 +198,14 @@ describe('Admin properties (e2e)', () => {
       .set(auth(token))
       .attach('file', png, { filename: 'cover.png', contentType: 'image/png' });
     expect(image.status).toBe(201);
+    await confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/user-properties',
+      id,
+      token,
+      { point: { latitude: 37.87, longitude: 32.49 } },
+    );
     const published = await http()
       .post(`/api/v1/user-properties/${id}/publish`)
       .set(auth(token));
@@ -207,6 +226,14 @@ describe('Admin properties (e2e)', () => {
       .set(auth(token))
       .attach('file', png, { filename: 'cover.png', contentType: 'image/png' });
     expect(image.status).toBe(201);
+    await confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/properties',
+      id,
+      token,
+      { point: { latitude: 37.87, longitude: 32.49 } },
+    );
     const published = await http()
       .post(`/api/v1/properties/${id}/publish`)
       .set(auth(token));

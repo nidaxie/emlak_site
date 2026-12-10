@@ -271,6 +271,26 @@ model Property {
   latitude          Decimal?            @db.Decimal(9, 6)
   longitude         Decimal?            @db.Decimal(9, 6)
   location          Unsupported("geography(Point, 4326)")? @default(dbgenerated("(st_setsrid(st_makepoint((0)::double precision, (0)::double precision), 4326))::geography"))
+  addressKind                 AddressKind?
+  street                      String?                                @db.VarChar(100)
+  buildingNo                  String?                                @db.VarChar(20)
+  buildingName                String?                                @db.VarChar(80)
+  siteName                    String?                                @db.VarChar(80)
+  blockName                   String?                                @db.VarChar(30)
+  postalCode                  String?                                @db.VarChar(5)
+  addressNote                 String?                                @db.VarChar(300)
+  cadastralBlock              String?                                @db.VarChar(20)
+  parcelNumber                String?                                @db.VarChar(20)
+  addressFingerprint          String?                                @db.Char(64)
+  siteHasMultipleBlocks       Boolean?
+  locationStatus              LocationStatus                         @default(UNVERIFIED)
+  locationSource              LocationSource?
+  geocodeProvider             String?                                @db.VarChar(30)
+  geocodeMatchLevel           GeocodeMatchLevel?
+  geocodeConfidence           Decimal?                               @db.Decimal(4, 3)
+  geocodedAt                  DateTime?
+  locationConfirmedAt         DateTime?
+  confirmedAddressFingerprint String?                                @db.Char(64)
   isFurnished       Boolean             @default(false)
   hasBalcony        Boolean             @default(false)
   hasElevator       Boolean             @default(false)
@@ -434,10 +454,13 @@ model City {
   id         String     @id @default(uuid()) @db.Uuid
   name       String     @unique
   code       String?    @unique
+  // Trusted dataset id (TurkiyeAPI 2025). NULL = not part of the catalog.
+  sourceId   Int?
   districts  District[]
   properties Property[]
   projects   Project[]
 
+  @@index([sourceId])
   @@map("cities")
 }
 
@@ -445,6 +468,7 @@ model District {
   id            String         @id @default(uuid()) @db.Uuid
   cityId        String         @db.Uuid
   name          String
+  sourceId      Int?
   city          City           @relation(fields: [cityId], references: [id], onDelete: Restrict)
   neighborhoods Neighborhood[]
   properties    Property[]
@@ -452,6 +476,7 @@ model District {
 
   @@unique([cityId, name])
   @@index([cityId])
+  @@index([sourceId])
   @@map("districts")
 }
 
@@ -459,6 +484,10 @@ model Neighborhood {
   id         String     @id @default(uuid()) @db.Uuid
   districtId String     @db.Uuid
   name       String
+  sourceId         Int?
+  settlementType   SettlementType    @default(NEIGHBORHOOD)
+  postalCode       String?           @db.VarChar(5)
+  postalCodeStatus PostalCodeStatus?
   district   District   @relation(fields: [districtId], references: [id], onDelete: Restrict)
   properties Property[]
   projects   Project[]
@@ -470,7 +499,26 @@ model Neighborhood {
 
   @@unique([districtId, name])
   @@index([districtId])
+  @@index([sourceId])
   @@map("neighborhoods")
+}
+
+enum SettlementType {
+  NEIGHBORHOOD
+  VILLAGE
+}
+
+enum PostalCodeStatus {
+  OFFICIAL
+  ESTIMATED
+  DERIVED
+}
+
+// NULL on a listing/project = legacy free-text address.
+enum AddressKind {
+  BUILDING
+  UNNUMBERED
+  PARCEL
 }
 
 // Rows are append-only. A database trigger rejects UPDATE and DELETE.
@@ -558,6 +606,25 @@ model Project {
   address            String?
   latitude           Decimal?           @db.Decimal(9, 6)
   longitude          Decimal?           @db.Decimal(9, 6)
+  addressKind                 AddressKind?
+  street                      String?                                @db.VarChar(100)
+  buildingNo                  String?                                @db.VarChar(20)
+  siteName                    String?                                @db.VarChar(80)
+  blockName                   String?                                @db.VarChar(30)
+  postalCode                  String?                                @db.VarChar(5)
+  addressNote                 String?                                @db.VarChar(300)
+  cadastralBlock              String?                                @db.VarChar(20)
+  parcelNumber                String?                                @db.VarChar(20)
+  addressFingerprint          String?                                @db.Char(64)
+  location                    Unsupported("geography(Point, 4326)")?
+  locationStatus              LocationStatus                         @default(UNVERIFIED)
+  locationSource              LocationSource?
+  geocodeProvider             String?                                @db.VarChar(30)
+  geocodeMatchLevel           GeocodeMatchLevel?
+  geocodeConfidence           Decimal?                               @db.Decimal(4, 3)
+  geocodedAt                  DateTime?
+  locationConfirmedAt         DateTime?
+  confirmedAddressFingerprint String?                                @db.Char(64)
   status             ProjectStatus      @default(DRAFT)
   constructionStatus ConstructionStatus?
   moderationStatus   ModerationStatus   @default(ALLOWED)
@@ -592,6 +659,7 @@ model Project {
   @@index([cityId, districtId])
   @@index([startingPrice])
   @@index([createdAt])
+  @@index([location], type: Gist, map: "projects_location_gist")
   @@map("projects")
 }
 
@@ -794,4 +862,63 @@ model NeighborhoodAnalysis {
 
   @@index([neighborhoodId, calculatedAt])
   @@map("neighborhood_analyses")
+}
+
+enum LocationStatus {
+  UNVERIFIED
+  GEOCODED
+  CONFIRMED
+}
+
+enum LocationSource {
+  GEOCODER_CONFIRMED
+  MANUAL_PIN
+}
+
+enum GeocodeMatchLevel {
+  BUILDING
+  STREET
+  NEIGHBORHOOD
+  DISTRICT
+  OTHER
+}
+
+// Paket 1: short-lived geocoding cache (provider-neutral, no API key stored).
+model GeocodingCache {
+  cacheKey  String   @id @db.Char(64)
+  operation String   @db.VarChar(20)
+  provider  String   @db.VarChar(30)
+  status    String   @db.VarChar(10)
+  response  Json
+  hitCount  Int      @default(0)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("geocoding_cache")
+}
+
+// Backend geocoding calls per day. Browser map tiles are not counted here.
+model GeocodingUsageDaily {
+  day       DateTime @db.Date
+  provider  String   @db.VarChar(30)
+  operation String   @db.VarChar(20)
+  requests  Int      @default(0)
+  credits   Decimal  @default(0) @db.Decimal(10, 2)
+  updatedAt DateTime @default(now())
+
+  @@id([day, provider, operation])
+  @@map("geocoding_usage_daily")
+}
+
+// FAZ 5 country boundaries (Natural Earth, public domain). Queried with raw SQL.
+model LocationBoundary {
+  code       String                                      @id @db.VarChar(3)
+  name       String                                      @db.VarChar(100)
+  source     String                                      @db.VarChar(300)
+  geom       Unsupported("geometry(MultiPolygon, 4326)")
+  importedAt DateTime                                    @default(now())
+
+  @@index([geom], type: Gist, map: "location_boundaries_geom_gist")
+  @@map("location_boundaries")
 }

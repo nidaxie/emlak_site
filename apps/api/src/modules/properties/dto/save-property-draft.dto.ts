@@ -20,11 +20,12 @@ import {
   PropertyType,
 } from '../../../generated/prisma/enums';
 import { normalizeDecimal } from '../property-rules';
+import { WithPropertyAddressFields } from '../../address/structured-address.dto';
 
 const emptyToUndefined = ({ value }: { value: unknown }) =>
   value === '' || value === null ? undefined : value;
 
-export class SavePropertyDraftDto {
+class SavePropertyDraftDtoFields {
   @IsOptional()
   @IsUUID()
   clientRequestId?: string;
@@ -176,3 +177,7 @@ export class SavePropertyDraftDto {
   @IsUUID()
   projectId?: string | null;
 }
+
+export class SavePropertyDraftDto extends WithPropertyAddressFields(
+  SavePropertyDraftDtoFields,
+) {}

@@ -1,6 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import { ProjectStatus } from '../../generated/prisma/enums';
+import { locationPublishMode } from '../geocoding/geocoding.config';
+import {
+  StoredAddress,
+  structuredPublishProblems,
+} from '../address/structured-address';
 
 export const projectImageLimit = 20;
 export const floorPlanLimit = 10;
@@ -16,7 +21,7 @@ export type ProjectPublishRow = {
   districtId: string | null;
   neighborhoodId: string | null;
   address: string | null;
-};
+} & StoredAddress;
 
 // What still blocks a project from going public. The database CHECK
 // "projects_published_fields_present" enforces the column part again.
@@ -36,6 +41,26 @@ export function projectPublicationProblems(
     missing.push('location');
   }
   if (blank(row.address)) missing.push('address');
+  if (row.addressKind) {
+    // Structured address: report the missing parts by field name.
+    for (const problem of structuredPublishProblems(row, {
+      target: 'project',
+      propertyType: null,
+      inSite: false,
+      hasLocation: !!(row.cityId && row.districtId && row.neighborhoodId),
+      cityCode: null,
+      projectBlockCount: null,
+    })) {
+      if (problem.field !== 'location' && !missing.includes(problem.field)) {
+        missing.push(problem.field);
+      }
+    }
+    if (!row.addressFingerprint && !missing.includes('address')) {
+      missing.push('address');
+    }
+  } else if (locationPublishMode() === 'strict') {
+    missing.push('addressKind');
+  }
   if (unitTypeCount < 1) missing.push('unitTypes');
   if (imageCount < 1) missing.push('images');
 

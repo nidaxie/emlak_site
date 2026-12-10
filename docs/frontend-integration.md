@@ -1276,3 +1276,58 @@ Uç noktalar `docs/api-endpoints.md` içindeki FAZ 4B.1 bölümlerindedir. Tiple
 - Proje formundan kaydedilmemiş değişiklikle ayrılırken açılan pencerede "Kaydet" başarılı olursa kullanıcı gitmek
   istediği sayfaya devam eder; kayıt başarısızsa formda kalır.
 - Kullanıcı, ilan ve dashboard ekranlarında yeni rol ve satıcı filtreleri vardır. Audit ekranı yeni işlemleri etiketler.
+
+# 14. FAZ 5.2A: Yapılandırılmış adres altyapısı
+
+Bu fazda yalnız backend ve tipler değişti. Yeni adres formu ve harita FAZ 5.2B'dedir.
+
+- Lokasyon listeleri artık yalnız güvenilir katalogdan gelir: 81 il, 973 ilçe ve katalog mahalleleri. Eski test satırları listede görünmez.
+- `Neighborhood` yanıtı `settlementType`, `postalCode` ve `postalCodeStatus` taşır. Posta kodu bilinmiyorsa `null` gelir. Form posta kodunu önerebilir ama kullanıcı değiştirebilir. `ESTIMATED` ve `DERIVED` kodlar kesin gösterilmemelidir.
+- Köy kayıtları henüz yüklenmedi. `settlementType: 'VILLAGE'` ileride gelecektir.
+- İlan ve proje tiplerine `PropertyStructuredAddress` / `ProjectStructuredAddress` alanları opsiyonel olarak eklendi (`docs/frontend-types.ts`). Mevcut ekranlar değişmeden çalışır.
+- Yapılandırılmış kayıtta `address` alanını göndermeyin. Sunucu standart adresi üretir. Örnek: `Yazır Mahallesi, Örnek Sokak, Yuva Apartmanı, No: 24/B, 42050 Selçuklu/Konya`.
+- Arsa için `addressKind: 'PARCEL'` ile `cadastralBlock` ve `parcelNumber`, numarasız yapı için `addressKind: 'UNNUMBERED'` ile ada/parsel veya en az 10 karakterlik `addressNote` gönderin.
+- `400` yanıtları alan adını mesajda taşır (`Street is required`, `Ada is required`, `Site name is required`, `Block is required`). Proje `publicationProblems` listesi alan adlarını döner (`street`, `buildingNo`, `addressNote`...).
+
+
+# 15. Paket 1: Konum onayı (Paket 2 için sözleşme)
+
+Backend hazır; form ve harita Paket 2'de yapılacak. Uç noktalar ve hata kodları: `docs/api-endpoints.md` → "Paket 1". Tipler: `docs/frontend-types.ts` (`GeocodeSearchResponse`, `UpdateLocationRequest`, `LocationState` vb.).
+
+## 15.1 Önerilen akış
+
+1. Kullanıcı il → ilçe → mahalle seçer (`/locations`), yapılandırılmış adresi girer ve taslağı kaydeder (`POST`/`PATCH`). Yanıttaki `addressFingerprint` saklanır.
+2. `POST /geocoding/search { target, id }`. Adres henüz kaydedilmediyse değişiklik `address` ile gönderilebilir; hiçbir şey kaydedilmez.
+3. Sonuç:
+   - `MATCHED`: tek bina adayı. Harita adayda açılır, kullanıcı "Konum doğru" der → `PUT …/:id/location { addressFingerprint, candidateId }`.
+   - `AMBIGUOUS`: adaylar listelenir, kullanıcı birini seçer ya da pini taşır.
+   - `APPROXIMATE` / `NOT_FOUND` / `MISMATCH`: harita `mapStart` (yoksa mahalle/ilçe) noktasında açılır, kullanıcı pini bırakır → `PUT …/:id/location { addressFingerprint, latitude, longitude }`.
+   - Sokak/mahalle merkezi asla onaylı konum gibi gösterilmez; yalnız haritanın başlangıcıdır.
+4. Kullanıcı aday üzerinde pini taşırsa bu elle pindir (`latitude`/`longitude`), aday değil.
+5. Adres ve konum aynı anda değişiyorsa `PUT` gövdesine `address` eklenir; ikisi tek işlemde yazılır.
+6. `409 STALE_ADDRESS_FINGERPRINT`: adres bu arada değişmiştir. Kaydı yeniden okuyup aramayı tekrarlayın.
+7. `INVALID_CANDIDATE`: aday 30 dakikayı geçti veya başka kayda aittir; yeniden arayın.
+8. Konum onayı yanıtında `locationCheck.addressCheck = 'UNVERIFIED'` ise sağlayıcıya ulaşılamamıştır; konum yine de onaylıdır. Kullanıcıya bilgi notu gösterilebilir.
+9. `GEOCODING_UNAVAILABLE` / `GEOCODING_TIMEOUT` / `GEOCODING_QUOTA_EXCEEDED`: arama yerine elle pin önerin. Elle pin anahtarsız da çalışır (Türkiye sınırı kontrolü veritabanında).
+10. Sağlayıcı verisi gösterilen her yerde `attribution` metni görünmelidir.
+
+## 15.2 Autocomplete
+
+`GET /geocoding/autocomplete?text=…&cityId=…&districtId=…` yalnız seçili il/ilçe içindeki önerileri döner. En az 3 karakter. Kullanıcı başına dakikada 60 istek; istemci tarafında en az 300 ms debounce önerilir. Öneriler adres alanlarını doldurmaya yardım eder; konumu onaylamaz.
+
+## 15.3 Görünürlük
+
+- Sahip ekranları: `locationStatus`, `locationSource`, `geocodeMatchLevel`, `locationConfirmedForCurrentAddress`. "Konum onaylandı" rozeti yalnız `locationConfirmedForCurrentAddress === true` iken.
+- Public ekranlar: `latitude`/`longitude` `null` olabilir. Yapılandırılmış ama onaysız kayıtta harita yerine mahalle bilgisi gösterilmeli.
+
+## 15.4 Paket 2'de kapatılacak eski parçalar
+
+| Eski parça | Yer | Paket 2 işi |
+| ---------- | --- | ----------- |
+| Serbest metin `address` ile yayın | ilan/proje formları | Yapılandırılmış adres formu; ardından `LOCATION_PUBLISH_MODE=strict` |
+| Formdan doğrudan `latitude`/`longitude` gönderimi | `App.tsx` ilan editörü, `project-editor.tsx` | Kaldırılacak; konum yalnız `PUT …/location` ile |
+| Public detayda ham "Konum koordinatları" metni | `App.tsx` public ilan detayı | Harita + onay durumu |
+| Eski kayıtların onaysız koordinatlarının public gösterimi | backend `legacy` modu | `strict` modda otomatik kapanır |
+| `REQUIRE_STRUCTURED_ADDRESS_FOR_PUBLISH` sabiti | kaldırıldı | Yerine `LOCATION_PUBLISH_MODE` |
+
+`strict` mod kalıcı bir bypass içermez: açıldığında yapılandırılmış adres ve onaylı konum olmadan yayın yapılamaz, doğrudan koordinat yazımı reddedilir.

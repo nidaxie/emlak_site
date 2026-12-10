@@ -1,0 +1,36 @@
+{
+  "_note": "SENTETİK fixture'lar. Gerçek Geoapify yanıtı DEĞİLDİR; yalnız scriptin hata eşleme ve sınıflandırma mantığını çevrimdışı doğrulamak içindir. Alan adları Geoapify dokümantasyonundaki response şemasına göre yazılmıştır (apidocs.geoapify.com, 2026-12-10).",
+  "errorCases": [
+    { "name": "401 geçersiz anahtar", "response": { "status": 401, "body": { "statusCode": 401, "error": "Unauthorized", "message": "Invalid apiKey" } }, "expectAppError": "GEOCODING_UNAVAILABLE" },
+    { "name": "403 kısıtlı anahtar", "response": { "status": 403, "body": { "message": "Forbidden" } }, "expectAppError": "GEOCODING_UNAVAILABLE" },
+    { "name": "429 kota/oran", "response": { "status": 429, "headers": { "Retry-After": "2" }, "body": { "message": "Too many requests" } }, "expectAppError": "GEOCODING_QUOTA_EXCEEDED" },
+    { "name": "500 sunucu", "response": { "status": 500, "body": { "message": "Internal" } }, "expectAppError": "GEOCODING_UNAVAILABLE" },
+    { "name": "503 bakım", "response": { "status": 503, "body": { "message": "Unavailable" } }, "expectAppError": "GEOCODING_UNAVAILABLE" },
+    { "name": "400 hatalı parametre", "response": { "status": 400, "body": { "message": "Bad request" } }, "expectAppError": "INVALID_REQUEST" },
+    { "name": "timeout", "response": { "throw": "TimeoutError" }, "expectAppError": "GEOCODING_TIMEOUT" },
+    { "name": "ağ hatası", "response": { "throw": "TypeError" }, "expectAppError": "GEOCODING_UNAVAILABLE" },
+    { "name": "bozuk JSON", "response": { "status": 200, "body": "<html>not json" }, "expectAppError": "GEOCODING_UNAVAILABLE" },
+    { "name": "başarılı boş sonuç", "response": { "status": 200, "body": { "results": [] } }, "expectAppError": null }
+  ],
+  "classificationCases": [
+    { "name": "sonuç yok", "record": { "province": "Konya", "district": "Karatay", "buildingNumber": "1" }, "results": [], "expectCategory": "NO_RESULT" },
+    { "name": "ülke dışı", "record": { "province": "Konya" }, "results": [{ "lat": 40.64, "lon": 22.94, "country_code": "gr", "result_type": "building" }], "expectCategory": "WRONG_ADMIN_AREA" },
+    { "name": "bina adayı, referans yok", "record": { "province": "Konya", "district": "Karatay", "neighborhood": "Aziziye", "buildingNumber": "1" }, "results": [{ "lat": 37.8708, "lon": 32.5049, "country_code": "tr", "state": "Konya", "city": "Karatay", "suburb": "Aziziye", "housenumber": "1", "result_type": "building", "rank": { "confidence": 1, "match_type": "full_match" } }], "expectCategory": "BUILDING_CANDIDATE" },
+    { "name": "yüksek güven ama yanlış numara", "record": { "province": "Konya", "district": "Karatay", "buildingNumber": "987" }, "results": [{ "lat": 37.87, "lon": 32.50, "country_code": "tr", "state": "Konya", "city": "Karatay", "housenumber": "9", "result_type": "building", "rank": { "confidence": 0.95, "match_type": "full_match" } }], "expectCategory": "WRONG_BUILDING" },
+    { "name": "referansla 5 m", "record": { "province": "Konya", "district": "Karatay", "buildingNumber": "1", "referenceLatitude": 37.87080, "referenceLongitude": 32.50490 }, "results": [{ "lat": 37.87084, "lon": 32.50490, "country_code": "tr", "state": "Konya", "city": "Karatay", "housenumber": "1", "result_type": "building" }], "expectCategory": "EXACT_BUILDING" },
+    { "name": "referansla 30 m", "record": { "province": "Konya", "district": "Karatay", "buildingNumber": "1", "referenceLatitude": 37.87080, "referenceLongitude": 32.50490 }, "results": [{ "lat": 37.87107, "lon": 32.50490, "country_code": "tr", "state": "Konya", "city": "Karatay", "housenumber": "1", "result_type": "building" }], "expectCategory": "NEAR_BUILDING" },
+    { "name": "sokak seviyesi", "record": { "province": "Konya", "district": "Karatay", "buildingNumber": "1" }, "results": [{ "lat": 37.87, "lon": 32.50, "country_code": "tr", "state": "Konya", "city": "Karatay", "street": "Mevlana Caddesi", "result_type": "street", "rank": { "match_type": "match_by_street" } }], "expectCategory": "STREET_ONLY" },
+    { "name": "mahalle seviyesi", "record": { "province": "Konya", "district": "Selçuklu" }, "results": [{ "lat": 37.95, "lon": 32.49, "country_code": "tr", "state": "Konya", "city": "Selçuklu", "suburb": "Bosna Hersek", "result_type": "suburb" }], "expectCategory": "NEIGHBORHOOD_ONLY" },
+    { "name": "ilçe seviyesi", "record": { "province": "Konya", "district": "Hadim" }, "results": [{ "lat": 36.98, "lon": 32.45, "country_code": "tr", "state": "Konya", "city": "Hadim", "result_type": "city" }], "expectCategory": "DISTRICT_ONLY" },
+    { "name": "il uyuşmazlığı", "record": { "province": "Konya", "district": "Selçuklu" }, "results": [{ "lat": 39.9, "lon": 32.8, "country_code": "tr", "state": "Ankara", "city": "Çankaya", "result_type": "street" }], "expectCategory": "WRONG_ADMIN_AREA" },
+    { "name": "belirsiz iki aday", "record": { "province": "Konya" }, "results": [{ "lat": 37.87, "lon": 32.49, "country_code": "tr", "state": "Konya", "result_type": "street", "rank": { "confidence": 0.6 } }, { "lat": 37.95, "lon": 32.55, "country_code": "tr", "state": "Konya", "result_type": "street", "rank": { "confidence": 0.58 } }], "expectCategory": "AMBIGUOUS" }
+  ],
+  "reverseCases": [
+    { "name": "güçlü eşleşme", "record": { "province": "Konya", "district": "Karatay", "neighborhood": "Aziziye" }, "result": { "country_code": "tr", "state": "Konya", "city": "Karatay", "suburb": "Aziziye" }, "expectAgreement": "STRONG" },
+    { "name": "normalizasyonla eşleşme", "record": { "province": "Konya", "district": "Karatay", "neighborhood": "Aziziye" }, "result": { "country_code": "tr", "state": "Konya", "city": "Karatay", "suburb": "Aziziye Mahallesi" }, "expectAgreement": "NORMALIZED_MATCH" },
+    { "name": "mahalle alanı yok", "record": { "province": "Konya", "district": "Karatay", "neighborhood": "Aziziye" }, "result": { "country_code": "tr", "state": "Konya", "city": "Karatay" }, "expectAgreement": "MISSING_PROVIDER_FIELD" },
+    { "name": "farklı mahalle", "record": { "province": "Konya", "district": "Karatay", "neighborhood": "Aziziye" }, "result": { "country_code": "tr", "state": "Konya", "city": "Karatay", "suburb": "Akabe" }, "expectAgreement": "AMBIGUOUS" },
+    { "name": "farklı ilçe", "record": { "province": "Konya", "district": "Karatay" }, "result": { "country_code": "tr", "state": "Konya", "city": "Meram" }, "expectAgreement": "ADMIN_MISMATCH" },
+    { "name": "ülke dışı", "record": { "province": "Konya" }, "result": { "country_code": "sy", "state": "Aleppo" }, "expectAgreement": "ADMIN_MISMATCH" }
+  ]
+}

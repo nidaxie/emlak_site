@@ -8,12 +8,26 @@ import {
 } from '@nestjs/common';
 import { Prisma, PrismaClient } from '../../generated/prisma/client';
 import {
+  AddressKind,
   AuditAction,
   FileCategory,
   ModerationStatus,
   ProjectStatus,
   Role,
 } from '../../generated/prisma/enums';
+import type { AuthUser } from '../../common/auth/auth-user';
+import { UpdateLocationDto } from '../geocoding/dto/location.dto';
+import {
+  assertDirectCoordinates,
+  assertLocationPublishable,
+  assertPublishedAddressUnchanged,
+  locationStateSelect,
+  LocationStateRow,
+  presentLocationState,
+  publicCoordinates,
+  resetLocationData,
+} from '../geocoding/location-state';
+import { LocationService } from '../geocoding/location.service';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { cardSummary } from '../agents/public-agent-query';
@@ -64,6 +78,13 @@ import {
   publicProjectWhere,
 } from './project-visibility';
 import { createdSeries } from '../agents/created-series';
+import { assertCatalogLocation } from '../address/address-catalog';
+import {
+  pickStructuredInput,
+  presentStructuredAddress,
+  projectStructuredAddressSelect,
+  resolveStructuredAddress,
+} from '../address/structured-address';
 import { AgentSummaryQueryDto } from '../agents/dto/agent-summary-query.dto';
 
 type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
@@ -89,6 +110,8 @@ const projectFieldsSelect = {
   description: true,
   ...locationSelect,
   address: true,
+  ...projectStructuredAddressSelect,
+  ...locationStateSelect,
   latitude: true,
   longitude: true,
   status: true,
@@ -173,6 +196,7 @@ export class ProjectsService {
     private readonly storage: StorageService,
     private readonly audit: AuditService,
     private readonly properties: PropertiesService,
+    private readonly location: LocationService,
   ) {}
 
   // ---------------------------------------------------------------- owner --
@@ -187,6 +211,7 @@ export class ProjectsService {
         (data.deliveryDate as Date | null | undefined) ?? null,
       );
       assertCoordinatePair(data, null);
+      const coordinateReset = await assertDirectCoordinates(tx, data, null);
 
       if (dto.clientRequestId) {
         const existing = await tx.project.findFirst({
@@ -195,17 +220,36 @@ export class ProjectsService {
             clientRequestId: dto.clientRequestId,
             deletedAt: null,
           },
-          select: { id: true, status: true },
+          select: {
+            id: true,
+            status: true,
+            cityId: true,
+            districtId: true,
+            neighborhoodId: true,
+            latitude: true,
+            longitude: true,
+            ...projectStructuredAddressSelect,
+          },
         });
 
         if (existing && existing.status !== ProjectStatus.DRAFT) {
           return existing.id;
         }
 
+        await applyProjectAddress(tx, data, dto, existing, false);
+        Object.assign(
+          data,
+          locationAfterAddressChange(data, existing, coordinateReset),
+        );
+
         if (existing) {
           await tx.project.update({ where: { id: existing.id }, data });
           return existing.id;
         }
+      }
+
+      if (!dto.clientRequestId) {
+        await applyProjectAddress(tx, data, dto, null, false);
       }
 
       try {
@@ -364,8 +408,10 @@ export class ProjectsService {
     const locationGiven = [dto.cityId, dto.districtId, dto.neighborhoodId].some(
       (value) => value !== undefined,
     );
+    const structuredGiven =
+      Object.keys(pickStructuredInput('project', dto)).length > 0;
 
-    if (Object.keys(data).length === 0 && !locationGiven) {
+    if (Object.keys(data).length === 0 && !locationGiven && !structuredGiven) {
       throw new BadRequestException('No fields to update');
     }
 
@@ -380,8 +426,21 @@ export class ProjectsService {
           deliveryDate: true,
           latitude: true,
           longitude: true,
+          status: true,
+          cityId: true,
+          districtId: true,
+          neighborhoodId: true,
+          ...projectStructuredAddressSelect,
         },
       });
+      // applyProjectAddress writes into `data`; keep the stored values.
+      await applyProjectAddress(
+        tx,
+        data,
+        dto,
+        current,
+        current.status !== ProjectStatus.DRAFT,
+      );
       assertDateOrder(
         data.startDate === undefined
           ? current.startDate
@@ -391,12 +450,51 @@ export class ProjectsService {
           : (data.deliveryDate as Date | null),
       );
       assertCoordinatePair(data, current);
+      assertPublishedAddressUnchanged(
+        current.status === ProjectStatus.ACTIVE,
+        current.addressKind
+          ? data.addressFingerprint !== undefined &&
+              data.addressFingerprint !== current.addressFingerprint
+          : data.addressKind !== undefined ||
+              dto.address !== undefined ||
+              [dto.cityId, dto.districtId, dto.neighborhoodId].some(
+                (value) => value !== undefined,
+              ),
+      );
+      Object.assign(
+        data,
+        locationAfterAddressChange(
+          data,
+          current,
+          await assertDirectCoordinates(tx, data, current),
+        ),
+      );
       await tx.project.update({ where: { id }, data });
     });
 
     this.logger.log(`project updated projectId=${id} userId=${userId}`);
 
     return this.presentOwned(id);
+  }
+
+  // Confirms the project location (candidate or manual pin), see
+  // PropertiesService.confirmLocation.
+  async updateLocation(user: AuthUser, id: string, dto: UpdateLocationDto) {
+    const prepared = await this.location.prepareConfirmation(
+      user,
+      'project',
+      id,
+      dto,
+    );
+    const check = await this.prisma.$transaction(async (tx) => {
+      const profileId = await lockActiveDeveloper(tx, user.id);
+      await this.lockOwned(tx, profileId, id);
+      return this.location.applyConfirmation(tx, 'project', id, dto, prepared);
+    });
+    this.logger.log(
+      `project location confirmed projectId=${id} userId=${user.id}`,
+    );
+    return { ...(await this.presentOwned(id)), locationCheck: check };
   }
 
   async publish(userId: string, id: string) {
@@ -1050,7 +1148,7 @@ export class ProjectsService {
     const developer = row.developerProfile;
 
     return {
-      ...presentFields(row),
+      ...presentFields(row, 'public'),
       moderationReason: undefined,
       moderatedAt: undefined,
       deletedAt: undefined,
@@ -1538,6 +1636,10 @@ export class ProjectsService {
         districtId: true,
         neighborhoodId: true,
         address: true,
+        ...projectStructuredAddressSelect,
+        ...locationStateSelect,
+        latitude: true,
+        longitude: true,
       },
     });
 
@@ -1550,6 +1652,8 @@ export class ProjectsService {
       tx.projectImage.count({ where: { projectId: id, deletedAt: null } }),
     ]);
     assertProjectPublishable(row, unitTypes, images);
+    // Strict mode (Paket 2): a confirmed location for the current address.
+    assertLocationPublishable(row);
   }
 
   private async recomputeTotals(tx: Tx, projectId: string) {
@@ -1785,6 +1889,16 @@ type ProjectFields = {
   district: PlaceName;
   neighborhood: PlaceName;
   address: string | null;
+  addressKind: AddressKind | null;
+  street: string | null;
+  buildingNo: string | null;
+  siteName: string | null;
+  blockName: string | null;
+  postalCode: string | null;
+  addressNote: string | null;
+  cadastralBlock: string | null;
+  parcelNumber: string | null;
+  addressFingerprint: string | null;
   latitude: Prisma.Decimal | null;
   longitude: Prisma.Decimal | null;
   status: string;
@@ -1805,7 +1919,10 @@ type ProjectFields = {
   deletedAt: Date | null;
 };
 
-function presentFields(row: ProjectFields) {
+function presentFields(
+  row: ProjectFields & LocationStateRow,
+  audience: 'owner' | 'public' = 'owner',
+) {
   return {
     id: row.id,
     developerProfileId: row.developerProfileId,
@@ -1820,8 +1937,14 @@ function presentFields(row: ProjectFields) {
     district: row.district?.name ?? null,
     neighborhood: row.neighborhood?.name ?? null,
     address: row.address,
-    latitude: formatCoordinate(row.latitude),
-    longitude: formatCoordinate(row.longitude),
+    ...presentStructuredAddress(row, audience),
+    ...(audience === 'public'
+      ? publicCoordinates(row)
+      : {
+          latitude: formatCoordinate(row.latitude),
+          longitude: formatCoordinate(row.longitude),
+          ...presentLocationState(row),
+        }),
     status: row.status,
     constructionStatus: row.constructionStatus,
     moderationStatus: row.moderationStatus,
@@ -2142,6 +2265,62 @@ function assertCoordinatePair(
   }
 }
 
+// Structured project address (see address/structured-address.ts). Linked
+// listings are never touched: each keeps its own address and fingerprint.
+async function applyProjectAddress(
+  tx: Tx,
+  data: Prisma.ProjectUncheckedUpdateInput,
+  dto: UpdateProjectDto,
+  current: {
+    cityId: string | null;
+    districtId: string | null;
+    neighborhoodId: string | null;
+    addressKind: AddressKind | null;
+  } | null,
+  requireComplete: boolean,
+) {
+  const locationGiven = [dto.cityId, dto.districtId, dto.neighborhoodId].some(
+    (value) => value !== undefined,
+  );
+  const addressData = await resolveStructuredAddress(tx, {
+    target: 'project',
+    current,
+    input: pickStructuredInput('project', dto),
+    addressGiven: dto.address !== undefined,
+    location: {
+      cityId: dto.cityId ?? current?.cityId ?? null,
+      districtId: dto.districtId ?? current?.districtId ?? null,
+      neighborhoodId: dto.neighborhoodId ?? current?.neighborhoodId ?? null,
+    },
+    contextChanged: locationGiven || current === null,
+    propertyType: null,
+    inSite: false,
+    projectBlockCount: null,
+    requireComplete,
+  });
+  if (addressData) Object.assign(data, addressData);
+}
+
+// See properties.service.ts locationAfterAddressChange. `data` already holds
+// the resolved address columns.
+function locationAfterAddressChange(
+  data: Prisma.ProjectUncheckedUpdateInput,
+  current: {
+    addressKind: AddressKind | null;
+    addressFingerprint: string | null;
+  } | null,
+  coordinateReset: Record<string, unknown>,
+) {
+  const fingerprintChanged =
+    !!current?.addressKind &&
+    data.addressFingerprint !== undefined &&
+    data.addressFingerprint !== current.addressFingerprint;
+  if (!fingerprintChanged) return coordinateReset;
+  return resetLocationData(
+    data.latitude === undefined && data.longitude === undefined,
+  );
+}
+
 async function applyLocation(
   tx: Tx,
   data: Prisma.ProjectUncheckedUpdateInput,
@@ -2162,24 +2341,14 @@ async function applyLocation(
   data.neighborhoodId = dto.neighborhoodId;
 }
 
+// Hierarchy + catalog membership, shared with listings.
 async function assertLocation(
   tx: Tx,
   cityId: string,
   districtId: string,
   neighborhoodId: string,
 ) {
-  const neighborhood = await tx.neighborhood.findUnique({
-    where: { id: neighborhoodId },
-    select: { districtId: true, district: { select: { cityId: true } } },
-  });
-
-  if (
-    !neighborhood ||
-    neighborhood.districtId !== districtId ||
-    neighborhood.district.cityId !== cityId
-  ) {
-    throw new BadRequestException('Invalid location');
-  }
+  await assertCatalogLocation(tx, cityId, districtId, neighborhoodId);
 }
 
 function unitTypeColumns(dto: UpdateUnitTypeDto) {

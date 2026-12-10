@@ -20,8 +20,9 @@ import {
   PropertyType,
 } from '../../../generated/prisma/enums';
 import { normalizeDecimal } from '../property-rules';
+import { WithPropertyAddressFields } from '../../address/structured-address.dto';
 
-export class UpdatePropertyDto {
+class UpdatePropertyDtoFields {
   @IsOptional()
   @Transform(trimValue)
   @IsString()
@@ -149,3 +150,7 @@ export class UpdatePropertyDto {
   @IsUUID()
   projectId?: string | null;
 }
+
+export class UpdatePropertyDto extends WithPropertyAddressFields(
+  UpdatePropertyDtoFields,
+) {}

@@ -42,6 +42,28 @@ const unit = {
 };
 
 describe('project rules', () => {
+  // `complete` is a legacy (free-text) project: these cases pin legacy mode.
+  // Strict mode (the default since Paket 2) also wants a structured address.
+  const previousMode = process.env.LOCATION_PUBLISH_MODE;
+  beforeAll(() => {
+    process.env.LOCATION_PUBLISH_MODE = 'legacy';
+  });
+  afterAll(() => {
+    if (previousMode === undefined) delete process.env.LOCATION_PUBLISH_MODE;
+    else process.env.LOCATION_PUBLISH_MODE = previousMode;
+  });
+
+  it('wants a structured address in strict mode', () => {
+    process.env.LOCATION_PUBLISH_MODE = 'strict';
+    try {
+      expect(projectPublicationProblems(complete, 1, 1)).toContain(
+        'addressKind',
+      );
+    } finally {
+      process.env.LOCATION_PUBLISH_MODE = 'legacy';
+    }
+  });
+
   it('lists what blocks publishing', () => {
     expect(projectPublicationProblems(complete, 1, 1)).toEqual([]);
     expect(

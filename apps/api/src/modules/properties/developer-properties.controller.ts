@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Put,
   Post,
   Query,
   StreamableFile,
@@ -28,6 +29,7 @@ import { OrderPropertyImagesDto } from './dto/order-property-images.dto';
 import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
 import { UpdatePropertyStatusDto } from './dto/update-property-status.dto';
+import { UpdateLocationDto } from '../geocoding/dto/location.dto';
 import { PropertiesService } from './properties.service';
 import { PropertyImagesService } from './property-images.service';
 
@@ -142,6 +144,15 @@ export class DeveloperPropertiesController {
     @Param('imageId', ParseUUIDPipe) imageId: string,
   ) {
     return this.images.removeForDeveloper(user.id, id, imageId);
+  }
+
+  @Put(':id/location')
+  updateLocation(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateLocationDto,
+  ) {
+    return this.properties.updateLocationForDeveloper(user, id, dto);
   }
 
   @Patch(':id')

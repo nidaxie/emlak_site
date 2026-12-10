@@ -11,6 +11,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { DevelopersModule } from './modules/developers/developers.module';
 import { FavoritesModule } from './modules/favorites/favorites.module';
+import { GeocodingModule } from './modules/geocoding/geocoding.module';
 import { LocationsModule } from './modules/locations/locations.module';
 import { NeighborhoodIntelligenceModule } from './modules/neighborhood-intelligence/neighborhood-intelligence.module';
 import { ProjectsModule } from './modules/projects/projects.module';
@@ -41,6 +42,7 @@ import { UsersModule } from './modules/users/users.module';
     ProjectsModule,
     DevelopersModule,
     FavoritesModule,
+    GeocodingModule,
     LocationsModule,
     NeighborhoodIntelligenceModule,
   ],

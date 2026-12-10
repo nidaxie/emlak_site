@@ -4,13 +4,15 @@ import { Route, Switch, Link, useLocation, useRoute, useSearch, Router as Wouter
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useForm, type RegisterOptions } from 'react-hook-form';
 import { AuthProvider, useAuth } from '@/hooks/auth-context';
-import { keys, useApplication, useApplicationDocs, useApiCities, useApiDistricts, useApiNeighborhoods, useCities, useDistricts, useFavorites, useInvalidateMarketplace, useInvalidateUserProperties, useMineProperty, useMyAgentProfile, useMyUserProperty, useNeighborhoods, useProperties, useProperty, useToggleFavorite, useMe } from '@/hooks/use-api';
+import { keys, useApplication, useApplicationDocs, useCities, useDistricts, useFavorites, useInvalidateMarketplace, useInvalidateUserProperties, useMineProperty, useMyAgentProfile, useMyUserProperty, useNeighborhoods, useProperties, useProperty, useToggleFavorite, useMe } from '@/hooks/use-api';
 import { devKeys, useDeveloperProfile, useDeveloperProperty, useInvalidateDeveloper, useOwnedProjects } from '@/hooks/use-developer';
 import { applicationsApi, developerPropertiesApi, propertiesApi, propertyImagesApi, userPropertiesApi, usersApi } from '@/services/api';
 import { ApiRequestError, fileUrl, request } from '@/lib/api-client';
 import { EmptyState, ErrorState, labels, money, area, Pagination, PropertyCardView, SectionTitle, SkeletonGrid, inputClass } from '@/components/market-ui';
 import { ArrowLeft, ArrowRight, BadgeCheck, Building2, HardHat, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Heart, Home, Lock, MapPin, Menu, Phone, Search, ShieldCheck, SlidersHorizontal, UserRound, X } from 'lucide-react';
 import { UserShell } from '@/components/user/user-shell';
+import { usePropertyLocation } from '@/components/location/property-location-step';
+import { LocationViewSection } from '@/components/location/location-view-section';
 import { UserDashboard } from '@/components/user/user-dashboard';
 import { UserListings } from '@/components/user/user-listings';
 import type { AgentDocumentType, CreateAgentApplicationRequest, CreatePropertyRequest, PropertyCard, PropertyImage, PublicPropertyListQuery, RegisterRequest, UpdatePropertyRequest } from '@/types/api';
@@ -483,7 +485,7 @@ function PropertyDetailPage() {
   const facts=([['Oda',`${p.rooms}+${p.livingRooms}`],['Brüt alan',`${area(p.grossAreaM2)} m²`],['Net alan',p.netAreaM2?`${area(p.netAreaM2)} m²`:'—'],['Bina yaşı',p.buildingAge??'—'],['Bulunduğu kat',p.floor??'—'],['Toplam kat',p.totalFloors??'—'],['Isıtma',p.heatingType?labels[p.heatingType]:'—'],['Eşyalı',p.isFurnished?'Evet':'Hayır'],['Balkon',p.hasBalcony?'Var':'Yok'],['Asansör',p.hasElevator?'Var':'Yok'],['Otopark',p.hasParking?'Var':'Yok'],['Site içinde',p.inSite?'Evet':'Hayır']] as const).filter(([key])=>p.propertyType!=='LAND'||!['Oda','Bulunduğu kat','Toplam kat','Isıtma','Asansör'].includes(key));
   return <PublicLayout><div className="mx-auto max-w-[1280px] px-5 py-8"><Link href="/ilanlar" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground"><ArrowLeft size={16}/> İlanlara dön</Link><div className="grid gap-8 lg:grid-cols-[1.45fr_.8fr]"><section><div className="detail-image relative overflow-hidden rounded-[1.5rem] bg-muted">{imageAvailable?<img src={src!} alt={p.title} role="button" tabIndex={0} onClick={()=>setLightbox(true)} onError={()=>setImageError(src)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setLightbox(true);}}} className="h-full w-full cursor-zoom-in object-cover"/>:<div className="property-image-fallback grid h-full min-h-[340px] place-items-center" role="img" aria-label="İlan görseli kullanılamıyor"><Home size={58} className="text-emerald-900/30"/></div>}{images.length>1&&<div className="absolute inset-x-4 top-1/2 flex -translate-y-1/2 justify-between"><button className="gallery-arrow" onClick={()=>setImageIndex((imageIndex-1+images.length)%images.length)} aria-label="Önceki fotoğraf"><ChevronLeft/></button><button className="gallery-arrow" onClick={()=>setImageIndex((imageIndex+1)%images.length)} aria-label="Sonraki fotoğraf"><ChevronRight/></button></div>}<span className="absolute bottom-4 right-4 rounded-full bg-black/60 px-3 py-1 text-xs text-white">{images.length?`${imageIndex+1} / ${images.length}`:'Fotoğraf bulunmuyor'}</span></div>{images.length>1&&<div className="mt-3 flex gap-2 overflow-x-auto">{images.map((im,i)=><button key={im.id} className={`h-20 w-28 shrink-0 overflow-hidden rounded-xl border-2 ${i===imageIndex?'border-primary':'border-transparent'}`} onClick={()=>setImageIndex(i)}><img src={fileUrl(im.url)||''} alt={`${p.title} ${i+1}`} onError={e=>{e.currentTarget.style.opacity='0';}} className="h-full w-full object-cover"/></button>)}</div>}
       {lightbox&&imageAvailable&&<div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#14211e]/95 p-4" role="dialog" aria-modal="true" aria-label="İlan fotoğrafı görüntüleyici" onClick={()=>setLightbox(false)}><button className="absolute right-5 top-5 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white" aria-label="Görüntüleyiciyi kapat" onClick={()=>setLightbox(false)}><X/></button>{images.length>1&&<button className="gallery-arrow absolute left-4 top-1/2 -translate-y-1/2" onClick={e=>{e.stopPropagation();setImageIndex((imageIndex-1+images.length)%images.length);}} aria-label="Önceki fotoğraf"><ChevronLeft/></button>}<img src={src!} alt={p.title} className="max-h-[88dvh] max-w-[92vw] rounded-lg object-contain" onError={()=>setImageError(src)} onClick={e=>e.stopPropagation()}/>{images.length>1&&<button className="gallery-arrow absolute right-4 top-1/2 -translate-y-1/2" onClick={e=>{e.stopPropagation();setImageIndex((imageIndex+1)%images.length);}} aria-label="Sonraki fotoğraf"><ChevronRight/></button>}</div>}
-      <div className="mt-10"><SectionTitle eyebrow="İlan detayları" title="Öne çıkan özellikler"/><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{facts.map(([key,val])=><div key={key} className="rounded-xl bg-card p-4"><p className="text-xs text-muted-foreground">{key}</p><p className="mt-1 font-semibold">{val}</p></div>)}</div></div><div className="mt-10"><SectionTitle title="Açıklama"/><p className="whitespace-pre-line leading-7 text-muted-foreground">{p.description}</p></div><div className="mt-10"><SectionTitle title="Konum"/><div className="surface p-5"><p className="flex items-center gap-2 font-semibold"><span className="text-primary"><Home size={17}/></span>{p.neighborhood}, {p.district}, {p.city}</p><p className="mt-2 text-sm text-muted-foreground">{p.address}</p>{p.latitude && p.longitude ? <p className="mt-3 text-xs text-muted-foreground">Konum koordinatları: {p.latitude}, {p.longitude}</p> : null}</div></div></section>
+      <div className="mt-10"><SectionTitle eyebrow="İlan detayları" title="Öne çıkan özellikler"/><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{facts.map(([key,val])=><div key={key} className="rounded-xl bg-card p-4"><p className="text-xs text-muted-foreground">{key}</p><p className="mt-1 font-semibold">{val}</p></div>)}</div></div><div className="mt-10"><SectionTitle title="Açıklama"/><p className="whitespace-pre-line leading-7 text-muted-foreground">{p.description}</p></div><LocationViewSection testId="section-property-location" latitude={p.latitude} longitude={p.longitude} address={p.address} area={`${p.neighborhood}, ${p.district}, ${p.city}`} markerLabel="İlanın konumu"/></section>
       <aside><div className="surface sticky top-28 p-6"><div className="flex items-center justify-between"><span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-bold text-primary">{labels[p.listingType]} · {labels[p.propertyType]}</span><button type="button" disabled={fav.isPending} onClick={()=>isAuthenticated?fav.mutate({id:p.id,favorite:p.isFavorite}):go(`/giris?returnTo=${encodeURIComponent(currentTarget)}`)} aria-label={p.isFavorite?'Favorilerden çıkar':'Favorilere ekle'} aria-pressed={p.isFavorite} data-testid={`button-detail-favorite-${p.id}`} className={`grid h-10 w-10 place-items-center rounded-full bg-muted ${p.isFavorite?'text-rose-600':''}`}><Heart fill={p.isFavorite?'currentColor':'none'}/></button></div><p className="mt-5 font-display text-4xl font-extrabold text-primary">{money(p.price)}</p><h1 className="mt-3 font-display text-2xl font-bold leading-snug">{p.title}</h1><p className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground">{p.neighborhood}, {p.district}, {p.city}</p><div className={`my-5 grid border-y border-border py-4 text-center ${p.propertyType==='LAND'?'grid-cols-2':'grid-cols-3'}`}>{p.propertyType!=='LAND'&&<span><b className="block">{p.rooms}+{p.livingRooms}</b><small className="text-xs text-muted-foreground">Oda</small></span>}<span><b className="block">{area(p.grossAreaM2)} m²</b><small className="text-xs text-muted-foreground">Brüt</small></span><span><b className="block">{p.buildingAge??'—'}</b><small className="text-xs text-muted-foreground">Bina yaşı</small></span></div><div className="flex items-center gap-3 rounded-xl bg-muted/70 p-4"><div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-white text-primary">{(p.agent?.logoUrl||p.developer?.logoUrl)&&fileUrl(p.agent?.logoUrl||p.developer?.logoUrl)?<img src={fileUrl(p.agent?.logoUrl||p.developer?.logoUrl)!} alt="" className="h-full w-full object-cover"/>:<Building2 size={22}/>}</div><div className="min-w-0 flex-1">{p.developer?<><Link href={developerHref(p.developer.slug)} className="block truncate font-bold hover:text-primary" data-testid="link-detail-developer">{p.developer.displayName}</Link><p className="text-xs text-muted-foreground">{sellerTypeText(p.developer.profileType)}</p><Link href={developerHref(p.developer.slug)} className="text-xs text-primary">Firma profili</Link></>:p.agent?<><Link href={`/emlakci/${p.agent.slug}`} className="block truncate font-bold hover:text-primary">{p.agent.companyName}</Link><Link href={`/emlakci/${p.agent.slug}`} className="text-xs text-primary">Emlakçı profili</Link></>:<><p className="truncate font-bold">{p.sellerDisplayName}</p><p className="text-xs text-muted-foreground">Bireysel ilan</p></>}</div></div>{p.developer?(p.developer.phone?.trim()?<a href={`tel:${p.developer.phone.trim()}`} className="mt-4 flex h-12 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white"><Phone size={17}/> {p.developer.phone.trim()}</a>:<p className="mt-4 rounded-xl bg-muted px-4 py-3 text-center text-sm text-muted-foreground">İletişim bilgisi paylaşılmamış.</p>):p.agent?<a href={`tel:${p.agent.phone}`} className="mt-4 flex h-12 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white"><Phone size={17}/> {p.agent.phone}</a>:<p className="mt-4 rounded-xl bg-muted px-4 py-3 text-center text-sm text-muted-foreground">İletişim bilgisi bu ilanda yayımlanmıyor.</p>}<p className="mt-3 text-center text-[11px] text-muted-foreground">{p.developer?'İlan hakkında bilgi almak için firmayla iletişime geçin.':p.agent?'İlan hakkında bilgi almak için emlakçıyla iletişime geçin.':'Bireysel ilan sahibi.'}</p>{p.developer&&p.project&&<Link href={projectHref(p.project.id)} className="mt-4 block rounded-xl border border-border px-4 py-3 text-sm hover:border-primary" data-testid="link-detail-project"><span className="block text-xs text-muted-foreground">Bu ilan bir konut projesine bağlı</span><span className="mt-0.5 block truncate font-semibold text-primary">{p.project.name ?? 'Konut projesi'}</span></Link>}</div></aside></div></div></PublicLayout>;
 }
 
@@ -1003,18 +1005,13 @@ function propertyPayload(v: CreatePropertyRequest, land: boolean): CreatePropert
     ...(!land && Number.isFinite(v.floor) ? { floor: Number(v.floor) } : {}),
     ...(!land && Number.isFinite(v.totalFloors) ? { totalFloors: Number(v.totalFloors) } : {}),
     ...(!land && v.heatingType ? { heatingType: v.heatingType } : {}),
-    cityId: v.cityId,
-    districtId: v.districtId,
-    neighborhoodId: v.neighborhoodId,
-    address: v.address.trim(),
-    ...(v.latitude?.trim() ? { latitude: decimalString(v.latitude, 6) } : {}),
-    ...(v.longitude?.trim() ? { longitude: decimalString(v.longitude, 6) } : {}),
+    // Location ids, structured address and inSite come from the location
+    // step (usePropertyLocation); coordinates only via the confirmation.
     isFurnished: Boolean(v.isFurnished),
     hasBalcony: Boolean(v.hasBalcony),
     hasElevator: land ? false : Boolean(v.hasElevator),
     hasParking: Boolean(v.hasParking),
-    inSite: Boolean(v.inSite),
-  };
+  } as CreatePropertyRequest;
 }
 
 function draftBody(v: CreatePropertyRequest, clientRequestId: string) {
@@ -1027,7 +1024,6 @@ function draftBody(v: CreatePropertyRequest, clientRequestId: string) {
     hasBalcony: Boolean(v.hasBalcony),
     hasElevator: land ? false : Boolean(v.hasElevator),
     hasParking: Boolean(v.hasParking),
-    inSite: Boolean(v.inSite),
   };
   if (v.title.trim().length >= 5) body.title = v.title.trim();
   if (v.description.trim().length >= 20) body.description = v.description.trim();
@@ -1037,17 +1033,11 @@ function draftBody(v: CreatePropertyRequest, clientRequestId: string) {
   if (!land && v.rooms !== undefined && v.rooms !== null && String(v.rooms) !== '') body.rooms = Number(v.rooms);
   if (!land && v.livingRooms !== undefined && v.livingRooms !== null && String(v.livingRooms) !== '') body.livingRooms = Number(v.livingRooms);
   if (land) { body.rooms = 0; body.livingRooms = 0; }
-  if (v.cityId && v.districtId && v.neighborhoodId) {
-    body.cityId = v.cityId;
-    body.districtId = v.districtId;
-    body.neighborhoodId = v.neighborhoodId;
-  }
-  if (v.address.trim().length >= 5) body.address = v.address.trim();
   return body;
 }
 
-function assertPropertyFields(v: CreatePropertyRequest, land: boolean) {
-  if (!v.cityId || !v.districtId || !v.neighborhoodId) {
+function assertPropertyFields(v: CreatePropertyRequest, land: boolean, hasLocation = true) {
+  if (!hasLocation) {
     throw new ApiRequestError(400, { statusCode: 400, message: 'Lütfen şehir, ilçe ve mahalle seçimlerini tamamlayın.', error: 'Bad Request', timestamp: new Date().toISOString(), path: '/api/v1/properties' });
   }
   const gross = Number(v.grossAreaM2);
@@ -1107,8 +1097,6 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
   const ownProjects=useOwnedProjects({limit:100},developer&&!isMock);
   const [projectId,setProjectId]=useState('');
   const savedProjectId=useRef('');
-  const cities=useApiCities();
-  const [cityId,setCityId]=useState(''),[districtId,setDistrictId]=useState('');
   const [uploads,setUploads]=useState<PropertyImage[]>([]);
   const [drafts,setDrafts]=useState<DraftImage[]>([]);
   const draftsRef=useRef<DraftImage[]>([]);
@@ -1127,7 +1115,6 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
   const [message,setMessage]=useState(''); const [errorMsg,setErrorMsg]=useState('');
   const setDraftList=(next: DraftImage[])=>{ draftsRef.current=next; setDrafts(next); };
   useEffect(()=>()=>{ for (const draft of draftsRef.current) URL.revokeObjectURL(draft.previewUrl); },[]);
-  const districts=useApiDistricts(cityId), neighborhoods=useApiNeighborhoods(districtId);
   const agentRecord=useMineProperty(id,!individual&&edit&&!isMock);
   const userRecord=useMyUserProperty(id,!developer&&individual&&edit&&!isMock);
   const developerRecord=useDeveloperProperty(id,developer&&edit&&!isMock);
@@ -1169,14 +1156,39 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
     },
   });
 
+  const listingCreate=(body:CreatePropertyRequest&{clientRequestId:string})=>individual?ownerApi.createUserProperty(body):propertiesApi.createProperty(body);
+  const linkedProject=developer?(ownProjects.data?.items.find(p=>p.id===projectId)??null):null;
+  const loc=usePropertyLocation({
+    owner:developer?'developer':individual?'individual':'agent',
+    propertyType:form.watch('propertyType'),
+    project:linkedProject,
+    record:record.data,
+    disabled:suspended,
+    // "Konumu bul" needs a record: reuse it, or save the idempotent draft once.
+    ensureRecord:async()=>{
+      const existing=createdIdRef.current||(edit?id:'');
+      if(existing&&record.data) return record.data;
+      const body={...draftBody(form.getValues(), clientRequestId.current), ...loc.body(false), ...(developer?{projectId:projectId||null}:{})} as CreatePropertyRequest&{clientRequestId:string};
+      const created=await listingCreate(body);
+      createdIdRef.current=created.id;
+      return created as NonNullable<typeof record.data>;
+    },
+    afterConfirm:stored=>{ invalidate(stored.id); invalidateUser(stored.id); },
+    onStale:()=>{ void record.refetch(); },
+    syncDraft:async stored=>{
+      const body={...draftBody(form.getValues(), clientRequestId.current), ...loc.body(false), ...(developer?{projectId:projectId||null}:{})} as CreatePropertyRequest&{clientRequestId?:string};
+      delete body.clientRequestId;
+      const updated=individual?await ownerApi.updateUserProperty(stored.id, body as UpdatePropertyRequest):await propertiesApi.updateProperty(stored.id, body as UpdatePropertyRequest);
+      return updated as NonNullable<typeof record.data>;
+    },
+  });
+
   useEffect(()=>{
     if(record.data){
       const r=record.data;
       setUploads((r.images??[]).slice().sort((a,b)=>a.sortOrder-b.sortOrder));
       if(form.formState.isDirty)return;
       if(developer){ const linked=(r as {projectId?:string|null}).projectId??''; savedProjectId.current=linked; setProjectId(linked); }
-      setCityId(r.cityId);
-      setDistrictId(r.districtId);
       form.reset({
         title:r.title,
         description:r.description,
@@ -1210,18 +1222,19 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
     mutationFn:async(v:CreatePropertyRequest)=>{
       if(individual){
         const land=v.propertyType==='LAND';
-        assertPropertyFields(v, land);
-        return ownerApi.updateUserProperty(id, {...propertyPayload(v, land), ...(developer?{projectId:projectId||null}:{})} as UpdatePropertyRequest);
+        assertPropertyFields(v, land, !loc.problems.location);
+        return ownerApi.updateUserProperty(id, {...propertyPayload(v, land), ...loc.body(true), ...(developer?{projectId:projectId||null}:{})} as UpdatePropertyRequest);
       }
       const land=v.propertyType==='LAND';
-      assertPropertyFields(v, land);
-      const data = propertyPayload(v, land);
+      assertPropertyFields(v, land, !loc.problems.location);
+      const data = {...propertyPayload(v, land), ...loc.body(true)} as CreatePropertyRequest;
       return edit
         ? propertiesApi.updateProperty(id,data as UpdatePropertyRequest)
         : propertiesApi.createProperty(data);
     },
     onSuccess:async result=>{
       form.reset(form.getValues());
+      loc.markSaved(result as NonNullable<typeof record.data>);
       if(individual){
         qc.setQueryData(developer?devKeys.property(user?.id??'',result.id):keys.userProperty(result.id),(prev:typeof record.data)=>({
           ...result,
@@ -1277,7 +1290,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
     };
     try{
       if(intent==='publish'){
-        assertPropertyFields(v, land);
+        assertPropertyFields(v, land, !loc.problems.location);
         if(!draftsRef.current.length && !uploads.length){
           setErrorMsg('Yayınlamak için en az bir fotoğraf gerekir.');
           return;
@@ -1287,7 +1300,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
         const problem=imageFileError(draft.file);
         if(problem){ setErrorMsg(problem); return; }
       }
-      const basePayload=intent==='publish'?propertyPayload(v, land):draftBody(v, clientRequestId.current);
+      const basePayload={...(intent==='publish'?propertyPayload(v, land):draftBody(v, clientRequestId.current)), ...loc.body(false)};
       const payload=developer?{...basePayload, projectId:projectId||null}:basePayload;
       let propertyId=createdIdRef.current||(edit?id:'');
       if(!propertyId){
@@ -1333,6 +1346,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
       invalidate(propertyId);
       invalidateUser(propertyId);
       form.reset(v);
+      loc.markSaved();
       setDraftList([]);
       savedProjectId.current=projectId;
       toast({title:intent==='publish'?'İlanınız yayınlandı.':'Taslak kaydedildi.'});
@@ -1522,10 +1536,10 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
   const frame=(children:ReactNode)=>individual
     ? <div className="mx-auto min-w-0 max-w-4xl">{children}</div>
     : <PanelLayout>{children}</PanelLayout>;
-  const features:(string[])[]=[['isFurnished','Eşyalı'],['hasBalcony','Balkon'],...(land?[]:[['hasElevator','Asansör']]),['hasParking','Otopark'],['inSite','Site içinde']];
+  const features:(string[])[]=[['isFurnished','Eşyalı'],['hasBalcony','Balkon'],...(land?[]:[['hasElevator','Asansör']]),['hasParking','Otopark']];
 
   const projectDirty=developer&&projectId!==savedProjectId.current;
-  useUnsavedChanges(!suspended && (form.formState.isDirty || drafts.length > 0 || projectDirty));
+  useUnsavedChanges(!suspended && (form.formState.isDirty || loc.dirty || drafts.length > 0 || projectDirty));
   unsavedAction={
     label: edit && record.data?.status!=='DRAFT' ? 'Değişiklikleri Kaydet' : 'Taslak Olarak Kaydet',
     note: edit && record.data?.status!=='DRAFT'
@@ -1542,6 +1556,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
       clientRequestId.current=crypto.randomUUID();
       setStep(0);
       form.reset();
+      loc.reset();
     }
     sessionUserId.current=user?.id;
   },[user?.id]);
@@ -1597,13 +1612,8 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
 
       <section className={`surface min-w-0 p-5 sm:p-6 ${step===1?'':'hidden'}`} aria-labelledby="section-location">
         <h3 id="section-location" className="font-display text-xl font-bold">Konum Bilgileri</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Şehir, ilçe ve mahalle birlikte seçilir.</p>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <FilterSelect compact disabled={suspended} label="Şehir *" value={cityId} onChange={v=>{setCityId(v);setDistrictId('');form.setValue('cityId',v,{shouldDirty:true});form.setValue('districtId','',{shouldDirty:true});form.setValue('neighborhoodId','',{shouldDirty:true});}} options={(cities.data||[]).map(c=>[c.id,c.name])} empty={cities.isLoading?'Şehirler yükleniyor…':'Seçin'}/>
-          <FilterSelect compact label="İlçe *" value={districtId} onChange={v=>{setDistrictId(v);form.setValue('districtId',v,{shouldDirty:true});form.setValue('neighborhoodId','',{shouldDirty:true});}} options={(districts.data||[]).map(c=>[c.id,c.name])} disabled={suspended||!cityId} empty={!cityId?'Önce şehir seçin':districts.isLoading?'İlçeler yükleniyor…':'Seçin'}/>
-          <FilterSelect compact label="Mahalle *" value={form.watch('neighborhoodId')} onChange={v=>form.setValue('neighborhoodId',v,{shouldDirty:true})} options={(neighborhoods.data||[]).map(c=>[c.id,c.name])} disabled={suspended||!districtId} empty={!districtId?'Önce ilçe seçin':neighborhoods.isLoading?'Mahalleler yükleniyor…':'Seçin'}/>
-        </div>
-        <label className="mt-4 grid min-w-0 gap-1.5 text-sm font-semibold">Açık adres *<textarea required disabled={suspended} rows={3} aria-invalid={Boolean(form.formState.errors.address)} placeholder="Mahalle, cadde/sokak, bina no ve diğer adres bilgilerini girin." className={`${inputClass} min-h-24 w-full min-w-0 resize-y py-3`} data-testid="input-prop-address" {...form.register('address',{required:'Açık adres zorunludur.',minLength:{value:5,message:'Açık adres en az 5 karakter olmalıdır.'},maxLength:{value:300,message:'Açık adres en fazla 300 karakter olabilir.'}})}/><span className="min-h-4 text-xs text-destructive">{form.formState.errors.address?.message as string}</span></label>
+        <p className="mt-1 text-sm text-muted-foreground">Adresi yapılandırılmış alanlarla girin, ardından taşınmazın yerini haritada onaylayın. Taslağı konum onayı olmadan da kaydedebilirsiniz.</p>
+        {loc.section('prop-address')}
       </section>
 
       <section className={`surface min-w-0 p-5 sm:p-6 ${step===2?'':'hidden'}`} aria-labelledby="section-features">
@@ -1686,7 +1696,9 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
           {drafts[0]&&<img src={(drafts.find(image=>image.isCover)??drafts[0]).previewUrl} alt="Kapak önizlemesi" className="aspect-[4/3] w-full max-w-sm rounded-xl object-cover" data-testid="preview-cover"/>}
           <p className="font-bold">{form.watch('title')||'Başlık yok'}</p>
           <p>{form.watch('price')?money(form.watch('price')):'Fiyat yok'} · {labels[form.watch('listingType')]} · {labels[form.watch('propertyType')]}</p>
-          <p className="text-muted-foreground">{form.watch('address')||'Adres yok'}</p>
+          <p className="text-muted-foreground [overflow-wrap:anywhere]" data-testid="preview-address">{loc.standardAddress||(loc.dirty?'Adres kaydedildiğinde standart biçimde oluşturulur.':'Adres yok')}</p>
+          <p className="font-semibold" data-testid="preview-location-status">Konum: {loc.dirty&&loc.saved?.locationStatus==='CONFIRMED'?'Adres değişti, konum yeniden doğrulanmalı':loc.statusText}</p>
+          {loc.missing.length>0&&<ul className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950" data-testid="preview-location-missing">{loc.missing.map(item=><li key={item}>• {item}</li>)}</ul>}
           <p className="whitespace-pre-wrap text-muted-foreground">{form.watch('description')||'Açıklama yok'}</p>
           <p>{(edit?uploads.length:0)+drafts.length} fotoğraf · kapak seçili</p>
         </div>
@@ -1695,7 +1707,7 @@ function PropertyEditor({ edit = false, mode = 'AGENT' }: { edit?: boolean; mode
       {errorMsg&&<p role="alert" className="text-sm text-destructive" data-testid="text-property-error">{errorMsg}</p>}
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
         {step>0&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 font-semibold" onClick={()=>setStep(step-1)}>Geri</button>}
-        {step<4&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 font-semibold" data-testid="button-next-step" onClick={()=>{ if(!edit){ const v=form.getValues(); if(step===0&&(v.title.trim().length<5||v.description.trim().length<20||!(Number(v.price)>0))){ setErrorMsg('İlan bilgilerini tamamlayın.'); return; } if(step===1&&(!v.cityId||!v.districtId||!v.neighborhoodId||v.address.trim().length<5)){ setErrorMsg('Konum bilgilerini tamamlayın.'); return; } if(step===2&&!(Number(v.grossAreaM2)>0)){ setErrorMsg('Brüt alanı girin.'); return; } } setErrorMsg(''); setStep(step+1); }}>İleri</button>}
+        {step<4&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 font-semibold" data-testid="button-next-step" onClick={()=>{ if(!edit){ const v=form.getValues(); if(step===0&&(v.title.trim().length<5||v.description.trim().length<20||!(Number(v.price)>0))){ setErrorMsg('İlan bilgilerini tamamlayın.'); return; } if(step===1&&Object.keys(loc.problems).length>0){ loc.revealProblems(); setErrorMsg('Adres bilgilerini tamamlayın.'); return; } if(step===2&&!(Number(v.grossAreaM2)>0)){ setErrorMsg('Brüt alanı girin.'); return; } } setErrorMsg(''); setStep(step+1); }}>İleri</button>}
         {(!edit||record.data?.status==='DRAFT')&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 font-semibold disabled:opacity-60" disabled={busy||suspended} data-testid="button-save-draft" onClick={()=>void publish(form.getValues(),'draft')}>{publishing?'Kaydediliyor…':'Taslak Olarak Kaydet'}</button>}
         {edit&&record.data?.status!=='DRAFT'&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-6 font-bold text-white disabled:opacity-60" disabled={busy||imageBusy||suspended} data-testid="button-submit-property" onClick={()=>{ setMessage(''); setErrorMsg(''); mutation.mutate(form.getValues()); }}>{mutation.isPending?'Kaydediliyor…':'Değişiklikleri Kaydet'}</button>}
         {(!edit||record.data?.status==='DRAFT')&&step===4&&<button type="button" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-6 font-bold text-white disabled:opacity-60" disabled={busy||suspended} data-testid="button-submit-property" onClick={()=>void publish(form.getValues(),'publish')}>{publishing?'İlan yayınlanıyor...':'İlanı Yayınla'}</button>}
@@ -1836,7 +1848,7 @@ function HowToListPage() {
       status: 'İlan verme mevcut',
       intro: 'Kendi taşınmazınızı satılık veya kiralık olarak yayınlayabilirsiniz. Kimlik ve mülkiyet belgesi doğrulaması henüz kullanıma açık değildir.',
       infoTitle: 'İlan formunda istenen bilgiler',
-      infoItems: ['Satılık veya kiralık tercihi ve emlak tipi', 'Başlık, açıklama ve fiyat', 'Alan, oda ve temel özellikler', 'Şehir, ilçe, mahalle, açık adres ve koordinat', 'JPEG, PNG veya WebP fotoğraflar'],
+      infoItems: ['Satılık veya kiralık tercihi ve emlak tipi', 'Başlık, açıklama ve fiyat', 'Alan, oda ve temel özellikler', 'Şehir, ilçe, mahalle, yapılandırılmış adres ve haritadan konum onayı', 'JPEG, PNG veya WebP fotoğraflar'],
       availability: 'Bireysel ilan oluşturma ve fotoğraf yükleme, giriş yapmış kullanıcı hesabıyla kullanılabilir. Telefon ve e-posta ilan detayında yayımlanmaz. Kimlik veya mülkiyet belgesi yükleme adımı yoktur.',
       nextTitle: 'Sonraki adım',
       nextDescription: 'Giriş yaptıktan sonra ilan formunu doldurup fotoğraflarınızı ekleyerek ilanı yayınlayabilirsiniz.',
@@ -1939,7 +1951,7 @@ function HowToListPage() {
     : selected ? { href: selected.actionHref, label: selected.actionLabel, title: selected.nextTitle, description: selected.nextDescription } : null;
   const faqs = [
     ['Kimler YUVA’da ilan verebilir?', 'Bireysel kullanıcılar giriş yaptıktan sonra İlan Ver ile kendi ilanlarını yayınlayabilir. Emlak danışmanları onaylı AGENT hesabıyla panelden ilan yönetir. Ofis ekip yönetimi ve müteahhit proje yönetimi henüz yoktur.'],
-    ['İlan vermek için hangi bilgiler gerekir?', 'İlan formunda başlık, satılık/kiralık türü, emlak tipi, fiyat, brüt alan, oda ve salon sayısı, açıklama, şehir, ilçe, mahalle, açık adres ve harita koordinatları istenir. Bazı ek özellikler isteğe bağlıdır.'],
+    ['İlan vermek için hangi bilgiler gerekir?', 'İlan formunda başlık, satılık/kiralık türü, emlak tipi, fiyat, brüt alan, oda ve salon sayısı, açıklama, şehir, ilçe, mahalle, yapılandırılmış adres ve haritada onaylanmış konum istenir. Bazı ek özellikler isteğe bağlıdır.'],
     ['Fotoğraf eklemek zorunlu mu?', 'Arayüzde ilanı kaydetmek için zorunlu bir minimum fotoğraf adedi belirtilmiyor. İlan ilk kez kaydedildikten sonra JPEG, PNG veya WebP biçiminde, dosya başına en fazla 10 MB ve toplamda en çok 20 fotoğraf yüklenebilir. Sunucu tarafındaki ek kurallar API tarafından belirlenebilir.'],
     ['İlanım ne zaman yayınlanır?', 'Emlakçı başvurusu yönetici incelemesinden geçer; uygulama belirli bir inceleme veya yayın süresi vaat etmiyor. İlanın durumu ve yayınlanması gerçek API yanıtına bağlıdır.'],
     ['İlanımı daha sonra düzenleyebilir veya kaldırabilir miyim?', 'Evet. Onaylı emlakçı hesabının ilan panelinde ilanı düzenleme, durumunu güncelleme ve kaldırma işlemleri bulunur. İşlemler API’ye gönderilir; bu sayfa onlar için sahte başarı üretmez.'],
