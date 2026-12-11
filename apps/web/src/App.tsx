@@ -501,12 +501,37 @@ function AuthPage({mode}:{mode:'login'|'register'}) {
   const registerHref=safeReturnTo?`/kayit?returnTo=${encodeURIComponent(safeReturnTo)}`:'/kayit';
   useEffect(()=>{if(!isLoading&&isAuthenticated&&user){go(safeReturnTo||(homeFor(user.role)));}},[isLoading,isAuthenticated,user,safeReturnTo,go]);
   const form=useForm<RegisterRequest>({defaultValues:{email:'',password:'',firstName:'',lastName:'',phone:''}});
+  const showDemoAccounts = isLogin && import.meta.env.DEV && DATA_MODE === 'api';
+  const demoAccounts = [
+    { role: 'USER', title: 'Bireysel kullanıcı', email: 'demo.user@yuva.local' },
+    { role: 'AGENT', title: 'Emlak danışmanı', email: 'demo.agent@yuva.local' },
+    { role: 'ADMIN', title: 'Yönetici', email: 'demo.admin@yuva.local' },
+    { role: 'CONTRACTOR', title: 'Müteahhit', email: 'demo.contractor@yuva.local' },
+    { role: 'CONSTRUCTION_COMPANY', title: 'İnşaat firması', email: 'demo.company@yuva.local' },
+  ] as const;
+
   const onSubmit=form.handleSubmit(async values=>{setError('');try{if(isLogin){const res=await login({email:values.email.trim(),password:values.password});go(safeReturnTo||(homeFor(res.user.role)));}else{const body:RegisterRequest={email:values.email.trim(),password:values.password,...(values.firstName?.trim()?{firstName:values.firstName.trim()}:{}),...(values.lastName?.trim()?{lastName:values.lastName.trim()}:{}),...(values.phone?.trim()?{phone:values.phone.trim()}:{})};await register(body);setSuccess(true);}}catch(e){setError(showError(e));}});
   if(!isLogin&&success)return <PublicLayout><div className="mx-auto max-w-xl px-5 py-20"><div className="surface p-10 text-center"><BadgeCheck className="mx-auto text-primary" size={40}/><h1 className="mt-4 font-display text-3xl font-bold">Hesabınız hazır</h1><p className="mt-2 text-muted-foreground">Kaydınız tamamlandı. Devam etmek için giriş yapın.</p><Link href={loginHref} className="mt-6 inline-block rounded-xl bg-primary px-5 py-3 font-semibold text-white">Giriş sayfasına git</Link></div></div></PublicLayout>;
   const field=(name:keyof RegisterRequest,label:string,type='text',required=false)=><FormField key={name} control={form.control} name={name} rules={{required:required?`${label} zorunludur.`:false,...(name==='password'&&!isLogin?{minLength:{value:8,message:'Şifre en az 8 karakter olmalıdır.'},maxLength:{value:128,message:'Şifre en fazla 128 karakter olabilir.'}}:name==='password'&&isLogin?{maxLength:{value:128,message:'Şifre en fazla 128 karakter olabilir.'}}:{}),...(name==='firstName'||name==='lastName'?{maxLength:{value:80,message:`${label} en fazla 80 karakter olabilir.`}}:{}),...(name==='phone'?{maxLength:{value:32,message:'Telefon en fazla 32 karakter olabilir.'}}:{})}} render={({field:input})=><FormItem><FormLabel>{label}{required?' *':''}</FormLabel><FormControl><input {...input} type={type} className={inputClass} autoComplete={name==='password'?(isLogin?'current-password':'new-password'):name==='email'?'email':'off'} data-testid={`input-${name}`}/></FormControl><FormMessage/></FormItem>}/>;
   return <PublicLayout><div className="auth-stage px-5 py-12 md:py-20"><div className="mx-auto grid max-w-[1020px] overflow-hidden rounded-[1.75rem] border border-border bg-card shadow-xl shadow-[#384d42]/8 md:grid-cols-[.85fr_1fr]"><div className="auth-aside relative hidden p-10 text-white md:flex md:flex-col md:justify-between"><YuvaLogo tone="cream"/><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#cbdacf]">Yuva’ya hoş geldiniz</p><h2 className="mt-4 font-display text-4xl font-extrabold leading-tight">Yeni bir yer,<br/>yeni bir hikâye.</h2><p className="mt-4 max-w-xs text-sm leading-6 text-white/70">Yaşamınıza uygun evi bulmak için ilanları güvenle keşfedin.</p></div><small className="text-white/50">Türkiye’de yaşam alanları için.</small></div><div className="p-7 sm:p-10"><p className="text-xs font-bold uppercase tracking-[.16em] text-primary">{isLogin?'Hesabınıza dönün':'Aramıza katılın'}</p><h1 className="mt-2 font-display text-3xl font-extrabold">{isLogin?'Giriş yap':'Hesap oluştur'}</h1><p className="mt-2 text-sm text-muted-foreground">{isLogin?'İlanları kaydetmek ve hesabınızı yönetmek için giriş yapın.':'Ücretsiz hesabınızla size uygun yaşam alanını bulun.'}</p>
     {error&&<div role="alert" className="mt-5 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
     <Form {...form}><form onSubmit={onSubmit} className="mt-6 grid gap-4">{!isLogin&&<div className="grid gap-4 sm:grid-cols-2">{field('firstName','Ad')}{field('lastName','Soyad')}</div>}{field('email','E-posta','email',true)}{!isLogin&&field('phone','Telefon','tel')}{field('password','Şifre','password',true)}<button disabled={form.formState.isSubmitting} className="mt-2 h-12 rounded-xl bg-primary font-bold text-white disabled:opacity-60">{form.formState.isSubmitting?'İşleniyor…':isLogin?'Giriş yap':'Ücretsiz kayıt ol'}</button></form></Form>
+    {showDemoAccounts && <section className="mt-6 rounded-2xl border border-border bg-muted/30 p-4 sm:p-5" aria-label="Demo hesapları">
+      <h2 className="text-sm font-bold">Demo Hesapları</h2>
+      <p className="mt-1 mb-3 text-xs text-muted-foreground">Rol seçtiğinizde e-posta ve yerel demo şifresi otomatik doldurulur.</p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {demoAccounts.map(account => <button
+          key={account.role}
+          type="button"
+          onClick={() => { form.setValue('email', account.email, { shouldDirty: true, shouldValidate: true }); form.setValue('password', import.meta.env.VITE_DEMO_ACCOUNTS_PASSWORD || '', { shouldDirty: true, shouldValidate: true }); setError(''); }}
+          className="rounded-xl border border-border bg-card px-3 py-3 text-left hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span className="block text-sm font-semibold">{account.role}</span>
+          <span className="block text-xs text-muted-foreground">{account.title}</span>
+          <span className="mt-1 block break-all text-xs text-primary">{account.email}</span>
+        </button>)}
+      </div>
+    </section>}
     <p className="mt-6 text-center text-sm text-muted-foreground">{isLogin?'Henüz hesabınız yok mu?':'Zaten hesabınız var mı?'} <Link href={isLogin?registerHref:loginHref} className="font-bold text-primary">{isLogin?'Kayıt olun':'Giriş yapın'}</Link></p>
   </div></div></div></PublicLayout>;
 }

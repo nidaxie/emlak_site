@@ -8,6 +8,7 @@ import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { OptionalJwtAuthGuard } from './optional-jwt-auth.guard';
 import { LocalAdminService } from './local-admin.service';
+import { LocalDemoAccountsService } from './local-demo-accounts.service';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
 
@@ -33,6 +34,7 @@ import { TokenService } from './token.service';
     AuthService,
     PasswordService,
     LocalAdminService,
+    LocalDemoAccountsService,
     TokenService,
     AuthCookieService,
     JwtAuthGuard,
