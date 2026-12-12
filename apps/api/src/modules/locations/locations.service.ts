@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { Prisma } from '../../generated/prisma/client';
 import {
   catalogCityWhere,
   catalogDistrictWhere,
@@ -63,5 +64,53 @@ export class LocationsService {
         postalCodeStatus: true,
       },
     });
+  }
+
+  /**
+   * Bounding box of the active province (ADM1) or district (ADM2) polygon
+   * matched to the catalog row with this name. Neighbourhoods have no
+   * boundary data, so the caller falls back to the district. Returns
+   * level null when nothing is loaded for the name.
+   */
+  async areaBounds(city?: string, district?: string) {
+    const cityName = typeof city === 'string' ? city.trim().slice(0, 100) : '';
+    const districtName =
+      typeof district === 'string' ? district.trim().slice(0, 100) : '';
+    if (!cityName) return { level: null };
+    const box = async (level: 'ADM1' | 'ADM2') => {
+      const rows = await this.prisma.$queryRaw<
+        Array<{ w: number; s: number; e: number; n: number }>
+      >`
+        SELECT ST_XMin(x) AS w, ST_YMin(x) AS s, ST_XMax(x) AS e, ST_YMax(x) AS n
+          FROM (
+            SELECT ST_Extent(b.geom)::box2d AS x
+              FROM admin_boundaries b
+              JOIN cities c ON c.id = b."cityId" AND c.name = ${cityName}
+                   AND c."sourceId" IS NOT NULL
+              ${
+                level === 'ADM2'
+                  ? Prisma.sql`JOIN districts d ON d.id = b."districtId" AND d.name = ${districtName}`
+                  : Prisma.empty
+              }
+             WHERE b."isActive" AND b.level = ${level} AND b."matchStatus" = 'MATCHED'
+          ) q
+         WHERE x IS NOT NULL
+      `;
+      const r = rows[0];
+      return r
+        ? {
+            west: Number(r.w),
+            south: Number(r.s),
+            east: Number(r.e),
+            north: Number(r.n),
+          }
+        : null;
+    };
+    if (districtName) {
+      const d = await box('ADM2');
+      if (d) return { level: 'DISTRICT' as const, ...d };
+    }
+    const c = await box('ADM1');
+    return c ? { level: 'CITY' as const, ...c } : { level: null };
   }
 }

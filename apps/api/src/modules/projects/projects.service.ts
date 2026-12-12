@@ -6,6 +6,11 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import {
+  orderForMap,
+  parseMapArea,
+  matchingCandidates,
+} from '../geocoding/map-search';
 import { Prisma, PrismaClient } from '../../generated/prisma/client';
 import {
   AddressKind,
@@ -56,6 +61,7 @@ import {
   ListAdminProjectsQueryDto,
   ListOwnProjectsQueryDto,
   ListPublicProjectsQueryDto,
+  ProjectMapQueryDto,
 } from './dto/list-projects-query.dto';
 import { SaveProjectDraftDto, UpdateProjectDto } from './dto/save-project.dto';
 import { CreateUnitTypeDto, UpdateUnitTypeDto } from './dto/unit-type.dto';
@@ -1005,73 +1011,7 @@ export class ProjectsService {
   ) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 12;
-    const minPrice = queryDecimal(query.minPrice);
-    const maxPrice = queryDecimal(query.maxPrice);
-
-    if (minPrice && maxPrice && minPrice.gt(maxPrice)) {
-      throw new BadRequestException('Invalid price range');
-    }
-
-    if (query.district && !query.city) {
-      throw new BadRequestException('City is required when district is set');
-    }
-
-    if (query.neighborhood && !query.district) {
-      throw new BadRequestException(
-        'District is required when neighborhood is set',
-      );
-    }
-
-    const unitMatch: Prisma.ProjectUnitTypeWhereInput = {
-      ...(query.rooms !== undefined ? { rooms: query.rooms } : {}),
-      ...(maxPrice ? { minPrice: { lte: maxPrice } } : {}),
-      ...(minPrice
-        ? {
-            OR: [
-              { maxPrice: { gte: minPrice } },
-              { maxPrice: null, minPrice: { gte: minPrice } },
-            ],
-          }
-        : {}),
-    };
-    const where: Prisma.ProjectWhereInput = {
-      ...publicProjectWhere,
-      developerProfile: {
-        ...publicProjectWhere.developerProfile,
-        ...(query.developerType ? { profileType: query.developerType } : {}),
-      },
-      ...(scope.developerProfileId
-        ? { developerProfileId: scope.developerProfileId }
-        : {}),
-      ...(query.search
-        ? { name: { contains: query.search, mode: 'insensitive' } }
-        : {}),
-      ...(query.city
-        ? { city: { name: { equals: query.city, mode: 'insensitive' } } }
-        : {}),
-      ...(query.district
-        ? {
-            district: { name: { equals: query.district, mode: 'insensitive' } },
-          }
-        : {}),
-      ...(query.neighborhood
-        ? {
-            neighborhood: {
-              name: { equals: query.neighborhood, mode: 'insensitive' },
-            },
-          }
-        : {}),
-      ...(query.amenities?.length
-        ? { amenities: { hasEvery: query.amenities } }
-        : {}),
-      ...(query.projectType ? { projectType: query.projectType } : {}),
-      ...(query.constructionStatus
-        ? { constructionStatus: query.constructionStatus }
-        : {}),
-      ...(Object.keys(unitMatch).length > 0
-        ? { unitTypes: { some: unitMatch } }
-        : {}),
-    };
+    const where = publicProjectListWhere(query, scope);
     const [rows, total] = await Promise.all([
       this.prisma.project.findMany({
         where,
@@ -1092,6 +1032,71 @@ export class ProjectsService {
       page,
       limit,
       total,
+    };
+  }
+
+  /** Public project map search (PAKET 3); one marker per project. */
+  async mapPublic(query: ProjectMapQueryDto) {
+    const area = parseMapArea(query);
+    const filter = publicProjectListWhere(query);
+    const { distance, truncated } = await matchingCandidates(
+      this.prisma,
+      'projects',
+      area,
+      async (ids) =>
+        (
+          await this.prisma.project.findMany({
+            where: { AND: [filter, { id: { in: ids } }] },
+            select: { id: true },
+          })
+        ).map((row) => row.id),
+    );
+    const where: Prisma.ProjectWhereInput = {
+      AND: [filter, { id: { in: [...distance.keys()] } }],
+    };
+    const byDistance = !!area.circle && query.mapSort !== 'relevance';
+    const [rows, total] = await Promise.all([
+      this.prisma.project.findMany({
+        where,
+        orderBy: publicOrder(query.sort ?? 'newest'),
+        ...(byDistance ? {} : { take: area.limit }),
+        select: projectMapSelect,
+      }),
+      this.prisma.project.count({ where }),
+    ]);
+    const items = orderForMap(rows, distance, byDistance)
+      .slice(0, area.limit)
+      .flatMap((row) => {
+        const point = publicCoordinates(row);
+        if (point.latitude === null || point.longitude === null) return [];
+        return [
+          {
+            id: row.id,
+            name: row.name,
+            projectType: row.projectType,
+            constructionStatus: row.constructionStatus,
+            startingPrice: formatMoney(row.startingPrice),
+            currency: row.currency,
+            totalUnits: row.totalUnits,
+            deliveryDate: formatDate(row.deliveryDate),
+            latitude: point.latitude,
+            longitude: point.longitude,
+            city: row.city?.name ?? null,
+            district: row.district?.name ?? null,
+            neighborhood: row.neighborhood?.name ?? null,
+            coverImageUrl: publicFileUrl(row.images[0]?.fileId),
+            developerName: row.developerProfile.displayName,
+            distanceM: distance.get(row.id) ?? null,
+          },
+        ];
+      });
+    return {
+      items,
+      total,
+      returned: items.length,
+      limit: area.limit,
+      limited: total > items.length || truncated,
+      totalIsLowerBound: truncated,
     };
   }
 
@@ -1873,6 +1878,28 @@ const publicCardSelect = {
   developerProfile: publicDeveloperSelect,
 } satisfies Prisma.ProjectSelect;
 
+// Marker + preview card only (PAKET 3 map search).
+const projectMapSelect = {
+  id: true as const,
+  name: true as const,
+  projectType: true,
+  constructionStatus: true,
+  startingPrice: true,
+  currency: true,
+  totalUnits: true,
+  deliveryDate: true,
+  latitude: true,
+  longitude: true,
+  addressFingerprint: true,
+  locationStatus: true,
+  confirmedAddressFingerprint: true,
+  city: { select: { name: true } },
+  district: { select: { name: true } },
+  neighborhood: { select: { name: true } },
+  images: coverSelect,
+  developerProfile: { select: { displayName: true } },
+} satisfies Prisma.ProjectSelect;
+
 type PlaceName = { name: string } | null;
 
 type ProjectFields = {
@@ -2499,4 +2526,81 @@ function isUniqueViolation(error: unknown) {
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === 'P2002'
   );
+}
+
+/**
+ * Public project list predicate shared by the list and the map search
+ * (PAKET 3); starting-price filters keep the unit-type availability rules.
+ */
+export function publicProjectListWhere(
+  query: ListPublicProjectsQueryDto,
+  scope: { developerProfileId?: string } = {},
+) {
+  const minPrice = queryDecimal(query.minPrice);
+  const maxPrice = queryDecimal(query.maxPrice);
+
+  if (minPrice && maxPrice && minPrice.gt(maxPrice)) {
+    throw new BadRequestException('Invalid price range');
+  }
+
+  if (query.district && !query.city) {
+    throw new BadRequestException('City is required when district is set');
+  }
+
+  if (query.neighborhood && !query.district) {
+    throw new BadRequestException(
+      'District is required when neighborhood is set',
+    );
+  }
+
+  const unitMatch: Prisma.ProjectUnitTypeWhereInput = {
+    ...(query.rooms !== undefined ? { rooms: query.rooms } : {}),
+    ...(maxPrice ? { minPrice: { lte: maxPrice } } : {}),
+    ...(minPrice
+      ? {
+          OR: [
+            { maxPrice: { gte: minPrice } },
+            { maxPrice: null, minPrice: { gte: minPrice } },
+          ],
+        }
+      : {}),
+  };
+  return {
+    ...publicProjectWhere,
+    developerProfile: {
+      ...publicProjectWhere.developerProfile,
+      ...(query.developerType ? { profileType: query.developerType } : {}),
+    },
+    ...(scope.developerProfileId
+      ? { developerProfileId: scope.developerProfileId }
+      : {}),
+    ...(query.search
+      ? { name: { contains: query.search, mode: 'insensitive' } }
+      : {}),
+    ...(query.city
+      ? { city: { name: { equals: query.city, mode: 'insensitive' } } }
+      : {}),
+    ...(query.district
+      ? {
+          district: { name: { equals: query.district, mode: 'insensitive' } },
+        }
+      : {}),
+    ...(query.neighborhood
+      ? {
+          neighborhood: {
+            name: { equals: query.neighborhood, mode: 'insensitive' },
+          },
+        }
+      : {}),
+    ...(query.amenities?.length
+      ? { amenities: { hasEvery: query.amenities } }
+      : {}),
+    ...(query.projectType ? { projectType: query.projectType } : {}),
+    ...(query.constructionStatus
+      ? { constructionStatus: query.constructionStatus }
+      : {}),
+    ...(Object.keys(unitMatch).length > 0
+      ? { unitTypes: { some: unitMatch } }
+      : {}),
+  } satisfies Prisma.ProjectWhereInput;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { ApiRequestError } from '@/lib/api-client';
@@ -13,6 +13,9 @@ import {
 } from '@/components/admin/professional-labels';
 import { PROJECTS_PATH, ProjectCardView, useClampPage, usePageMeta } from '@/components/public/public-ui';
 import type { ProjectAmenity, PublicProjectListQuery } from '@/types/api';
+import { ViewToggle } from '@/components/public/view-toggle';
+import { MAP_AREA_KEYS, MAP_PARAM_KEYS } from '@/services/map-search';
+const MapResults = lazy(() => import('@/components/public/map-results').then((m) => ({ default: m.MapResults })));
 
 const sorts = [['newest', 'En yeni'], ['oldest', 'En eski'], ['price_asc', 'Fiyat: artan'], ['price_desc', 'Fiyat: azalan']] as const;
 const filterKeys = ['q', 'city', 'district', 'neighborhood', 'projectType', 'constructionStatus', 'developerType', 'rooms', 'minPrice', 'maxPrice', 'amenities'] as const;
@@ -95,7 +98,10 @@ export function PublicProjectsPage() {
 
   const apply = (nextPage = 1, nextFilters: Record<string, string> = filters) => {
     const next = new URLSearchParams();
+    // A new city/district/neighbourhood opens the map on that place again.
+    const placeChanged = ['city', 'district', 'neighborhood'].some((key) => (nextFilters[key] || '') !== (initial[key] || ''));
     Object.entries(nextFilters).forEach(([key, value]) => {
+      if (placeChanged && MAP_AREA_KEYS.includes(key)) return;
       if (value && key !== 'page') next.set(key, value);
     });
     if (nextPage > 1) next.set('page', String(nextPage));
@@ -140,6 +146,25 @@ export function PublicProjectsPage() {
     if (key === 'district') delete next.neighborhood;
     apply(1, next);
   };
+  const view = initial.view === 'map' ? 'map' : 'list';
+  const setView = (nextView: 'list' | 'map') => {
+    const next = new URLSearchParams(search);
+    next.delete('page');
+    if (nextView === 'map') next.set('view', 'map');
+    else MAP_PARAM_KEYS.forEach((key) => next.delete(key));
+    const text = next.toString();
+    navigate(text ? `${PROJECTS_PATH}?${text}` : PROJECTS_PATH);
+  };
+  const writeArea = (area: Record<string, string>) => {
+    const next = new URLSearchParams(search);
+    MAP_AREA_KEYS.forEach((key) => next.delete(key));
+    Object.entries(area).forEach(([key, value]) => next.set(key, value));
+    navigate(`${PROJECTS_PATH}?${next.toString()}`, { replace: true });
+  };
+  const mapFilters = useMemo(() => {
+    const { page: _page, limit: _limit, ...rest } = query;
+    return rest as Record<string, string | number | undefined>;
+  }, [query]);
   const errorText = results.error instanceof ApiRequestError && results.error.status === 400
     ? 'Filtre değerleri geçerli değil. Fiyat aralığını veya konum seçimini kontrol edin.'
     : results.error instanceof ApiRequestError ? results.error.message : 'Projeler şu anda yüklenemedi.';
@@ -207,6 +232,7 @@ export function PublicProjectsPage() {
           <button ref={filterButton} type="button" className="filter-mobile-button" aria-haspopup="dialog" aria-expanded={mobileFilter} onClick={() => setMobileFilter(true)} data-testid="button-project-filters">
             <SlidersHorizontal size={16} />Filtrele{active.length > 0 && <span className="filter-count">{active.length}</span>}
           </button>
+          <ViewToggle view={view} onChange={setView} />
           <label className="text-sm text-muted-foreground">
             Sırala
             <select aria-label="Projeleri sırala" className={`${inputClass} mt-1 min-w-44`} value={sort} data-testid="select-project-sort" onChange={(event) => apply(1, { ...initial, sort: event.target.value === 'newest' ? '' : event.target.value })}>
@@ -229,7 +255,9 @@ export function PublicProjectsPage() {
       <div className="grid gap-6 lg:grid-cols-[270px_minmax(0,1fr)] lg:gap-7">
         <aside className="hidden lg:block">{panel}</aside>
         <section aria-label="Proje sonuçları" aria-busy={results.isLoading}>
-          {results.isLoading ? <SkeletonGrid /> : results.error ? (
+          {view === 'map' ? (
+            <Suspense fallback={<SkeletonGrid />}><MapResults key={`${initial.city ?? ''}|${initial.district ?? ''}|${initial.neighborhood ?? ''}`} kind="project" filters={mapFilters} params={initial} onAreaChange={writeArea} onShowList={() => setView('list')} /></Suspense>
+          ) : results.isLoading ? <SkeletonGrid /> : results.error ? (
             <ErrorState retry={() => void results.refetch()} message={errorText} />
           ) : results.data?.items.length ? (
             <>

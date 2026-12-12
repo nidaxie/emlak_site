@@ -14,6 +14,7 @@ Auth sütunu:
 | Method | Path      | Auth | Role | Request | Response         | Purpose                    |
 | ------ | --------- | ---- | ---- | ------- | ---------------- | -------------------------- |
 | GET    | `/health` | Yok  | —    | —       | `HealthResponse` | API, PostgreSQL ve PostGIS |
+| GET    | `/health/ready` | Yok | — | — | `ReadinessReport` | Hazır olma: veritabanı, PostGIS ve konum sınır verisi (Paket 4) |
 
 ## Auth
 
@@ -334,3 +335,88 @@ Hata gövdesi mevcut sözleşmeye ek olarak `code` taşır: `{ statusCode, messa
 | `STRUCTURED_ADDRESS_REQUIRED` | 400 | Kayıt yapılandırılmış ve eksiksiz adres taşımıyor |
 
 Arama sonucu (`outcome`) HTTP `200` ile döner; `ADDRESS_*` kodları orada `code` alanındadır. Sağlayıcı sonuçları `attribution` ile birlikte gösterilmelidir (OSM/ODbL, Geoapify).
+
+## Paket 3: Harita araması ve il/ilçe sınır doğrulaması
+
+### Public harita araması
+
+Kimlik doğrulama gerekmez. Liste uçlarının (`GET /properties`, `GET /projects`) tüm filtreleri aynen geçerlidir; aynı filtre fonksiyonu (`publicListWhere` / `publicProjectListWhere`) kullanılır. `page`/`limit` yok sayılır.
+
+| Metot | Yol | Açıklama |
+| ----- | --- | -------- |
+| GET | `/properties/map` | İlan işaretçileri |
+| GET | `/projects/map` | Proje işaretçileri (proje başına bir işaretçi) |
+| GET | `/locations/area-bounds` | `?city=&district=` (katalog adları). Etkin il/ilçe poligonunun kutusu: `{ level: 'DISTRICT' \| 'CITY', west, south, east, north }` ya da `{ level: null }`. Mahalle sınırı yoktur; istemci ilçeye düşer |
+
+Alan parametreleri (en az biri zorunlu; ikisi birlikte verilirse kesişim):
+
+- Kutu: `north`, `south`, `east`, `west` (dördü birlikte). `north > south`, `east > west`, en fazla 12° × 24°. Kenardaki kayıtlar dahildir.
+- Yarıçap: `centerLat`, `centerLng`, `radius` (metre, 100–50 000; arayüz 500 / 1000 / 3000 / 5000 / 10000 sunar). Sınırdaki kayıt dahildir.
+- `markerLimit` 1–500 (varsayılan 300). `mapSort=distance` (yarıçapta varsayılan) yakından uzağa sıralar; `relevance` liste sıralamasını (`sort`) korur.
+
+Geçersiz alan `400` döner.
+
+Yanıt: `{ items, total, returned, limit, limited, totalIsLowerBound }`. `limited` true ise eşleşen kayıt sayısı gösterilenden fazladır (işaretçi sınırı veya 5000 eşleşme sınırı); `totalIsLowerBound` true ise `total` alt sınırdır.
+
+Filtreler 5000 sınırından önce uygulanır (Paket 4): uzamsal adaylar mesafe sırasıyla 5001'lik partiler halinde okunur, her parti liste filtresinden geçirilir ve 5000 eşleşmeye ulaşılınca ya da 8 parti (40 008 aday) tarandığında durulur. Seçici bir filtre, ilk 5000 adayın dışında kalan eşleşmeleri de bulur. Bütçe tükenirse `totalIsLowerBound: true` döner; hiç eşleşme bulunamamışsa arayüz "yakınlaştırın veya filtreleri daraltın" der.
+
+İlan işaretçisi: `id, title, listingType, propertyType, price, currency, latitude, longitude, rooms, livingRooms, grossAreaM2, city, district, neighborhood, projectId, coverImageUrl, distanceM`.
+
+Proje işaretçisi: `id, name, projectType, constructionStatus, startingPrice, currency, totalUnits, deliveryDate, latitude, longitude, city, district, neighborhood, coverImageUrl, developerName, distanceM`.
+
+Açıklama, adres notu, sahip/kişisel veri, aday, fingerprint ve sağlayıcı metaverisi dönmez. `distanceM` yalnız yarıçap aramasında doludur.
+
+Kapsam: liste görünürlüğü (yayında, engelsiz, silinmemiş, profili ve hesabı aktif) artı mevcut adrese ait `CONFIRMED` konum. Taslak, pasif, silinmiş, engelli, askıdaki profil, pasif hesap, onaysız ve eski adrese ait (fingerprint uyuşmayan) kayıtlar dönmez.
+
+Uzamsal koşul GIST indeksli `location` sütununda çalışır: `&&` + `ST_Intersects(ST_MakeEnvelope(...))`, `ST_DWithin(geography)`, `ST_Distance`.
+
+### İl/ilçe sınır doğrulaması
+
+Konum onayında (aday ve elle pin) nokta, seçilen il ve ilçenin etkin geoBoundaries poligonuyla veritabanında karşılaştırılır. Bu kontrol için sağlayıcı çağrılmaz.
+
+- Türkiye kontrolü önce etkin ADM0 poligonunu kullanır: içeride → geçer. 500 m'den uzak dışarıda → `LOCATION_OUTSIDE_TURKEY`. Komşu ülke poligonunda ve 50 m'den uzaksa → `LOCATION_OUTSIDE_TURKEY`. Kıyı/sınır şeridi → ikinci sinyal. Etkin ADM0 yoksa eski Natural Earth kontrolü çalışır.
+- İl/ilçe: poligon içinde → eşleşir. Sınıra en fazla 50 m (başka birimin içindeyse) veya 500 m (hiçbir birimin içinde değilse, kıyı) uzaklıkta → belirsiz, reddedilmez. Daha uzakta → reddedilir.
+- Seçilen il/ilçenin poligonu yoksa → `503 LOCATION_VALIDATION_UNAVAILABLE`; otomatik geçmez.
+- Paket 4: Sınır verisi hiç yüklü değilse (ADM1 veya ADM2 düzeyinde etkin satır yoksa) de aynı `503` döner, mesaj: "Konum doğrulama hizmeti şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin." Kontrol artık hiçbir ortamda atlanmaz; `NODE_ENV=test` bir istisna değildir. E2E testleri sentetik `e2e-fixture` poligonları yükler (`test/catalog-fixture.ts` → `ensureTestBoundaries`). İç neden (`ADMIN_BOUNDARY_NOT_LOADED` / `ADMIN_BOUNDARY_MISSING`) yalnız sunucu tarafında kalır; hata filtresi istemciye `reason` göndermez.
+- Mahalle için poligon yoktur; mahalle kontrolü yapılmaz.
+
+| `code` | HTTP | Ne zaman |
+| ------ | ---- | -------- |
+| `LOCATION_PROVINCE_MISMATCH` | 422 | Nokta seçilen ilin dışında |
+| `LOCATION_DISTRICT_MISMATCH` | 422 | Nokta seçilen ilin içinde, ilçenin dışında |
+
+Elle pin yanıtındaki `locationCheck` artık `province` ve `district` alanlarını da taşır: `MATCH`, `UNCERTAIN`, `MISMATCH`, `UNAVAILABLE` veya `NOT_LOADED`.
+
+## Paket 4: Sertleştirme ve hazır olma
+
+### `GET /health/ready`
+
+Kimlik doğrulama gerekmez. Sınır verisi eksikse HTTP 200 ve `status: "degraded"` döner; public sayfaları düşürmez. Veritabanı veya PostGIS erişilemezse `/health` gibi 503 döner. Docker sağlık kontrolü `/health` (canlılık) kullanmaya devam eder.
+
+```json
+{ "status": "ok", "checks": { "database": "up", "postgis": "up", "locationBoundaries": "up" } }
+```
+
+- `locationBoundaries: "up"` için: etkin bir ADM0 (admin ADM0 veya Natural Earth TUR) ve `sourceId` taşıyan her katalog il/ilçesi için etkin, eşleşmiş ADM1/ADM2 poligonu bulunmalı.
+- Eksik sınır verisi veya sınır sorgusunun hatası → `locationBoundaries: "down"` ve `status: "degraded"`. Sayı veya ayrıntı dönmez; hata loglanır.
+- Kontrol geometri taramaz; yalnız indeksli sayım sorgularıdır.
+
+### Kurulum komutları
+
+| Komut | Açıklama |
+| ----- | -------- |
+| `npm run db:setup-geo` | Katalog (il/ilçe/mahalle), Natural Earth ve geoBoundaries ADM0/1/2 verisini yükler. Her adım yalnız eksikse çalışır; idempotenttir. |
+| `npm run db:check-geo` | Salt okuma; hazır değilse çıkış kodu 1. |
+
+Docker'da `RUN_GEO_SETUP` (varsayılan `true`) migration'lardan sonra aynı betiği çalıştırır; veri hazırsa yalnız kontrol yapar. Ayrıntı: `docs/FAZ-5-HARITA-KURULUM.md`.
+
+### Konum onayı yetki matrisi (değişmedi, E2E ile doğrulandı)
+
+| Yol | Rol | Başkasının kaydı |
+| --- | --- | ---------------- |
+| `/properties/:id/location/*` | AGENT | 403/404 |
+| `/user-properties/:id/location/*` | USER | 403/404 |
+| `/developer-properties/:id/location/*` | CONTRACTOR, CONSTRUCTION_COMPANY | 404 |
+| `/projects/:id/location/*` | CONTRACTOR, CONSTRUCTION_COMPANY | 404 |
+
+Anonim → 401. ADMIN → 403 (admin moderasyon yapar, konum onaylamaz). Süresi dolmuş veya başka kayda ait aday → `400 INVALID_CANDIDATE`. Başarısız onay adresi, fingerprint'i ve konumu değiştirmez.

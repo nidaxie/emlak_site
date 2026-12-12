@@ -39,6 +39,9 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       RUN_MIGRATIONS: 'true'
+      # PAKET 4: location catalog + boundary data after migrations. Checks
+      # first and imports only what is missing (no re-import on restart).
+      RUN_GEO_SETUP: ${RUN_GEO_SETUP:-true}
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}

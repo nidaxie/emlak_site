@@ -762,6 +762,8 @@ export function invalidateAdminProfessionalSurfaces(
     'admin-project',
     'admin-users',
     'admin-user',
+    // Public project list, detail and map (moderation, developer status).
+    'pub',
   ]) {
     void qc.invalidateQueries({ queryKey: [key] });
   }

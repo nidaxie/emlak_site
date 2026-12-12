@@ -459,6 +459,7 @@ model City {
   districts  District[]
   properties Property[]
   projects   Project[]
+  adminBoundaries AdminBoundary[]
 
   @@index([sourceId])
   @@map("cities")
@@ -473,6 +474,7 @@ model District {
   neighborhoods Neighborhood[]
   properties    Property[]
   projects      Project[]
+  adminBoundaries AdminBoundary[]
 
   @@unique([cityId, name])
   @@index([cityId])
@@ -921,4 +923,34 @@ model LocationBoundary {
 
   @@index([geom], type: Gist, map: "location_boundaries_geom_gist")
   @@map("location_boundaries")
+}
+
+// PAKET 3 province/district/country boundaries (geoBoundaries gbOpen TUR,
+// OSM-derived). Queried with raw SQL; one active dataset per level.
+model AdminBoundary {
+  id             String                                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  level          String                                      @db.VarChar(4)
+  dataset        String                                      @db.VarChar(80)
+  sourceId       String                                      @db.VarChar(64)
+  parentSourceId String?                                     @db.VarChar(64)
+  name           String                                      @db.VarChar(150)
+  isoCode        String?                                     @db.VarChar(10)
+  cityId         String?                                     @db.Uuid
+  districtId     String?                                     @db.Uuid
+  matchStatus    String                                      @db.VarChar(16)
+  isActive       Boolean                                     @default(false)
+  source         String                                      @db.VarChar(300)
+  license        String                                      @db.VarChar(120)
+  sourceVersion  String                                      @db.VarChar(40)
+  geom           Unsupported("geometry(MultiPolygon, 4326)")
+  importedAt     DateTime                                    @default(now())
+  city           City?                                       @relation(fields: [cityId], references: [id], onDelete: SetNull, map: "admin_boundaries_city_fkey")
+  district       District?                                   @relation(fields: [districtId], references: [id], onDelete: SetNull, map: "admin_boundaries_district_fkey")
+
+  @@unique([dataset, level, sourceId], map: "admin_boundaries_dataset_level_source_key")
+  @@index([geom], type: Gist, map: "admin_boundaries_geom_gist")
+  @@index([level, isActive], map: "admin_boundaries_level_active_idx")
+  @@index([cityId], map: "admin_boundaries_city_idx")
+  @@index([districtId], map: "admin_boundaries_district_idx")
+  @@map("admin_boundaries")
 }

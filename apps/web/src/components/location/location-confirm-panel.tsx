@@ -282,6 +282,8 @@ export function LocationConfirmPanel<T extends SavedLocation>({
         setStorageOff(true);
         setPin(null);
         setError('Arama sonucu doğrudan kaydedilemiyor. Taşınmazın yerini haritaya dokunarak işaretleyip onaylayın.');
+      } else if (code === 'LOCATION_PROVINCE_MISMATCH' || code === 'LOCATION_DISTRICT_MISMATCH') {
+        setError(`Haritada seçtiğiniz konum, adres bilgilerinde belirttiğiniz ${code === 'LOCATION_PROVINCE_MISMATCH' ? 'ilin' : 'ilçenin'} içinde bulunmuyor. Lütfen adresinizi veya haritadaki konumu kontrol edin.`);
       } else if (code === 'ADDRESS_MISMATCH') {
         setError('İşaretlenen nokta, harita verisine göre seçtiğiniz il veya ilçenin dışında görünüyor. İlçe sınırına yakın yerlerde harita verisi hatalı olabilir: önce adresinizi, sonra işaretçinin yerini kontrol edin.');
       } else {
