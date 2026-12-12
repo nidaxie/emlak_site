@@ -12,7 +12,10 @@ import {
   Role,
   SettlementType,
 } from '../src/generated/prisma/enums';
-import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import {
+  TEST_CATALOG_SOURCE_ID,
+  ensureTestBoundaries,
+} from './catalog-fixture';
 
 // FAZ 5.2A: location catalog filtering, structured addresses on listings and
 // projects, generated `address`, fingerprint, legacy compatibility and public
@@ -135,6 +138,7 @@ describe('Structured address and location catalog (e2e)', () => {
       districtId: district.id,
       neighborhoodId: neighborhood.id,
     };
+    await ensureTestBoundaries(prisma, place);
 
     const noPostal = await prisma.neighborhood.create({
       data: {

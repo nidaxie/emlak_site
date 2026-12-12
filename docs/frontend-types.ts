@@ -234,6 +234,8 @@ export type GeoErrorCode =
   | 'ADDRESS_NOT_FOUND'
   | 'ADDRESS_AMBIGUOUS'
   | 'ADDRESS_MISMATCH'
+  | 'LOCATION_PROVINCE_MISMATCH'
+  | 'LOCATION_DISTRICT_MISMATCH'
   | 'INVALID_COORDINATES'
   | 'LOCATION_OUTSIDE_TURKEY'
   | 'LOCATION_VALIDATION_UNAVAILABLE'
@@ -1296,6 +1298,16 @@ export interface HealthResponse {
   };
 }
 
+/** GET /health/ready (Paket 4). HTTP 200 with `degraded` when boundary data is missing; database/PostGIS failures error like /health. */
+export interface ReadinessReport {
+  status: 'ok' | 'degraded';
+  checks: {
+    database: 'up';
+    postgis: 'up';
+    locationBoundaries: 'up' | 'down';
+  };
+}
+
 
 // ---------------------------------------------------------------------------
 // FAZ 4B.1: contractors, construction companies, and housing projects.
@@ -1769,3 +1781,79 @@ export interface ProjectDeletionResult {
   deletedAt: string;
   unlinkedProperties: number;
 }
+
+// ---- Paket 3: public map search -------------------------------------------
+
+/** Query added to the public list filters for GET /properties/map and /projects/map. */
+export interface MapAreaQuery {
+  north?: number;
+  south?: number;
+  east?: number;
+  west?: number;
+  centerLat?: number;
+  centerLng?: number;
+  /** Metres, 100–50000 (UI: 500, 1000, 3000, 5000, 10000). */
+  radius?: number;
+  /** 1–500, default 300. */
+  markerLimit?: number;
+  mapSort?: 'relevance' | 'distance';
+}
+
+export interface PropertyMapMarker {
+  id: string;
+  title: string | null;
+  listingType: 'SALE' | 'RENT' | null;
+  propertyType: string | null;
+  price: string | null;
+  currency: string | null;
+  latitude: string;
+  longitude: string;
+  rooms: number | null;
+  livingRooms: number | null;
+  grossAreaM2: string | null;
+  city: string | null;
+  district: string | null;
+  neighborhood: string | null;
+  projectId: string | null;
+  coverImageUrl: string | null;
+  /** Only for radius searches. */
+  distanceM: number | null;
+}
+
+export interface ProjectMapMarker {
+  id: string;
+  name: string | null;
+  projectType: string | null;
+  constructionStatus: string | null;
+  startingPrice: string | null;
+  currency: string | null;
+  totalUnits: number | null;
+  deliveryDate: string | null;
+  latitude: string;
+  longitude: string;
+  city: string | null;
+  district: string | null;
+  neighborhood: string | null;
+  coverImageUrl: string | null;
+  developerName: string | null;
+  distanceM: number | null;
+}
+
+export interface MapSearchResponse<T> {
+  items: T[];
+  total: number;
+  returned: number;
+  limit: number;
+  /** More records match than are returned. */
+  limited: boolean;
+  /** `total` is a lower bound (spatial candidate cap reached). */
+  totalIsLowerBound: boolean;
+}
+
+/** GET /locations/area-bounds?city=&district= */
+export type AreaBounds =
+  | { level: 'CITY' | 'DISTRICT'; west: number; south: number; east: number; north: number }
+  | { level: null };
+
+export type AdminAreaStatus = 'MATCH' | 'UNCERTAIN' | 'MISMATCH' | 'UNAVAILABLE' | 'NOT_LOADED';
+

@@ -11,6 +11,8 @@ export const GeoErrorCode = {
   ADDRESS_MISMATCH: 'ADDRESS_MISMATCH',
   INVALID_COORDINATES: 'INVALID_COORDINATES',
   LOCATION_OUTSIDE_TURKEY: 'LOCATION_OUTSIDE_TURKEY',
+  LOCATION_PROVINCE_MISMATCH: 'LOCATION_PROVINCE_MISMATCH',
+  LOCATION_DISTRICT_MISMATCH: 'LOCATION_DISTRICT_MISMATCH',
   LOCATION_VALIDATION_UNAVAILABLE: 'LOCATION_VALIDATION_UNAVAILABLE',
   LOCATION_CONFIRMATION_REQUIRED: 'LOCATION_CONFIRMATION_REQUIRED',
   STALE_ADDRESS_FINGERPRINT: 'STALE_ADDRESS_FINGERPRINT',
@@ -56,6 +58,16 @@ const spec: Record<GeoErrorCode, { status: HttpStatus; message: string }> = {
   LOCATION_OUTSIDE_TURKEY: {
     status: HttpStatus.UNPROCESSABLE_ENTITY,
     message: 'Seçilen konum Türkiye sınırları dışında.',
+  },
+  LOCATION_PROVINCE_MISMATCH: {
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    message:
+      'Haritada seçtiğiniz konum, adres bilgilerinde belirttiğiniz il içerisinde bulunmuyor. Lütfen adresinizi veya haritadaki konumu kontrol edin.',
+  },
+  LOCATION_DISTRICT_MISMATCH: {
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    message:
+      'Haritada seçtiğiniz konum, adres bilgilerinde belirttiğiniz ilçe içerisinde bulunmuyor. Lütfen adresinizi veya haritadaki konumu kontrol edin.',
   },
   LOCATION_VALIDATION_UNAVAILABLE: {
     status: HttpStatus.SERVICE_UNAVAILABLE,

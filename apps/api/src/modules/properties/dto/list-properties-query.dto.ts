@@ -22,6 +22,7 @@ import {
   PropertyStatus,
   PropertyType,
 } from '../../../generated/prisma/enums';
+import { WithMapArea } from '../../geocoding/map-search';
 
 const sorts = ['newest', 'oldest', 'price_asc', 'price_desc'] as const;
 
@@ -324,3 +325,8 @@ export class ListAdminPropertiesQueryDto {
   @Max(100)
   limit?: number;
 }
+
+/** GET /properties/map: the public list filters plus the map area (PAKET 3). */
+export class PropertyMapQueryDto extends WithMapArea(
+  ListPublicPropertiesQueryDto,
+) {}

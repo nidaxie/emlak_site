@@ -17,6 +17,7 @@ import {
 } from '../src/modules/geocoding/geocoding.tokens';
 import type { GeocodingConfig } from '../src/modules/geocoding/geocoding.config';
 import { GeocodingService } from '../src/modules/geocoding/geocoding.service';
+import { signCandidate } from '../src/modules/geocoding/candidate-token';
 import {
   FIXTURE_POINT,
   FixtureGeocodingProvider,
@@ -26,7 +27,10 @@ import type {
   ForwardQuery,
   ProviderPlace,
 } from '../src/modules/geocoding/providers/geocoding-provider';
-import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import {
+  TEST_CATALOG_SOURCE_ID,
+  ensureTestBoundaries,
+} from './catalog-fixture';
 
 // Paket 1: geocoding endpoints and location confirmation with the fixture
 // provider (no Geoapify calls, no quota). Needs the location_boundaries
@@ -168,6 +172,12 @@ describe('Geocoding and location confirmation (e2e)', () => {
       districtId: district.id,
       neighborhoodId: hood.id,
     };
+    // Synthetic polygons (province/district checks fail closed). The point
+    // 37.85, 32.45 sits ~25 m outside the district polygon: a border case
+    // (UNCERTAIN), where the provider's district stays the deciding signal.
+    await ensureTestBoundaries(prisma, place, {
+      holes: [{ latitude: 37.85, longitude: 32.45, halfSizeDeg: 0.0003 }],
+    });
   }
 
   const http = () => request(app.getHttpServer());
@@ -1236,6 +1246,218 @@ describe('Geocoding and location confirmation (e2e)', () => {
       } finally {
         await prisma.$executeRaw`UPDATE location_boundaries SET code = 'TUR' WHERE code = 'XTR'`;
       }
+    });
+  });
+
+  // PAKET 4: who may confirm whose location, across all owner roles.
+  describe('authorization matrix and candidate tokens', () => {
+    async function company(): Promise<Owner> {
+      const user = await account(Role.CONSTRUCTION_COMPANY);
+      await prisma.developerProfile.create({
+        data: {
+          userId: user.userId,
+          profileType: DeveloperProfileType.CONSTRUCTION_COMPANY,
+          slug: unique(prefix),
+          displayName: 'Paket4 İnşaat',
+          legalName: 'Paket4 İnşaat A.Ş.',
+          phone: '+905551110002',
+          email: user.email,
+          taxNumber: '1234567892',
+          contractorLicenseNumber: 'YB-42/1002',
+          city: 'Konya',
+          district: 'Selçuklu',
+          address: 'Ofis adresi 4',
+        },
+      });
+      return { ...user, base: '/api/v1/developer-properties' };
+    }
+
+    async function draftProject(owner: Owner) {
+      const created = await http()
+        .post('/api/v1/projects')
+        .set(auth(owner.token))
+        .send({
+          name: 'Paket4 Yetki Evleri',
+          projectType: 'RESIDENTIAL_PROJECT',
+          description: 'Konum onayı yetki testi için konut projesi.',
+          constructionStatus: 'UNDER_CONSTRUCTION',
+          blockCount: 1,
+          ...place,
+          addressKind: 'BUILDING',
+          street: 'Örnek Caddesi',
+          buildingNo: '24',
+        });
+      expect(created.status).toBe(201);
+      return {
+        id: text(data(created).id),
+        fingerprint: data(created).addressFingerprint as string,
+      };
+    }
+
+    const pin = (fingerprint: string | null) => ({
+      addressFingerprint: fingerprint,
+      latitude: 37.87,
+      longitude: 32.49,
+    });
+
+    it('lets each role confirm only its own listings and projects', async () => {
+      const owners = {
+        user: await individual(),
+        agent: await agent(),
+        contractor: await developer(),
+        company: await company(),
+      };
+      const listings = Object.fromEntries(
+        await Promise.all(
+          Object.entries(owners).map(
+            async ([name, owner]) => [name, await listing(owner)] as const,
+          ),
+        ),
+      );
+      provider.setScript(() => 'SERVER');
+      for (const [ownerName, owner] of Object.entries(owners)) {
+        for (const [targetName, target] of Object.entries(listings)) {
+          if (ownerName === targetName) continue;
+          // Through the caller's own route and through the target's route.
+          const ownRoute = await putLocation(
+            owner,
+            target.id,
+            pin(target.fingerprint),
+          );
+          expect([403, 404]).toContain(ownRoute.status);
+          const theirRoute = await putLocation(
+            owner,
+            target.id,
+            pin(target.fingerprint),
+            owners[targetName as keyof typeof owners].base,
+          );
+          expect([403, 404]).toContain(theirRoute.status);
+        }
+      }
+      // Projects: contractor and construction company are separate owners.
+      const contractorProject = await draftProject(owners.contractor);
+      const companyProject = await draftProject(owners.company);
+      for (const [owner, project] of [
+        [owners.company, contractorProject],
+        [owners.contractor, companyProject],
+      ] as const) {
+        const res = await putLocation(
+          owner,
+          project.id,
+          pin(project.fingerprint),
+          '/api/v1/projects',
+        );
+        expect(res.status).toBe(404);
+      }
+      for (const owner of [owners.user, owners.agent]) {
+        const res = await putLocation(
+          owner,
+          contractorProject.id,
+          pin(contractorProject.fingerprint),
+          '/api/v1/projects',
+        );
+        expect(res.status).toBe(403);
+      }
+      // Anonymous: no confirmation at all. Admin: moderates, never confirms.
+      const anonymous = await http()
+        .put(`/api/v1/properties/${listings.agent.id}/location`)
+        .send(pin(listings.agent.fingerprint));
+      expect(anonymous.status).toBe(401);
+      const admin = await account(Role.ADMIN);
+      for (const [base, id, fingerprint] of [
+        ['/api/v1/properties', listings.agent.id, listings.agent.fingerprint],
+        [
+          '/api/v1/projects',
+          contractorProject.id,
+          contractorProject.fingerprint,
+        ],
+      ] as const) {
+        const res = await http()
+          .put(`${base}/${id}/location`)
+          .set(auth(admin.token))
+          .send(pin(fingerprint));
+        expect(res.status).toBe(403);
+      }
+      // Nothing was confirmed by anyone but the owner.
+      const stored = await prisma.property.findMany({
+        where: { id: { in: Object.values(listings).map((l) => l.id) } },
+        select: { locationStatus: true, latitude: true },
+      });
+      expect(stored.every((row) => row.locationStatus !== 'CONFIRMED')).toBe(
+        true,
+      );
+      expect(stored.every((row) => row.latitude === null)).toBe(true);
+      // The owners themselves can.
+      for (const [name, owner] of Object.entries(owners)) {
+        const target = listings[name];
+        expect(
+          (await putLocation(owner, target.id, pin(target.fingerprint))).status,
+        ).toBe(200);
+      }
+      for (const [owner, project] of [
+        [owners.contractor, contractorProject],
+        [owners.company, companyProject],
+      ] as const) {
+        const res = await putLocation(
+          owner,
+          project.id,
+          pin(project.fingerprint),
+          '/api/v1/projects',
+        );
+        expect(res.status).toBe(200);
+      }
+    });
+
+    it('rejects an expired candidate even with a valid signature', async () => {
+      const owner = await agent();
+      const { id, fingerprint } = await listing(owner);
+      const candidate = firstCandidate(await search(owner, id));
+      const payload = JSON.parse(
+        Buffer.from(candidate.split('.')[0], 'base64url').toString(),
+      ) as Parameters<typeof signCandidate>[0];
+      const secret = app.get(ConfigService).getOrThrow<string>('JWT_SECRET');
+      const expired = signCandidate(
+        { ...payload, expiresAt: Date.now() - 1_000 },
+        secret,
+      );
+      const res = await putLocation(owner, id, {
+        addressFingerprint: fingerprint,
+        candidateId: expired,
+      });
+      expect(res.status).toBe(400);
+      expect(data(res).code).toBe('INVALID_CANDIDATE');
+      // The same, unexpired candidate still works: only the expiry differs.
+      const ok = await putLocation(owner, id, {
+        addressFingerprint: fingerprint,
+        candidateId: signCandidate(payload, secret),
+      });
+      expect(ok.status).toBe(200);
+    });
+
+    it('leaves address and location untouched when a confirmation with an address change fails', async () => {
+      const owner = await agent();
+      const { id, fingerprint } = await listing(owner);
+      provider.setScript(() => 'SERVER');
+      const before = await prisma.property.findUniqueOrThrow({ where: { id } });
+      // Outside Turkey together with an address change: nothing is written.
+      const res = await putLocation(owner, id, {
+        addressFingerprint: fingerprint,
+        latitude: 48.8566,
+        longitude: 2.3522,
+        address: {
+          ...place,
+          addressKind: 'BUILDING',
+          street: 'Yeni Sokak',
+          buildingNo: '7',
+        },
+      });
+      expect(res.status).toBe(422);
+      const after = await prisma.property.findUniqueOrThrow({ where: { id } });
+      expect(after.street).toBe(before.street);
+      expect(after.buildingNo).toBe(before.buildingNo);
+      expect(after.addressFingerprint).toBe(before.addressFingerprint);
+      expect(after.latitude).toBeNull();
+      expect(after.locationStatus).toBe(before.locationStatus);
     });
   });
 

@@ -60,6 +60,43 @@ describe('Health (e2e)', () => {
       });
   });
 
+  it('GET /api/v1/health/ready reports boundary readiness without details', async () => {
+    const prisma = app.get(PrismaService);
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/health/ready')
+      .expect(200);
+    const body = res.body as { status: string; checks: Record<string, string> };
+    expect(Object.keys(body.checks).sort()).toEqual([
+      'database',
+      'locationBoundaries',
+      'postgis',
+    ]);
+    expect(['up', 'down']).toContain(body.checks.locationBoundaries);
+    expect(body.status).toBe(
+      body.checks.locationBoundaries === 'up' ? 'ok' : 'degraded',
+    );
+    // Without any active district data it is down, and liveness stays ok.
+    const ids = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+      `UPDATE admin_boundaries SET "isActive" = false
+        WHERE level = 'ADM2' AND "isActive" RETURNING id::text`,
+    );
+    try {
+      const down = await request(app.getHttpServer())
+        .get('/api/v1/health/ready')
+        .expect(200);
+      expect(down.body).toEqual({
+        status: 'degraded',
+        checks: { database: 'up', postgis: 'up', locationBoundaries: 'down' },
+      });
+      await request(app.getHttpServer()).get('/api/v1/health').expect(200);
+    } finally {
+      await prisma.$executeRawUnsafe(
+        `UPDATE admin_boundaries SET "isActive" = true WHERE id::text = ANY($1)`,
+        ids.map((r) => r.id),
+      );
+    }
+  });
+
   it('GET /api/v1/missing returns the standard error shape', () => {
     return request(app.getHttpServer())
       .get('/api/v1/missing')

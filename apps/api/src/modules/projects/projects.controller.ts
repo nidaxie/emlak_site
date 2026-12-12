@@ -32,6 +32,7 @@ import { contentDisposition } from '../storage/file-policy';
 import {
   ListOwnProjectsQueryDto,
   ListPublicProjectsQueryDto,
+  ProjectMapQueryDto,
 } from './dto/list-projects-query.dto';
 import { UpdateProjectStatusDto } from './dto/project-status.dto';
 import { SaveProjectDraftDto, UpdateProjectDto } from './dto/save-project.dto';
@@ -298,6 +299,12 @@ export class ProjectsController {
     @Query() query: ListPublicPropertiesQueryDto,
   ) {
     return this.projects.listPublicProperties(id, query, user?.id);
+  }
+
+  // PAKET 3 public map search; declared before ':id'.
+  @Get('map')
+  map(@Query() query: ProjectMapQueryDto) {
+    return this.projects.mapPublic(query);
   }
 
   @Get(':id')

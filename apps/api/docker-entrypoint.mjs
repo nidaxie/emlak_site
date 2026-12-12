@@ -79,6 +79,20 @@ async function main() {
     }
   }
 
+  // Location catalog and boundary data (PAKET 4). Idempotent: when the data
+  // is already in place this is a read-only check. A failed import stops the
+  // start-up with its error instead of serving unverifiable confirmations.
+  if (process.env.RUN_GEO_SETUP === 'true') {
+    const geo = await run(
+      process.execPath,
+      ['prisma/setup-geo-data.mjs'],
+      { cwd: '/app/apps/api' },
+    );
+    if (geo !== 0) {
+      process.exit(geo);
+    }
+  }
+
   const command = process.argv.slice(2);
   if (command.length === 0) {
     console.error('docker-entrypoint: command is required');

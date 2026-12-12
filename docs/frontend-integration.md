@@ -1331,3 +1331,74 @@ Backend hazır; form ve harita Paket 2'de yapılacak. Uç noktalar ve hata kodla
 | `REQUIRE_STRUCTURED_ADDRESS_FOR_PUBLISH` sabiti | kaldırıldı | Yerine `LOCATION_PUBLISH_MODE` |
 
 `strict` mod kalıcı bir bypass içermez: açıldığında yapılandırılmış adres ve onaylı konum olmadan yayın yapılamaz, doğrudan koordinat yazımı reddedilir.
+
+# 16. Paket 3: Liste / Harita görünümü
+
+Uçlar: `docs/api-endpoints.md` → "Paket 3". Tipler: `docs/frontend-types.ts` (`PropertyMapMarker`, `ProjectMapMarker`, `MapSearchResponse`, `AreaBounds`).
+
+## 16.1 Yerleşim
+
+- `/ilanlar` ve `/konut-projeleri` araç çubuğunda "Liste / Harita" düğmesi vardır (`components/public/view-toggle.tsx`).
+- Harita görünümü `components/public/map-results.tsx` dosyasındadır. Leaflet tuvali `components/location/map-search-canvas.tsx` dosyasındadır. İkisi de lazy chunk'tır; liste görünümü Leaflet yüklemez.
+- Filtre paneli ve filtre çipleri harita görünümünde de çalışır; aynı filtreler `GET …/map` uçlarına gider.
+
+## 16.2 URL durumu
+
+- `view=map`: harita görünümü. Liste ↔ harita geçişi tarayıcı geçmişine yeni kayıt ekler (geri/ileri çalışır).
+- `bbox=batı,güney,doğu,kuzey` veya `center=enlem,boylam&radius=metre`: harita alanı. Harita hareketi `replace` ile yazılır, geçmişi doldurmaz.
+- Şehir/ilçe/mahalle filtresi değişince alan parametreleri silinir; harita yeni yerde açılır.
+
+Haritanın açılış sırası:
+
+1. URL'deki alan.
+2. İlçe kutusu (mahalle seçiliyse de ilçe), `/locations/area-bounds` ile.
+3. Şehir kutusu.
+4. Türkiye kutusu ile arama, ardından sonuçların sınırına sığdırma.
+5. Sonuç yoksa Türkiye görünümü.
+
+## 16.3 Davranış
+
+- "Harita hareket ettikçe ara" varsayılan açıktır. Hareket bittikten 450 ms sonra arama yapılır. Kapalıyken "Bu bölgede ara" düğmesi çıkar.
+- Eski yanıtlar gösterilmez: sorgu anahtarı alana bağlıdır, önceki istek `AbortSignal` ile iptal edilir, yeni yanıt gelene kadar eski işaretçiler kalır.
+- İşaretçiler fiyat gösterir: `4,85 Mn TL`, `850.000 TL`, kiralıkta `16.500 TL/ay`. Projelerde `5,1 Mn TL’den`; fiyat yoksa nötr işaretçi.
+- Kümeleme ek paket kullanmaz. Ekranda 56 px'ten yakın işaretçiler sayılı baloncuk olur; tıklayınca yakınlaşır. Aynı koordinattaki kayıtlar tek işaretçide sayaçla gösterilir; önizleme kartında kayıtlar arasında gezinilir.
+- İşaretçi tıklanınca önizleme kartı açılır ve listedeki satır vurgulanır. Listedeki konum düğmesi haritayı kayda götürür. Üzerine gelme veya odaklanma işaretçiyi vurgular.
+- Yarıçap: 500 m / 1 / 3 / 5 / 10 km. Merkez, harita merkezidir; haritaya dokunarak taşınır. Çember çizilir, sonuçlar yakından uzağa sıralanır ve mesafe gösterilir.
+- `limited` true ise uyarı çıkar: "Bu alanda N ilan var; haritada M tanesi gösteriliyor…".
+- Mock veri modunda harita görünümü "gerçek API" uyarısı gösterir.
+
+## 16.4 Erişilebilirlik ve kota
+
+- İşaretçiler klavyeyle odaklanır ve `title` taşır. Haritanın `aria-label` metni yan listeyi alternatif olarak anar. Sonuç sayısı `aria-live="polite"` ile duyurulur.
+- İşaretçiler için geocoding çağrılmaz; koordinatlar API'den gelir. Kart başına harita yoktur. Harita yalnız harita görünümünde yüklenir.
+- Karo atıfı (OSM + Geoapify) haritada her zaman görünür.
+
+## 16.5 Konum onayı hata kodları
+
+`LOCATION_PROVINCE_MISMATCH` / `LOCATION_DISTRICT_MISMATCH` (422) konum onay panelinde şu mesajla gösterilir: "Haritada seçtiğiniz konum, adres bilgilerinde belirttiğiniz ilin/ilçenin içinde bulunmuyor…".
+
+# 17. Paket 4: Sertleştirme
+
+## 17.1 Önbellek anahtarları
+
+- Harita sorguları mevcut liste önbelleği önekleriyle başlar: ilan haritası `['properties', 'map', filters, area]`, proje haritası `['pub', 'map', filters, area]`. İlan/proje oluşturma, düzenleme, durum değişikliği, konum onayı ve admin moderasyonu bu önekleri zaten geçersiz kıldığı için harita ayrıca yenilenir; sayfa yenilemek gerekmez.
+- Admin profesyonel yüzey moderasyonu (`invalidateAdminProfessionalSurfaces`) artık `'pub'` önekini de geçersiz kılar; askıya alınan firma veya engellenen proje public liste, detay ve haritadan aynı oturumda düşer.
+- Tarayıcıda doğrulandı: kullanıcı ilanı "Pasife al" ile kaldırınca public harita yeniden yüklemeden "Bu alanda ilan bulunamadı" gösterdi.
+
+## 17.2 Klavye
+
+- Harita işaretçileri ve küme baloncukları `role="button"` taşır; **Enter** ve **Space** ikisi de etkinleştirir. Leaflet Enter'ı yalnız popup bağlı işaretçilerde işlediği için `map-search-canvas.tsx` (`keyActivates`) iki tuşu da kendisi dinler.
+- Klavyeyle açılan önizlemede odak "Önizlemeyi kapat" düğmesine gider; **Escape** veya kapatma düğmesi önizlemeyi kapatır ve odağı açan işaretçiye geri verir. Fareyle açılışta odak taşınmaz.
+- Ok tuşları haritayı kaydırır, `+` / `-` yakınlaştırır (Leaflet varsayılanı).
+
+## 17.3 Yoğun alan durumu
+
+`total === 0` ve `totalIsLowerBound === true` ise (tarama bütçesi doldu, eşleşme bulunamadı) durum satırı: "Bu alan bu filtrelerle taranamayacak kadar yoğun; sonuç görmek için yakınlaştırın veya filtreleri daraltın."
+
+## 17.4 Sınır verisi yoksa
+
+Konum onayı `503 LOCATION_VALIDATION_UNAVAILABLE` döndürürse panel sunucunun Türkçe mesajını gösterir ("Konum doğrulama hizmeti şu anda kullanılamıyor…"). Taslak konumsuz kaydedilebilir.
+
+## 17.5 Hazır olma
+
+`GET /health/ready` → `ReadinessReport` (bkz. `frontend-types.ts`). Arayüz bunu kullanmaz; dağıtım ve izleme içindir.
