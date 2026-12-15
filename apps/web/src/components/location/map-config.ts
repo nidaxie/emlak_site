@@ -19,7 +19,10 @@ export const tilesConfigured = TILE_KEY.length > 0 || TILE_URL_OVERRIDE.length >
 
 export function tileUrl() {
   if (TILE_URL_OVERRIDE) return TILE_URL_OVERRIDE;
-  return `https://maps.geoapify.com/v1/tile/${TILE_STYLE}/{z}/{x}/{y}{r}.png?apiKey=${encodeURIComponent(TILE_KEY)}`;
+  if (TILE_KEY) {
+    return `https://maps.geoapify.com/v1/tile/${TILE_STYLE}/{z}/{x}/{y}{r}.png?apiKey=${encodeURIComponent(TILE_KEY)}`;
+  }
+  return 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 }
 
 export const TILE_ATTRIBUTION =

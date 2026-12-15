@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import {
+  Activity,
   Building2,
   ClipboardList,
   HardHat,
@@ -10,6 +11,7 @@ import {
   Menu,
   PanelLeft,
   ScrollText,
+  ShieldCheck,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -35,6 +37,8 @@ const items: Array<{
   match: (path: string) => boolean;
 }> = [
   { href: '/admin', label: 'Genel Bakış', icon: LayoutDashboard, testId: 'nav-admin-overview', match: (path) => path === '/admin' },
+  { href: '/admin/deprem-analizi', label: 'Deprem Analizi', icon: Activity, testId: 'nav-admin-earthquake', match: (path) => path.startsWith('/admin/deprem-analizi') },
+  { href: '/admin/guvenli-muhit', label: 'Güvenli Muhit', icon: ShieldCheck, testId: 'nav-admin-safe-neighborhood', match: (path) => path.startsWith('/admin/guvenli-muhit') },
   { href: '/admin/kullanicilar', label: 'Kullanıcılar', icon: Users, testId: 'nav-admin-users', match: (path) => path.startsWith('/admin/kullanicilar') },
   { href: '/admin/basvurular', label: 'Profesyonel İlan Başvuruları', icon: ClipboardList, testId: 'nav-admin-applications', match: (path) => path.startsWith('/admin/basvurular') },
   { href: '/admin/emlakcilar', label: 'Emlakçılar', icon: Building2, testId: 'nav-admin-agents', match: (path) => path.startsWith('/admin/emlakcilar') },

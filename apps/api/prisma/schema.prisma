@@ -819,12 +819,41 @@ model NeighborhoodPoi {
 
   source       NeighborhoodDataSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
   neighborhood Neighborhood?          @relation(fields: [neighborhoodId], references: [id], onDelete: SetNull)
+  duplicateCandidatesAsA PoiDuplicateCandidate[] @relation("PoiDuplicateA")
+  duplicateCandidatesAsB PoiDuplicateCandidate[] @relation("PoiDuplicateB")
 
   @@unique([sourceId, externalId])
   @@index([category, isActive])
   @@index([neighborhoodId])
   @@index([latitude, longitude])
   @@map("neighborhood_pois")
+}
+enum PoiDuplicateStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+model PoiDuplicateCandidate {
+  id             String             @id @default(uuid()) @db.Uuid
+  poiAId         String             @db.Uuid
+  poiBId         String             @db.Uuid
+  distanceMeters Decimal            @db.Decimal(10, 2)
+  matchScore     Decimal?           @db.Decimal(5, 2)
+  matchReason    Json?
+  status         PoiDuplicateStatus @default(PENDING)
+  reviewedAt     DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  poiA NeighborhoodPoi @relation("PoiDuplicateA", fields: [poiAId], references: [id], onDelete: Restrict)
+  poiB NeighborhoodPoi @relation("PoiDuplicateB", fields: [poiBId], references: [id], onDelete: Restrict)
+
+  @@unique([poiAId, poiBId])
+  @@index([status])
+  @@index([poiAId])
+  @@index([poiBId])
+  @@map("poi_duplicate_candidates")
 }
 
 model NeighborhoodDemographic {

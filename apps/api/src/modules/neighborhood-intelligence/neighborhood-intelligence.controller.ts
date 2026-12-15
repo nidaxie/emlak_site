@@ -16,6 +16,11 @@ export class NeighborhoodIntelligenceController {
     private readonly poiService: PoiService,
   ) {}
 
+  @Get('boundaries')
+  boundaries() {
+    return this.intelligence.boundaries();
+  }
+
   @Get()
   overview() {
     return this.intelligence.overview();
