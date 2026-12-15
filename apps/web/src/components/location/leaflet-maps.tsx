@@ -1,0 +1,200 @@
+import { useEffect, useMemo, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { MAX_ZOOM, TILE_ATTRIBUTION, tileUrl } from './map-config';
+
+// Leaflet lives in this lazy chunk only (editors and detail pages load it on
+// demand). Both maps use the same tile layer and marker.
+
+export type MapPoint = { latitude: number; longitude: number };
+export type MapView = MapPoint & { zoom: number };
+export type TileState = 'loading' | 'ok' | 'error';
+
+const PRIMARY = 'hsl(170 32% 29%)';
+
+function pinIcon(variant: 'main' | 'hint' | 'hint-active') {
+  const fill = variant === 'main' ? PRIMARY : '#ffffff';
+  const stroke = variant === 'main' ? '#ffffff' : PRIMARY;
+  const size = variant === 'main' ? 40 : 30;
+  const dot = variant === 'main' ? '#ffffff' : variant === 'hint-active' ? PRIMARY : 'hsl(42 38% 80%)';
+  return L.divIcon({
+    className: 'yuva-map-pin',
+    html: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c-4.4 0-8 3.4-8 7.7 0 5.6 6.9 12.4 7.2 12.7a1.1 1.1 0 0 0 1.6 0c.3-.3 7.2-7.1 7.2-12.7 0-4.3-3.6-7.7-8-7.7z" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/><circle cx="12" cy="9.3" r="3" fill="${dot}"/></svg>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size - 2],
+    tooltipAnchor: [0, -size + 6],
+  });
+}
+
+function Tiles({ onState }: { onState?: (state: TileState) => void }) {
+  const counts = useRef({ ok: 0, error: 0 });
+  return (
+    <TileLayer
+      url={tileUrl()}
+      attribution={TILE_ATTRIBUTION}
+      maxZoom={MAX_ZOOM}
+      eventHandlers={{
+        tileload: () => {
+          counts.current.ok += 1;
+          if (counts.current.ok === 1) onState?.('ok');
+        },
+        tileerror: () => {
+          counts.current.error += 1;
+          if (counts.current.ok === 0 && counts.current.error >= 2) onState?.('error');
+        },
+      }}
+    />
+  );
+}
+
+function FlyTo({ focus }: { focus: (MapView & { seq: number }) | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!focus) return;
+    map.setView([focus.latitude, focus.longitude], focus.zoom, { animate: true });
+    // Only a new request (seq) moves the map; the user pans freely otherwise.
+  }, [focus?.seq, map]);
+  return null;
+}
+
+/**
+ * The editors mount the map inside wizard steps that may be hidden
+ * (display:none) at first; Leaflet then measures 0×0 and loads no tiles.
+ * Re-measure whenever the container's size changes.
+ */
+function SizeWatcher() {
+  const map = useMap();
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+  return null;
+}
+
+/** "Harita ortasına koy": places the pin at the current map centre (keyboard users). */
+function CenterPick({ request, onPick }: { request: number; onPick: (point: MapPoint) => void }) {
+  const map = useMap();
+  const last = useRef(request);
+  useEffect(() => {
+    if (request === last.current) return;
+    last.current = request;
+    const c = map.getCenter();
+    onPick({ latitude: c.lat, longitude: c.lng });
+  }, [request, map, onPick]);
+  return null;
+}
+
+function ClickToPick({ onPick, disabled }: { onPick: (point: MapPoint) => void; disabled?: boolean }) {
+  useMapEvents({
+    click(event) {
+      if (disabled) return;
+      onPick({ latitude: event.latlng.lat, longitude: event.latlng.lng });
+    },
+  });
+  return null;
+}
+
+/** Owner map: click or drag to place the single location pin. */
+export function LocationConfirmMap({
+  start,
+  focus,
+  pin,
+  hints,
+  onPick,
+  onHintSelect,
+  onTileState,
+  disabled,
+  centerRequest = 0,
+}: {
+  start: MapView;
+  focus: (MapView & { seq: number }) | null;
+  pin: MapPoint | null;
+  hints: Array<MapPoint & { label: string; active: boolean }>;
+  onPick: (point: MapPoint) => void;
+  onHintSelect: (index: number) => void;
+  onTileState?: (state: TileState) => void;
+  disabled?: boolean;
+  centerRequest?: number;
+}) {
+  const main = useMemo(() => pinIcon('main'), []);
+  const hint = useMemo(() => pinIcon('hint'), []);
+  const hintActive = useMemo(() => pinIcon('hint-active'), []);
+  return (
+    <MapContainer
+      center={[start.latitude, start.longitude]}
+      zoom={start.zoom}
+      maxZoom={MAX_ZOOM}
+      scrollWheelZoom={false}
+      className="h-full w-full"
+      aria-label="Konum seçme haritası. Haritaya dokunarak veya işaretçiyi sürükleyerek konumu belirleyin."
+    >
+      <Tiles onState={onTileState} />
+      <SizeWatcher />
+      <FlyTo focus={focus} />
+      <ClickToPick onPick={onPick} disabled={disabled} />
+      <CenterPick request={centerRequest} onPick={onPick} />
+      {hints.map((item, index) => (
+        <Marker
+          key={`${item.latitude},${item.longitude},${index}`}
+          position={[item.latitude, item.longitude]}
+          icon={item.active ? hintActive : hint}
+          keyboard
+          title={`Aday ${index + 1}: ${item.label}`}
+          alt={`Aday ${index + 1}`}
+          eventHandlers={{ click: () => onHintSelect(index) }}
+        >
+          <Tooltip>{`Aday ${index + 1}`}</Tooltip>
+        </Marker>
+      ))}
+      {pin && (
+        <Marker
+          position={[pin.latitude, pin.longitude]}
+          icon={main}
+          draggable={!disabled}
+          keyboard
+          title="Taşınmaz konumu (sürükleyerek düzeltebilirsiniz)"
+          alt="Taşınmaz konumu"
+          zIndexOffset={1000}
+          eventHandlers={{
+            dragend: (event) => {
+              const point = (event.target as L.Marker).getLatLng();
+              onPick({ latitude: point.lat, longitude: point.lng });
+            },
+          }}
+        />
+      )}
+    </MapContainer>
+  );
+}
+
+/** Public/read-only map of a confirmed location. */
+export function LocationViewMap({
+  point,
+  label,
+  onTileState,
+}: {
+  point: MapPoint;
+  label: string;
+  onTileState?: (state: TileState) => void;
+}) {
+  const main = useMemo(() => pinIcon('main'), []);
+  return (
+    <MapContainer
+      center={[point.latitude, point.longitude]}
+      zoom={17}
+      maxZoom={MAX_ZOOM}
+      scrollWheelZoom={false}
+      className="h-full w-full"
+      aria-label={`${label} haritası`}
+    >
+      <Tiles onState={onTileState} />
+      <SizeWatcher />
+      <Marker position={[point.latitude, point.longitude]} icon={main} keyboard={false} title={label} alt={label}>
+        <Tooltip>{label}</Tooltip>
+      </Marker>
+    </MapContainer>
+  );
+}

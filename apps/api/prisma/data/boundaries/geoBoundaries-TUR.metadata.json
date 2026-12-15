@@ -1,0 +1,52 @@
+{
+  "dataset": "geoboundaries-gbOpen-TUR-20261102",
+  "provider": "geoBoundaries (William & Mary geoLab), gbOpen release",
+  "apiUrl": "https://www.geoboundaries.org/api/current/gbOpen/TUR/",
+  "retrieved": "2026-12-10",
+  "metadataChecked": "2026-12-11",
+  "crs": "WGS84 (EPSG:4326, GeoJSON default; no crs member in the files)",
+  "attribution": "Boundaries © OpenStreetMap contributors, via geoBoundaries (gbOpen) and osm-boundaries.com",
+  "files": {
+    "ADM0": {
+      "file": "geoBoundaries-TUR-ADM0.geojson",
+      "boundaryID": "TUR-ADM0-4540299",
+      "license": "Creative Commons Attribution-ShareAlike 2.0",
+      "licenseSource": "https://www.openstreetmap.org/copyright",
+      "source": "Open Street Map (https://osm-boundaries.com/)",
+      "boundaryYearRepresented": "2021",
+      "sourceDataUpdateDate": "2023-01-19",
+      "buildDate": "2026-11-02",
+      "features": 1,
+      "sha256": "c9017b914d43bcd88d9bc5c16f9cee0b4f93edfee7a0416f459754f043145631"
+    },
+    "ADM1": {
+      "file": "geoBoundaries-TUR-ADM1.geojson",
+      "boundaryID": "TUR-ADM1-25984515",
+      "license": "Creative Commons Attribution-ShareAlike 2.0",
+      "licenseSource": "https://www.openstreetmap.org/copyright",
+      "source": "Open Street Map (https://osm-boundaries.com/)",
+      "boundaryYearRepresented": "2021",
+      "sourceDataUpdateDate": "2023-08-31",
+      "buildDate": "2026-11-02",
+      "features": 81,
+      "sha256": "fd444802a27311047af24455bbe8d398fe1e9bff0da9e48c67dac2e94c08f4a1"
+    },
+    "ADM2": {
+      "file": "geoBoundaries-TUR-ADM2.geojson",
+      "boundaryID": "TUR-ADM2-54988432",
+      "license": "Open Data Commons Open Database License 1.0",
+      "licenseSource": "https://www.openstreetmap.org/copyright",
+      "source": "OpenStreetMap, OSM Boundaries (https://osm-boundaries.com)",
+      "boundaryYearRepresented": "2021",
+      "sourceDataUpdateDate": "2023-01-19",
+      "buildDate": "2026-11-02",
+      "features": 999,
+      "sha256": "d2fe872606e82566a4bd213f2a536e99dd02afe3f19cfdfc4c74de093d042688"
+    }
+  },
+  "notes": [
+    "Used only server-side for point-in-polygon checks and map framing; not redistributed as a dataset.",
+    "CC BY-SA / ODbL: attribution is required; a publicly shared derived database must keep the same licence.",
+    "OSM coastline-based polygons: coastal and island points are still checked with the controlled uncertainty rule, not a blanket buffer."
+  ]
+}

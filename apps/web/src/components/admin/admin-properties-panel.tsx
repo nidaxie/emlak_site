@@ -32,6 +32,7 @@ import {
 } from '@/components/admin/admin-property-copy';
 import { ChartPeriodPicker, periodPhrase, type ChartPreset } from '@/components/admin/chart-period';
 import { adminPalette } from '@/components/admin/palette';
+import { developerTypeLabel } from '@/components/admin/professional-labels';
 import {
   formatUtcBucket,
   formatUtcDate,
@@ -113,6 +114,7 @@ function named(person: { firstName?: string | null; lastName?: string | null } |
 function ownerName(property: AdminProperty) {
   if (property.owner) return named(property.owner);
   if (property.agent?.user) return named(property.agent.user);
+  if (property.developer?.user) return named(property.developer.user);
   return 'Ad belirtilmemiş';
 }
 
@@ -146,6 +148,8 @@ export function AdminPropertiesPanel() {
   const ownerUserId = url.get('ownerUserId') ?? '';
   const agentUserId = url.get('agentUserId') ?? '';
   const agentProfileId = url.get('agentProfileId') ?? '';
+  const developerProfileId = url.get('developerProfileId') ?? '';
+  const projectId = url.get('projectId') ?? '';
   const urlText = (key: string) => url.get(key) ?? '';
   const urlSeller = url.get('sellerType');
   const urlStatus = url.get('status');
@@ -155,7 +159,7 @@ export function AdminPropertiesPanel() {
   const [searchValue, setSearchValue] = useState(restored?.searchValue ?? urlText('search'));
   const [page, setPage] = useState(restored?.page ?? (Math.max(1, Number(url.get('page') ?? '1') || 1)));
   const [limit, setLimit] = useState(restored?.limit ?? (Number(url.get('limit')) || 20));
-  const [sellerType, setSellerType] = useState(restored?.sellerType ?? (urlSeller === 'INDIVIDUAL' || urlSeller === 'AGENT' ? urlSeller : ''));
+  const [sellerType, setSellerType] = useState(restored?.sellerType ?? (urlSeller === 'INDIVIDUAL' || urlSeller === 'AGENT' || urlSeller === 'DEVELOPER' ? urlSeller : ''));
   const [status, setStatus] = useState(restored?.status ?? (urlStatus === 'ACTIVE' || urlStatus === 'INACTIVE' || urlStatus === 'SOLD' || urlStatus === 'RENTED' || urlStatus === 'DRAFT' ? urlStatus : ''));
   const initialModeration = url.get('moderationStatus');
   const initialVisible = url.get('publiclyVisible');
@@ -214,6 +218,8 @@ export function AdminPropertiesPanel() {
     if (ownerUserId) query.set('ownerUserId', ownerUserId);
     if (agentUserId) query.set('agentUserId', agentUserId);
     if (agentProfileId) query.set('agentProfileId', agentProfileId);
+    if (developerProfileId) query.set('developerProfileId', developerProfileId);
+    if (projectId) query.set('projectId', projectId);
     const next = query.toString();
     saveAdminList('properties', next ? `?${next}` : '', {
       searchInput, searchValue, page, limit, sellerType, status, moderationStatus, publiclyVisible,
@@ -223,14 +229,14 @@ export function AdminPropertiesPanel() {
   }, [
     searchInput, searchValue, page, limit, sellerType, status, moderationStatus, publiclyVisible,
     listingType, propertyType, cityId, districtId, neighborhoodId, minPrice, maxPrice,
-    createdFrom, createdTo, deleted, advanced, ownerUserId, agentUserId, agentProfileId,
+    createdFrom, createdTo, deleted, advanced, ownerUserId, agentUserId, agentProfileId, developerProfileId, projectId,
   ]);
 
   useEffect(() => {
     const key = JSON.stringify([
       searchValue, sellerType, status, moderationStatus, publiclyVisible, listingType,
       propertyType, cityId, districtId, neighborhoodId, minPrice, maxPrice,
-      createdFrom, createdTo, deleted, ownerUserId, agentUserId, agentProfileId, limit,
+      createdFrom, createdTo, deleted, ownerUserId, agentUserId, agentProfileId, developerProfileId, projectId, limit,
     ]);
     if (pageResetKey.current === null || pageResetKey.current === key) {
       pageResetKey.current = key;
@@ -241,7 +247,7 @@ export function AdminPropertiesPanel() {
   }, [
     searchValue, sellerType, status, moderationStatus, publiclyVisible, listingType,
     propertyType, cityId, districtId, neighborhoodId, minPrice, maxPrice,
-    createdFrom, createdTo, deleted, ownerUserId, agentUserId, agentProfileId, limit,
+    createdFrom, createdTo, deleted, ownerUserId, agentUserId, agentProfileId, developerProfileId, projectId, limit,
   ]);
 
   useEffect(() => {
@@ -259,7 +265,7 @@ export function AdminPropertiesPanel() {
     sort: 'newest',
     deleted,
     ...(searchValue ? { search: searchValue } : {}),
-    ...(sellerType === 'INDIVIDUAL' || sellerType === 'AGENT' ? { sellerType } : {}),
+    ...(sellerType === 'INDIVIDUAL' || sellerType === 'AGENT' || sellerType === 'DEVELOPER' ? { sellerType } : {}),
     ...(status === 'ACTIVE' || status === 'INACTIVE' || status === 'SOLD' || status === 'RENTED' || status === 'DRAFT' ? { status } : {}),
     ...(moderationStatus === 'ALLOWED' || moderationStatus === 'BLOCKED' ? { moderationStatus } : {}),
     ...(publiclyVisible === 'true' || publiclyVisible === 'false' ? { publiclyVisible } : {}),
@@ -275,6 +281,8 @@ export function AdminPropertiesPanel() {
     ...(ownerUserId ? { ownerUserId } : {}),
     ...(agentUserId ? { agentUserId } : {}),
     ...(agentProfileId ? { agentProfileId } : {}),
+    ...(developerProfileId ? { developerProfileId } : {}),
+    ...(projectId ? { projectId } : {}),
   });
   const cards = useAdminPropertySummary({});
   const range = useMemo(() => presetRange(preset), [preset]);
@@ -323,7 +331,7 @@ export function AdminPropertiesPanel() {
   const activeCount = [
     searchValue, sellerType, status, moderationStatus, publiclyVisible, listingType,
     propertyType, cityId, minPrice.trim(), maxPrice.trim(), createdFrom, createdTo,
-    ownerUserId, agentUserId, agentProfileId, deleted === 'true' ? deleted : '',
+    ownerUserId, agentUserId, agentProfileId, developerProfileId, projectId, deleted === 'true' ? deleted : '',
   ].filter(Boolean).length;
 
   const clearFilters = () => {
@@ -391,12 +399,14 @@ export function AdminPropertiesPanel() {
             {cards.data ? ` · ${countText(cards.data.total)} silinmemiş ilan` : ''}
           </p>
         </div>
-        {(ownerUserId || agentUserId || agentProfileId) && (
+        {(ownerUserId || agentUserId || agentProfileId || developerProfileId || projectId) && (
           <p className="text-sm text-[#4B5563]" data-testid="text-admin-property-url-filter">
             Adres filtresi açık
             {ownerUserId ? ' · bireysel sahip' : ''}
             {agentUserId ? ' · emlakçı kullanıcısı' : ''}
-            {agentProfileId ? ' · emlakçı profili' : ''}.
+            {agentProfileId ? ' · emlakçı profili' : ''}
+            {developerProfileId ? ' · müteahhit / firma profili' : ''}
+            {projectId ? ' · konut projesi' : ''}.
           </p>
         )}
         <div className="surface grid min-w-0 gap-3 p-4">
@@ -406,13 +416,13 @@ export function AdminPropertiesPanel() {
             <input
               className={`${inputClass} pl-9`}
               data-testid="input-admin-property-search"
-              placeholder="İlan başlığı, ilan kimliği, ilan sahibi veya emlakçı ara..."
+              placeholder="İlan başlığı, ilan kimliği, ilan sahibi, emlakçı veya müteahhit ara..."
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
             />
           </label>
           <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Select label="İlan sahibi" value={sellerType} onChange={setSellerType} options={[['INDIVIDUAL', 'Bireysel'], ['AGENT', 'Profesyonel']]} />
+            <Select label="İlan sahibi" value={sellerType} onChange={setSellerType} options={[['INDIVIDUAL', 'Bireysel'], ['AGENT', 'Emlakçı'], ['DEVELOPER', 'Müteahhit / firma']]} />
             <Select label="İlan durumu" value={status} onChange={setStatus} options={statuses.map((item) => [item, propertyStatusLabel[item]])} />
             <Select label="Moderasyon" value={moderationStatus} onChange={setModerationStatus} options={[['ALLOWED', 'Engel yok'], ['BLOCKED', 'Yayın engellendi']]} />
             <Select label="Yayın" value={publiclyVisible} onChange={setPubliclyVisible} options={[['true', 'Yayında'], ['false', 'Yayında değil']]} />
@@ -465,7 +475,7 @@ export function AdminPropertiesPanel() {
           <EmptyState title={activeCount ? 'Eşleşen ilan yok' : 'Sistemde ilan yok'} text={activeCount ? 'Seçilen filtrelerle eşleşen ilan bulunmuyor.' : 'Silinmemiş ilan kaydı bulunmuyor.'} />
         ) : list.data && (
           <>
-            <div className="surface min-w-0 overflow-x-auto">
+            <div className="surface relative min-w-0 overflow-x-auto">
               <table className="data-table min-w-[860px]">
                 <thead>
                   <tr>
@@ -553,7 +563,7 @@ function Cards({
       <MetricCard label="Yayındaki İlan" value={countText(summary.publiclyVisible)} hint="Yayındaki ilanlar" tone={adminPalette.positive} icon={<Eye size={18} />} testId="metric-property-visible" />
       <MetricCard label="Engellenen İlan" value={countText(summary.moderation.BLOCKED)} hint="Admin yayın engeli" tone={adminPalette.danger} icon={<Ban size={18} />} testId="metric-property-blocked" />
       <MetricCard label="Bireysel İlan" value={countText(summary.sellerTypes.INDIVIDUAL)} hint="Bireysel ilanlar" tone={adminPalette.pending} icon={<UserRound size={18} />} testId="metric-property-individual" />
-      <MetricCard label="Profesyonel İlan" value={countText(summary.sellerTypes.AGENT)} hint="Emlakçı ilan adedi" tone={adminPalette.analytic} icon={<Building2 size={18} />} testId="metric-property-agent" />
+      <MetricCard label="Profesyonel İlan" value={countText(summary.sellerTypes.AGENT + summary.sellerTypes.DEVELOPER)} hint={`${countText(summary.sellerTypes.AGENT)} emlakçı · ${countText(summary.sellerTypes.DEVELOPER)} müteahhit / firma`} tone={adminPalette.analytic} icon={<Building2 size={18} />} testId="metric-property-agent" />
       <MetricCard label="Satıldı / Kiralandı" value={countText(closed)} hint={`${countText(summary.statuses.SOLD)} satıldı · ${countText(summary.statuses.RENTED)} kiralandı`} tone="#2F8F8A" icon={<CheckCircle2 size={18} />} testId="metric-property-closed" />
     </div>
   );
@@ -595,7 +605,8 @@ function Charts({
         <DonutChart
           slices={[
             { key: 'INDIVIDUAL', label: 'Bireysel', value: summary.sellerTypes.INDIVIDUAL, color: adminPalette.pending },
-            { key: 'AGENT', label: 'Profesyonel', value: summary.sellerTypes.AGENT, color: adminPalette.analytic },
+            { key: 'AGENT', label: 'Emlakçı', value: summary.sellerTypes.AGENT, color: adminPalette.analytic },
+            { key: 'DEVELOPER', label: 'Müteahhit / firma', value: summary.sellerTypes.DEVELOPER, color: adminPalette.suspended },
           ]}
           center={countText(summary.total)}
           unit="İlan"
@@ -661,7 +672,16 @@ function PropertyRow({
         </div>
       </td>
       <td>
-        {property.sellerType === 'AGENT' && property.agent ? (
+        {property.sellerType === 'DEVELOPER' && property.developer ? (
+          <div className="min-w-0">
+            <Link href={`/admin/muteahhitler/${property.developer.id}`} className="block truncate font-semibold text-primary" title={property.developer.displayName}>{property.developer.displayName}</Link>
+            <p className="text-xs text-[#4B5563]">{developerTypeLabel[property.developer.profileType]} · {ownerName(property)}</p>
+            <p className="text-xs text-[#4B5563]">{property.developer.isActive ? 'Profil aktif' : 'Profil askıda'} · {property.developer.user.isActive ? 'Hesap aktif' : 'Hesap pasif'}</p>
+            {property.project && (
+              <p className="truncate text-xs text-[#4B5563]">Proje: {property.project.deleted ? `${property.project.name ?? 'Adsız'} (silinmiş)` : <Link href={`/admin/projeler/${property.project.id}`} className="font-semibold text-primary">{property.project.name ?? 'Adsız proje'}</Link>}</p>
+            )}
+          </div>
+        ) : property.sellerType === 'AGENT' && property.agent ? (
           <div className="min-w-0">
             <Link href={`/admin/emlakcilar/${property.agent.id}`} className="block truncate font-semibold text-primary" title={property.agent.companyName}>{property.agent.companyName}</Link>
             <p className="text-xs text-[#4B5563]">Profesyonel · {ownerName(property)}</p>

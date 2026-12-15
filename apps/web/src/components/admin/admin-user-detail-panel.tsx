@@ -1,3 +1,9 @@
+import {
+  applicantTitle,
+  applicationTypeLabel,
+  developerTypeLabel,
+  roleLabel,
+} from '@/components/admin/professional-labels';
 import { useState } from 'react';
 import { Link, useRoute } from 'wouter';
 import { adminReturnHref } from '@/components/admin/admin-list-memory';
@@ -36,11 +42,7 @@ import type {
   Role,
 } from '@/types/api';
 
-const roleLabels: Record<Role, string> = {
-  USER: 'Bireysel Kullanıcı',
-  AGENT: 'Emlak Danışmanı',
-  ADMIN: 'Yönetici',
-};
+const roleLabels: Record<Role, string> = roleLabel;
 
 const applicationLabels: Record<ApplicationStatus, string> = {
   DRAFT: 'Taslak',
@@ -312,9 +314,33 @@ function ListingGroup({
   );
 }
 
+function DeveloperProfileSection({ user }: { user: AdminUserDetail }) {
+  const profile = user.developerProfile;
+
+  if (!profile) {
+    return null;
+  }
+
+  return (
+    <section className="surface flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between" data-testid="section-user-developer-profile">
+      <div className="flex min-w-0 items-center gap-4">
+        <InitialsAvatar initials={profile.displayName.trim().slice(0, 1).toLocaleUpperCase('tr-TR') || 'M'} tone={adminPalette.pending} />
+        <div className="min-w-0">
+          <h3 className="font-display text-xl font-bold">Bağlı {developerTypeLabel[profile.profileType].toLocaleLowerCase('tr-TR')} profili</h3>
+          <p className="mt-1 truncate font-semibold">{profile.displayName}</p>
+          <p className="mt-2 text-sm">Hesap: {user.isActive ? 'Aktif' : 'Pasif'} · Profil: {profile.isActive ? 'Aktif' : 'Askıya Alındı'}</p>
+        </div>
+      </div>
+      <Link href={`/admin/muteahhitler/${profile.id}`} className="inline-flex h-11 items-center justify-center rounded-xl border border-border px-4 text-sm font-bold">
+        Profili İncele
+      </Link>
+    </section>
+  );
+}
+
 function ProfileSection({ user }: { user: AdminUserDetail }) {
   if (!user.agentProfile) {
-    return null;
+    return <DeveloperProfileSection user={user} />;
   }
 
   const profile = user.agentProfile;
@@ -359,7 +385,7 @@ function ApplicationsSection({ user }: { user: AdminUserDetail }) {
         {user.applications.items.map((item) => (
           <li key={item.id} className="rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Link href={`/admin/basvurular/${item.id}`} className="font-semibold text-primary">{item.companyName}</Link>
+              <Link href={`/admin/basvurular/${item.id}`} className="font-semibold text-primary">{applicantTitle(item)} <span className="text-xs font-normal text-[#4B5563]">· {applicationTypeLabel[item.applicationType]}</span></Link>
               <span className="rounded-full px-2.5 py-1 text-xs font-semibold" style={{ color: applicationTone[item.status], background: '#f4f3ed' }}>
                 {applicationLabels[item.status]}
               </span>

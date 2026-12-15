@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   HttpCode,
@@ -30,7 +31,9 @@ const documentUpload = FileInterceptor('file', {
   limits: { fileSize: 10 * 1024 * 1024 },
 });
 
-@Controller('agent-applications')
+// professional-applications is the shared name for AGENT, CONTRACTOR and
+// CONSTRUCTION_COMPANY applications; agent-applications stays as an alias.
+@Controller(['agent-applications', 'professional-applications'])
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AgentApplicationsController {
   constructor(
@@ -58,6 +61,12 @@ export class AgentApplicationsController {
     @Body() dto: UpdateAgentApplicationDto,
   ) {
     return this.applications.updateMine(user.id, dto);
+  }
+
+  @Delete('me')
+  @Roles(Role.USER)
+  cancel(@CurrentUser() user: AuthUser) {
+    return this.applications.cancelDraft(user.id);
   }
 
   @Post('me/submit')

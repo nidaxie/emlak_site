@@ -11,10 +11,15 @@ export const adminPalette = {
   ink: '#1F2933',
 } as const;
 
-export const roleColor: Record<'USER' | 'AGENT' | 'ADMIN', string> = {
+export const roleColor: Record<
+  'USER' | 'AGENT' | 'ADMIN' | 'CONTRACTOR' | 'CONSTRUCTION_COMPANY',
+  string
+> = {
   USER: adminPalette.info,
   AGENT: adminPalette.positive,
   ADMIN: adminPalette.analytic,
+  CONTRACTOR: adminPalette.pending,
+  CONSTRUCTION_COMPANY: adminPalette.suspended,
 };
 
 export const listingStatusColor = {

@@ -103,7 +103,7 @@ describe('audit query', () => {
     expect(where.AND).toEqual([
       { entityType: 'USER', entityId: propertyId },
       { action: AuditAction.USER_DEACTIVATED },
-      { entityType: { in: ['PROPERTY', 'PROPERTY_IMAGE'] } },
+      { entityType: { in: ['PROPERTY', 'PROPERTY_IMAGE', 'PROJECT'] } },
       { actorUserId: propertyId },
       { metadata: { path: ['reason'], string_contains: 'engel' } },
       {
@@ -160,6 +160,8 @@ describe('audit query', () => {
     expect(moduleOf('AGENT_APPLICATION_DOCUMENT')).toBe('AGENT');
     expect(moduleOf('PROPERTY')).toBe('PROPERTY');
     expect(moduleOf('PROPERTY_IMAGE')).toBe('PROPERTY');
+    expect(moduleOf('DEVELOPER_PROFILE')).toBe('AGENT');
+    expect(moduleOf('PROJECT')).toBe('PROPERTY');
     expect(moduleOf('UNKNOWN')).toBe('other');
     expect(nameSearchPairs('Mehmet Ali Yilmaz')).toEqual([
       { firstName: 'Mehmet', lastName: 'Ali Yilmaz' },

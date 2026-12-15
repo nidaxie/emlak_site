@@ -21,11 +21,16 @@ import {
   assertProfessionalAgent,
   lockActiveAgent,
 } from '../agents/active-agent';
+import {
+  assertOwnedDeveloperProperty,
+  lockActiveDeveloper,
+  readDeveloperProfileId,
+} from '../developers/active-developer';
 import { publicFileUrl } from '../storage/public-file-url';
 import { StorageService } from '../storage/storage.service';
 
 type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
-type OwnerKind = 'agent' | 'individual';
+type OwnerKind = 'agent' | 'individual' | 'developer';
 
 const imageLimit = 20;
 
@@ -59,6 +64,33 @@ export class PropertyImagesService {
       'individual',
       clientImageId,
     );
+  }
+
+  uploadForDeveloper(
+    userId: string,
+    propertyId: string,
+    file: { buffer: Buffer; originalname?: string } | undefined,
+    clientImageId?: string,
+  ) {
+    return this.uploadOwned(
+      userId,
+      propertyId,
+      file,
+      'developer',
+      clientImageId,
+    );
+  }
+
+  makeCoverForDeveloper(userId: string, propertyId: string, imageId: string) {
+    return this.makeCoverOwned(userId, propertyId, imageId, 'developer');
+  }
+
+  reorderForDeveloper(userId: string, propertyId: string, imageIds: string[]) {
+    return this.reorderOwned(userId, propertyId, imageIds, 'developer');
+  }
+
+  removeForDeveloper(userId: string, propertyId: string, imageId: string) {
+    return this.removeOwned(userId, propertyId, imageId, 'developer');
   }
 
   makeCover(userId: string, propertyId: string, imageId: string) {
@@ -405,6 +437,15 @@ export class PropertyImagesService {
       return;
     }
 
+    if (kind === 'developer') {
+      const profileId = await lockActiveDeveloper(tx, userId);
+      assertOwnedDeveloperProperty(
+        await this.lockProperty(tx, propertyId),
+        profileId,
+      );
+      return;
+    }
+
     await this.lockUser(tx, userId);
     this.assertProperty(await this.lockProperty(tx, propertyId), {
       kind,
@@ -442,6 +483,34 @@ export class PropertyImagesService {
           id: propertyId,
           sellerType: PropertySellerType.AGENT,
           agentProfileId: profileId,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+
+      if (!property) {
+        throw new NotFoundException('Property not found');
+      }
+
+      return;
+    }
+
+    if (kind === 'developer') {
+      const profileId = await readDeveloperProfileId(this.prisma, userId);
+      const profile = await this.prisma.developerProfile.findUnique({
+        where: { id: profileId },
+        select: { isActive: true },
+      });
+
+      if (!profile?.isActive) {
+        throw new ForbiddenException('Developer profile is inactive');
+      }
+
+      const property = await this.prisma.property.findFirst({
+        where: {
+          id: propertyId,
+          sellerType: PropertySellerType.DEVELOPER,
+          developerProfileId: profileId,
           deletedAt: null,
         },
         select: { id: true },
@@ -509,6 +578,7 @@ export class PropertyImagesService {
         sellerType: string;
         agentProfileId: string | null;
         ownerUserId: string | null;
+        developerProfileId: string | null;
         deletedAt: Date | null;
       }>
     >`
@@ -516,6 +586,7 @@ export class PropertyImagesService {
              "sellerType"::text AS "sellerType",
              "agentProfileId",
              "ownerUserId",
+             "developerProfileId",
              "deletedAt"
       FROM properties
       WHERE id = ${propertyId}::uuid

@@ -24,9 +24,7 @@ export class HazardsController {
   ) {}
 
   @Get('properties/:propertyId')
-  getPropertyHazards(
-    @Param('propertyId', ParseUUIDPipe) propertyId: string,
-  ) {
+  getPropertyHazards(@Param('propertyId', ParseUUIDPipe) propertyId: string) {
     return this.hazardsService.getPropertyHazards(propertyId);
   }
 

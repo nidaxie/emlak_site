@@ -12,8 +12,9 @@ const agentTypes = [
   'AGENT_PROFILE',
   'AGENT_APPLICATION',
   'AGENT_APPLICATION_DOCUMENT',
+  'DEVELOPER_PROFILE',
 ] as const;
-const propertyTypes = ['PROPERTY', 'PROPERTY_IMAGE'] as const;
+const propertyTypes = ['PROPERTY', 'PROPERTY_IMAGE', 'PROJECT'] as const;
 
 const blockedKeyParts = [
   'password',
@@ -24,6 +25,7 @@ const blockedKeyParts = [
   'storagekey',
   'hash',
   'path',
+  'taxnumber',
 ];
 
 const uuidPattern =

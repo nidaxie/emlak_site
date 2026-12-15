@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Put,
   Post,
   Query,
   StreamableFile,
@@ -28,12 +29,14 @@ import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
 import {
   ListAgentPropertiesQueryDto,
   ListPublicPropertiesQueryDto,
+  PropertyMapQueryDto,
 } from './dto/list-properties-query.dto';
 import { PropertySummaryQueryDto } from './dto/property-summary-query.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
 import { OrderPropertyImagesDto } from './dto/order-property-images.dto';
 import { UpdatePropertyStatusDto } from './dto/update-property-status.dto';
 import { contentDisposition } from '../storage/file-policy';
+import { UpdateLocationDto } from '../geocoding/dto/location.dto';
 import { PropertiesService } from './properties.service';
 import { PropertyImagesService } from './property-images.service';
 
@@ -171,6 +174,19 @@ export class PropertiesController {
     return this.images.removeMine(user.id, id, imageId);
   }
 
+  // Confirms the listing location: a candidate from POST /geocoding/search
+  // or a manual pin, optionally together with an address change.
+  @Put(':id/location')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.AGENT)
+  updateLocation(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateLocationDto,
+  ) {
+    return this.properties.updateLocation(user, id, dto);
+  }
+
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.AGENT)
@@ -199,6 +215,12 @@ export class PropertiesController {
     @Query() query: ListPublicPropertiesQueryDto,
   ) {
     return this.properties.listPublic(query, { userId: user?.id });
+  }
+
+  // PAKET 3 public map search; declared before ':id'.
+  @Get('map')
+  map(@Query() query: PropertyMapQueryDto) {
+    return this.properties.mapPublic(query);
   }
 
   @Get(':id')

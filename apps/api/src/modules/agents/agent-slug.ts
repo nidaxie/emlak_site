@@ -16,7 +16,10 @@ const turkishMap: Record<string, string> = {
 
 const reservedSlugs = new Set(['me']);
 
-export function slugifyCompanyName(companyName: string): string {
+export function slugifyCompanyName(
+  companyName: string,
+  fallback = 'emlakci',
+): string {
   const mapped = Array.from(companyName.trim())
     .map((char) => turkishMap[char] ?? char)
     .join('')
@@ -28,7 +31,7 @@ export function slugifyCompanyName(companyName: string): string {
     .slice(0, 60)
     .replace(/-+$/g, '');
 
-  const base = slug.length > 0 ? slug : 'emlakci';
+  const base = slug.length > 0 ? slug : fallback;
 
   return reservedSlugs.has(base) ? `${base}-1` : base;
 }
@@ -50,8 +53,9 @@ export function nextSlug(base: string, taken: Set<string>): string {
 export async function allocateAgentSlug(
   companyName: string,
   findTaken: (base: string) => Promise<string[]>,
+  fallback?: string,
 ): Promise<string> {
-  const base = slugifyCompanyName(companyName);
+  const base = slugifyCompanyName(companyName, fallback);
   const taken = new Set(await findTaken(base));
 
   return nextSlug(base, taken);

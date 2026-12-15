@@ -36,10 +36,7 @@ import {
   publicFileUrl,
 } from '../storage/public-file-url';
 import { StorageService } from '../storage/storage.service';
-import {
-  parseCreatedBound,
-  registrationPoints,
-} from '../users/admin-user-query';
+import { createdSeries } from './created-series';
 import { AgentSummaryQueryDto } from './dto/agent-summary-query.dto';
 import { ListAgentsQueryDto } from './dto/list-agents-query.dto';
 import { ListPublicAgentsQueryDto } from './dto/list-public-agents-query.dto';
@@ -642,7 +639,7 @@ export class AgentsService {
       this.profileMatrix(),
       this.professionalPortfolio(),
       this.cityDistribution(),
-      this.createdSeries(query),
+      createdSeries(this.prisma, 'agent_profiles', query),
     ]);
 
     return {
@@ -934,60 +931,6 @@ export class AgentsService {
     return presentCityDistribution(
       rows.map((row) => ({ city: row.city, count: row._count._all })),
     );
-  }
-
-  private async createdSeries(query: AgentSummaryQueryDto) {
-    if (!query.createdFrom && !query.createdTo && !query.bucket) {
-      return null;
-    }
-
-    if (!query.createdFrom || !query.createdTo || !query.bucket) {
-      throw new BadRequestException(
-        'createdFrom, createdTo, and bucket are required together',
-      );
-    }
-
-    const from = parseCreatedBound(query.createdFrom, 'start');
-    const to = parseCreatedBound(query.createdTo, 'end');
-
-    if (!from || !to) {
-      throw new BadRequestException('Invalid date');
-    }
-
-    if (from.getTime() > to.getTime()) {
-      throw new BadRequestException('createdFrom must not be after createdTo');
-    }
-
-    const rows = await this.prisma.$queryRaw<
-      Array<{ bucket: string; count: number }>
-    >`
-      SELECT to_char(
-               date_trunc(${query.bucket}::text, "createdAt"),
-               'YYYY-MM-DD"T"HH24:MI:SS"Z"'
-             ) AS bucket,
-             COUNT(*)::int AS count
-      FROM agent_profiles
-      WHERE "createdAt" >= ${from} AND "createdAt" <= ${to}
-      GROUP BY 1
-      ORDER BY 1
-    `;
-    const points = registrationPoints(from, to, query.bucket, rows);
-
-    if (!points) {
-      throw new BadRequestException(
-        query.bucket === 'day'
-          ? 'Day range cannot exceed 366 days'
-          : 'Month range cannot exceed 36 months',
-      );
-    }
-
-    return {
-      from: from.toISOString(),
-      to: to.toISOString(),
-      bucket: query.bucket,
-      total: points.reduce((sum, point) => sum + point.count, 0),
-      points,
-    };
   }
 
   private async publicStatistics(profileId: string) {

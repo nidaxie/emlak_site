@@ -10,6 +10,12 @@ import { PrismaService } from '../src/database/prisma/prisma.service';
 import { ApplicationStatus, Role } from '../src/generated/prisma/enums';
 import { AuditService } from '../src/modules/audit/audit.service';
 import { StorageService } from '../src/modules/storage/storage.service';
+import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import {
+  confirmTestLocation,
+  TEST_PARCEL_ADDRESS,
+  TEST_STRUCTURED_ADDRESS,
+} from './strict-location';
 
 const password = 'password123';
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
@@ -237,20 +243,28 @@ describe('Admin agents (e2e)', () => {
   async function ensurePlace(cityName: string) {
     const city = await prisma.city.upsert({
       where: { name: cityName },
-      update: {},
-      create: { name: cityName },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: { name: cityName, sourceId: TEST_CATALOG_SOURCE_ID },
     });
     const district = await prisma.district.upsert({
       where: { cityId_name: { cityId: city.id, name: 'Faz341Ilce' } },
-      update: {},
-      create: { cityId: city.id, name: 'Faz341Ilce' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        cityId: city.id,
+        name: 'Faz341Ilce',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const neighborhood = await prisma.neighborhood.upsert({
       where: {
         districtId_name: { districtId: district.id, name: 'Faz341Mahalle' },
       },
-      update: {},
-      create: { districtId: district.id, name: 'Faz341Mahalle' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        districtId: district.id,
+        name: 'Faz341Mahalle',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
 
     return {
@@ -278,11 +292,10 @@ describe('Admin agents (e2e)', () => {
       floor: 2,
       totalFloors: 5,
       heatingType: 'COMBI',
-      address: 'Test adresi',
-      latitude: '37.870000',
-      longitude: '32.490000',
+      ...TEST_STRUCTURED_ADDRESS,
       ...place,
       ...extra,
+      ...(extra.propertyType === 'LAND' ? TEST_PARCEL_ADDRESS : {}),
     };
   }
 
@@ -643,6 +656,14 @@ describe('Admin agents (e2e)', () => {
         filename: 'cover.jpg',
         contentType: 'image/jpeg',
       });
+    await confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/user-properties',
+      individualId,
+      owner.token,
+      { point: { latitude: 37.87, longitude: 32.49 } },
+    );
     const individualPublished = await http()
       .post(`/api/v1/user-properties/${individualId}/publish`)
       .set(authOf(owner.token));
@@ -689,6 +710,14 @@ describe('Admin agents (e2e)', () => {
       });
     const coverUrl = text(responseData(cover).url);
     fileIds.push(coverUrl.split('/').pop() ?? '');
+    await confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/properties',
+      activeId,
+      owner.token,
+      { point: { latitude: 37.87, longitude: 32.49 } },
+    );
     const activePublished = await http()
       .post(`/api/v1/properties/${activeId}/publish`)
       .set(authOf(owner.token));
@@ -701,6 +730,14 @@ describe('Admin agents (e2e)', () => {
           filename: 'cover.jpg',
           contentType: 'image/jpeg',
         });
+      await confirmTestLocation(
+        app.getHttpServer(),
+        prisma,
+        '/api/v1/properties',
+        listingId,
+        owner.token,
+        { point: { latitude: 37.87, longitude: 32.49 } },
+      );
       const published = await http()
         .post(`/api/v1/properties/${listingId}/publish`)
         .set(authOf(owner.token));

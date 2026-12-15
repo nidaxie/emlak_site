@@ -25,8 +25,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    const { message, error } = multer
-      ? { message: multer.message, error: multer.error }
+    const { message, error, code } = multer
+      ? { message: multer.message, error: multer.error, code: undefined }
       : this.readException(exception, status);
 
     if (status >= 500) {
@@ -40,6 +40,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: status,
       message,
       error,
+      // Stable application error code (e.g. GEOCODING_UNAVAILABLE), only
+      // when the exception carries one. Additive to the existing contract.
+      ...(code ? { code } : {}),
       timestamp: new Date().toISOString(),
       path: requestPath(request),
     });
@@ -50,6 +53,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return {
         message: 'Internal server error',
         error: 'Internal Server Error',
+        code: undefined,
       };
     }
 
@@ -59,14 +63,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return {
         message: body,
         error: exception.name.replace(/Exception$/, '') || HttpStatus[status],
+        code: undefined,
       };
     }
 
-    const record = body as { message?: string | string[]; error?: string };
+    const record = body as {
+      message?: string | string[];
+      error?: string;
+      code?: unknown;
+    };
 
     return {
       message: record.message ?? exception.message,
       error: record.error ?? HttpStatus[status] ?? 'Error',
+      code: typeof record.code === 'string' ? record.code : undefined,
     };
   }
 }

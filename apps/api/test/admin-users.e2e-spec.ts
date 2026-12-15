@@ -8,6 +8,11 @@ import { configureApp } from '../src/app.setup';
 import { PrismaService } from '../src/database/prisma/prisma.service';
 import { PropertyStatus, Role } from '../src/generated/prisma/enums';
 import { AuditService } from '../src/modules/audit/audit.service';
+import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
+import {
+  confirmTestLocation,
+  TEST_STRUCTURED_ADDRESS,
+} from './strict-location';
 
 const password = 'password123';
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
@@ -168,18 +173,26 @@ describe('Admin users (e2e)', () => {
   async function ensurePlace(cityName: string) {
     const city = await prisma.city.upsert({
       where: { name: cityName },
-      update: {},
-      create: { name: cityName },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: { name: cityName, sourceId: TEST_CATALOG_SOURCE_ID },
     });
     const district = await prisma.district.upsert({
       where: { cityId_name: { cityId: city.id, name: 'Selcuklu' } },
-      update: {},
-      create: { cityId: city.id, name: 'Selcuklu' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        cityId: city.id,
+        name: 'Selcuklu',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
     const neighborhood = await prisma.neighborhood.upsert({
       where: { districtId_name: { districtId: district.id, name: 'Yazir' } },
-      update: {},
-      create: { districtId: district.id, name: 'Yazir' },
+      update: { sourceId: TEST_CATALOG_SOURCE_ID },
+      create: {
+        districtId: district.id,
+        name: 'Yazir',
+        sourceId: TEST_CATALOG_SOURCE_ID,
+      },
     });
 
     return {
@@ -208,9 +221,7 @@ describe('Admin users (e2e)', () => {
       floor: 2,
       totalFloors: 5,
       heatingType: 'COMBI',
-      address: 'Test adresi',
-      latitude: '37.870000',
-      longitude: '32.490000',
+      ...TEST_STRUCTURED_ADDRESS,
       ...place,
     };
   }
@@ -236,6 +247,14 @@ describe('Admin users (e2e)', () => {
 
     if (image.status !== 201) return image;
 
+    await confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/user-properties',
+      id,
+      token,
+      { point: { latitude: 37.87, longitude: 32.49 } },
+    );
     const published = await http()
       .post(`/api/v1/user-properties/${id}/publish`)
       .set('Authorization', `Bearer ${token}`);
@@ -423,6 +442,14 @@ describe('Admin users (e2e)', () => {
         filename: 'cover.jpg',
         contentType: 'image/jpeg',
       });
+    await confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/properties',
+      agentListingId,
+      agentAccount.token,
+      { point: { latitude: 37.87, longitude: 32.49 } },
+    );
     const agentPublished = await http()
       .post(`/api/v1/properties/${agentListingId}/publish`)
       .set('Authorization', `Bearer ${agentAccount.token}`);
@@ -1088,6 +1115,14 @@ describe('Admin users (e2e)', () => {
         filename: 'cover.jpg',
         contentType: 'image/jpeg',
       });
+    await confirmTestLocation(
+      app.getHttpServer(),
+      prisma,
+      '/api/v1/properties',
+      agentPropertyId,
+      agent.token,
+      { point: { latitude: 37.87, longitude: 32.49 } },
+    );
     const agentPublished = await http()
       .post(`/api/v1/properties/${agentPropertyId}/publish`)
       .set('Authorization', `Bearer ${agent.token}`);

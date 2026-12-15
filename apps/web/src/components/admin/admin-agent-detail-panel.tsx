@@ -1,3 +1,4 @@
+import { roleLabel } from '@/components/admin/professional-labels';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useRoute } from 'wouter';
 import { adminReturnHref } from '@/components/admin/admin-list-memory';
@@ -37,11 +38,7 @@ const propertyTypeLabels: Record<PropertyType, string> = {
   WORKPLACE: 'İş yeri',
 };
 
-const roleLabels = {
-  USER: 'Bireysel kullanıcı',
-  AGENT: 'Emlak danışmanı',
-  ADMIN: 'Yönetici',
-} as const;
+const roleLabels = roleLabel;
 
 function countText(value: number) {
   return numberFormat.format(value);

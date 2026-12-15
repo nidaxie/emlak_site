@@ -5,6 +5,12 @@ import {
   ListingType,
   PropertyType,
 } from '../../generated/prisma/enums';
+import { MAX_STANDARD_ADDRESS_LENGTH } from '../address/address-format';
+import { locationPublishMode } from '../geocoding/geocoding.config';
+import {
+  StoredAddress,
+  structuredPublishProblems,
+} from '../address/structured-address';
 import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
 import {
   assertAreaPair,
@@ -84,11 +90,20 @@ export type PublishRow = {
   districtId: string | null;
   neighborhoodId: string | null;
   address: string | null;
+  // Structured address (FAZ 5.2A). Absent/NULL addressKind = legacy address.
+  inSite?: boolean;
+  structured?: StoredAddress;
+};
+
+export type PublishContext = {
+  // Block count of the linked project, for the multi-block site rule.
+  projectBlockCount?: number | null;
 };
 
 export function publicationProblems(
   row: PublishRow,
   images: Array<{ isCover: boolean }>,
+  context: PublishContext = {},
 ) {
   const problems: string[] = [];
   const title = row.title?.trim() ?? '';
@@ -135,8 +150,35 @@ export function publicationProblems(
     problems.push('Location is required');
   }
 
-  if (address.length < 5 || address.length > 300) {
-    problems.push('Address must be between 5 and 300 characters');
+  const structured = row.structured?.addressKind ? row.structured : null;
+
+  if (structured) {
+    // `address` is generated; the location itself was checked against the
+    // catalog by the caller.
+    for (const problem of structuredPublishProblems(structured, {
+      target: 'property',
+      propertyType: row.propertyType,
+      inSite: row.inSite ?? false,
+      hasLocation: !!(row.cityId && row.districtId && row.neighborhoodId),
+      cityCode: null,
+      projectBlockCount: context.projectBlockCount ?? null,
+    })) {
+      if (problem.field !== 'location') problems.push(problem.message);
+    }
+    if (
+      address.length < 5 ||
+      address.length > MAX_STANDARD_ADDRESS_LENGTH ||
+      !structured.addressFingerprint
+    ) {
+      problems.push('Structured address is incomplete');
+    }
+  } else {
+    if (address.length < 5 || address.length > 300) {
+      problems.push('Address must be between 5 and 300 characters');
+    }
+    if (locationPublishMode() === 'strict') {
+      problems.push('Structured address is required');
+    }
   }
 
   if (images.length < 1) {
@@ -153,8 +195,9 @@ export function publicationProblems(
 export function assertPublishable(
   row: PublishRow,
   images: Array<{ isCover: boolean }>,
+  context: PublishContext = {},
 ) {
-  const problems = publicationProblems(row, images);
+  const problems = publicationProblems(row, images, context);
 
   if (problems.length > 0) {
     throw new BadRequestException(problems[0]);

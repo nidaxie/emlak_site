@@ -1,0 +1,2 @@
+export const GEOCODING_PROVIDER = Symbol('GEOCODING_PROVIDER');
+export const GEOCODING_CONFIG = Symbol('GEOCODING_CONFIG');

@@ -1,4 +1,5 @@
-import { IsIn, IsOptional, ValidateBy } from 'class-validator';
+import { IsEnum, IsIn, IsOptional, ValidateBy } from 'class-validator';
+import { ProfessionalApplicationType } from '../../../generated/prisma/enums';
 import { parseCreatedBound } from '../../users/admin-user-query';
 
 function IsAdminDateBound(edge: 'start' | 'end') {
@@ -24,4 +25,8 @@ export class AgentApplicationSummaryQueryDto {
   @IsOptional()
   @IsIn(['day', 'month'])
   bucket?: 'day' | 'month';
+
+  @IsOptional()
+  @IsEnum(ProfessionalApplicationType)
+  applicationType?: ProfessionalApplicationType;
 }

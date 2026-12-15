@@ -1,3 +1,4 @@
+import { roleLabel } from '@/components/admin/professional-labels';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 import { markAdminDetail, saveAdminList, takeAdminListState } from '@/components/admin/admin-list-memory';
@@ -26,11 +27,8 @@ import { useAdminUsers, useAdminUserSummary } from '@/hooks/use-api';
 import { ApiRequestError } from '@/lib/api-client';
 import type { AdminUserListItem, AdminUserSummary, Role } from '@/types/api';
 
-const roleLabels: Record<Role, string> = {
-  USER: 'Bireysel Kullanıcı',
-  AGENT: 'Emlak Danışmanı',
-  ADMIN: 'Yönetici',
-};
+const roleLabels: Record<Role, string> = roleLabel;
+const allRoles = Object.keys(roleLabel) as Role[];
 
 function showError(error: unknown) {
   if (error instanceof TypeError) {
@@ -46,10 +44,10 @@ function showError(error: unknown) {
 
 function populationIssues(summary: AdminUserSummary) {
   const issues: string[] = [];
-  const roleTotal =
-    summary.roles.USER.total +
-    summary.roles.AGENT.total +
-    summary.roles.ADMIN.total;
+  const roleTotal = allRoles.reduce(
+    (total, role) => total + summary.roles[role].total,
+    0,
+  );
 
   if (summary.total !== summary.active + summary.inactive) {
     issues.push('Toplam, aktif ve pasif sayılarıyla örtüşmüyor.');
@@ -59,7 +57,7 @@ function populationIssues(summary: AdminUserSummary) {
     issues.push('Rol toplamları genel toplamla örtüşmüyor.');
   }
 
-  for (const role of ['USER', 'AGENT', 'ADMIN'] as const) {
+  for (const role of allRoles) {
     const row = summary.roles[role];
 
     if (row.total !== row.active + row.inactive) {
@@ -81,7 +79,7 @@ type UserListMemory = {
 };
 
 function readRole(value: string | null): '' | Role {
-  return value === 'USER' || value === 'AGENT' || value === 'ADMIN' ? value : '';
+  return value === 'USER' || value === 'AGENT' || value === 'ADMIN' || value === 'CONTRACTOR' || value === 'CONSTRUCTION_COMPANY' ? value : '';
 }
 
 export function AdminUsersPanel() {
@@ -223,6 +221,8 @@ export function AdminUsersPanel() {
               <option value="">Tüm roller</option>
               <option value="USER">Bireysel kullanıcı</option>
               <option value="AGENT">Emlak danışmanı</option>
+              <option value="CONTRACTOR">Müteahhit</option>
+              <option value="CONSTRUCTION_COMPANY">İnşaat firması</option>
               <option value="ADMIN">Yönetici</option>
             </select>
           </label>
@@ -376,11 +376,14 @@ function RegistrationCard({
 
 function RoleSection({ query }: { query: ReturnType<typeof useAdminUserSummary> }) {
   const audience = query.data
-    ? query.data.roles.USER.total + query.data.roles.AGENT.total
+    ? query.data.roles.USER.total +
+      query.data.roles.AGENT.total +
+      query.data.roles.CONTRACTOR.total +
+      query.data.roles.CONSTRUCTION_COMPANY.total
     : 0;
 
   return (
-    <ChartFrame title="Rol dağılımı" description="Bireysel kullanıcı ve emlak danışmanı hesapları." testId="chart-role-distribution">
+    <ChartFrame title="Rol dağılımı" description="Bireysel kullanıcı, emlak danışmanı, müteahhit ve inşaat firması hesapları." testId="chart-role-distribution">
       {query.isLoading && !query.data ? <div className="skeleton h-48" /> : query.error && !query.data ? (
         <ChartMessage title="Grafik verisi bulunamadı" text="Rol dağılımı yüklenemedi." action={<button type="button" onClick={() => { void query.refetch(); }} className="mt-3 text-sm font-bold text-primary">Yeniden dene</button>} />
       ) : query.data ? (
@@ -389,6 +392,8 @@ function RoleSection({ query }: { query: ReturnType<typeof useAdminUserSummary> 
           slices={[
             { key: 'USER', label: roleLabels.USER, value: query.data.roles.USER.total, color: roleColor.USER },
             { key: 'AGENT', label: roleLabels.AGENT, value: query.data.roles.AGENT.total, color: roleColor.AGENT },
+            { key: 'CONTRACTOR', label: roleLabels.CONTRACTOR, value: query.data.roles.CONTRACTOR.total, color: roleColor.CONTRACTOR },
+            { key: 'CONSTRUCTION_COMPANY', label: roleLabels.CONSTRUCTION_COMPANY, value: query.data.roles.CONSTRUCTION_COMPANY.total, color: roleColor.CONSTRUCTION_COMPANY },
           ]}
         />
       ) : null}
@@ -487,6 +492,9 @@ function UserTable({ items }: { items: AdminUserListItem[] }) {
                 </span>
                 {user.role === 'AGENT' && user.agentProfile && (
                   <small className="mt-1 block">Emlakçı profili: {user.agentProfile.isActive ? 'Aktif' : 'Askıya Alındı'}</small>
+                )}
+                {user.developerProfile && (
+                  <small className="mt-1 block">Firma profili: {user.developerProfile.isActive ? 'Aktif' : 'Askıya Alındı'}</small>
                 )}
               </td>
               <td>{user.individualListingCount}</td>

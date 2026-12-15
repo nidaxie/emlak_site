@@ -14,6 +14,7 @@ Auth sütunu:
 | Method | Path      | Auth | Role | Request | Response         | Purpose                    |
 | ------ | --------- | ---- | ---- | ------- | ---------------- | -------------------------- |
 | GET    | `/health` | Yok  | —    | —       | `HealthResponse` | API, PostgreSQL ve PostGIS |
+| GET    | `/health/ready` | Yok | — | — | `ReadinessReport` | Hazır olma: veritabanı, PostGIS ve konum sınır verisi (Paket 4) |
 
 ## Auth
 
@@ -46,6 +47,8 @@ Auth sütunu:
 | GET    | `/locations/cities`                              | Yok  | —    | —       | `City[]`         | İller      |
 | GET    | `/locations/cities/:cityId/districts`            | Yok  | —    | —       | `District[]`     | İlçeler    |
 | GET    | `/locations/districts/:districtId/neighborhoods` | Yok  | —    | —       | `Neighborhood[]` | Mahalleler |
+
+FAZ 5.2A: Uçlar yalnız güvenilir katalogdaki kayıtları döner (`sourceId` dolu; iller ayrıca `01`–`81` plaka kodlu). Katalog dışı bir il veya ilçe için alt liste `404` döner. `Neighborhood` yanıtına additive olarak `settlementType` (`NEIGHBORHOOD` / `VILLAGE`), `postalCode` (5 haneli string veya `null`) ve `postalCodeStatus` (`OFFICIAL` / `ESTIMATED` / `DERIVED` veya `null`) eklendi. İlan ve proje yazma uçları katalog dışı veya hiyerarşisi uyuşmayan `cityId` / `districtId` / `neighborhoodId` için `400 Invalid location` döner.
 
 ## Agent Applications
 
@@ -96,7 +99,7 @@ Auth sütunu:
 | PATCH  | `/properties/:id/images/:imageId/cover` | Bearer    | `AGENT` | —                             | `PropertyCoverResponse`             | Kapak                   |
 | DELETE | `/properties/:id/images/:imageId`       | Bearer    | `AGENT` | —                             | `DeletedPropertyImageResponse`      | Fotoğraf siler          |
 | GET    | `/properties`                           | Opsiyonel | —       | `PublicPropertyListQuery`     | `PaginatedResponse<PropertyCard>`   | Public liste            |
-| GET    | `/properties/:id`                       | Opsiyonel | —       | —                             | `PropertyDetail`                    | Public detay            |
+| GET    | `/properties/:id`                       | Opsiyonel | —       | —                             | `PropertyDetail`                    | Public detay. Müteahhit/firma ilanında `project` yalnız bağlı proje yayında ise dolu, değilse `null` (proje engeli ilanı gizlemez) |
 
 ## User Properties
 
@@ -175,3 +178,245 @@ Auth sütunu:
 | GET    | `/admin/audit-logs` | Bearer | `ADMIN` | `AuditLogListQuery` | `PaginatedResponse<AdminAuditEntry>` | Salt okunur liste |
 | GET    | `/admin/audit-logs/summary` | Bearer | `ADMIN` | `AuditSummaryQuery` | `AuditSummary` | Kartlar ve işlem yoğunluğu |
 | GET    | `/admin/audit-logs/:id` | Bearer | `ADMIN` | UUID | `AdminAuditEntry` | Salt okunur detay |
+
+## FAZ 4B.1: Profesyonel başvurular
+
+Mevcut `/agent-applications` ve `/admin/agent-applications` yolları aynen çalışır. Aynı controller `/professional-applications` ve `/admin/professional-applications` takma adlarıyla da yanıt verir. `applicationType` gönderilmezse `AGENT` kabul edilir.
+
+| Method | Path | Auth | Role | Request | Response | Purpose |
+| ------ | ---- | ---- | ---- | ------- | -------- | ------- |
+| POST | `/professional-applications` | Bearer | `USER` | `CreateAgentApplicationRequest` (`applicationType`, `contractorLicenseNumber`) | `AgentApplication`, 201 | Taslak başvuru |
+| GET | `/professional-applications/me` | Bearer | Aktif hesap | — | `AgentApplication` + `documentCompletion` (`requiredCount`, `completedCount`, `isComplete`, `missingTypes`) | Kendi başvurusu ve tipine göre zorunlu belge durumu |
+| PATCH | `/professional-applications/me` | Bearer | Aktif hesap | `UpdateAgentApplicationRequest` | `AgentApplication` | Taslak veya reddedilmiş başvuruyu düzenler |
+| DELETE | `/professional-applications/me` | Bearer | `USER` | — | silme sonucu | Yalnız `DRAFT` iptal edilir. `PENDING` 409 döner |
+| POST | `/professional-applications/me/documents` | Bearer | `USER` | multipart `file`, `documentType` | belge | Türe göre zorunlu belge |
+| POST | `/professional-applications/me/submit` | Bearer | `USER` | — | `AgentApplication` | `DRAFT` → `PENDING`. Eksik belge 400 ve `missingTypes` |
+| GET | `/admin/professional-applications` | Bearer | `ADMIN` | `applicationType` dahil liste sorgusu | sayfalı liste | Tür filtresi |
+| GET | `/admin/professional-applications/summary` | Bearer | `ADMIN` | `applicationType` | özet ve `types` | Türe göre sayaç |
+| POST | `/admin/professional-applications/:id/approve` | Bearer | `ADMIN` | — | onay sonucu | Tek transaction: rol, profil (`AgentProfile` veya `DeveloperProfile`), audit |
+| POST | `/admin/professional-applications/:id/reject` | Bearer | `ADMIN` | `reason` | ret sonucu | Ret |
+
+Vergi/T.C. numarası yalnız biçim olarak doğrulanır (10 veya 11 hane). Yanıtlarda ve audit kayıtlarında açık değeri dönmez.
+
+## FAZ 4B.1: Müteahhit / inşaat firması profili
+
+`developer` rolleri: `CONTRACTOR`, `CONSTRUCTION_COMPANY`.
+
+| Method | Path | Auth | Role | Request | Response | Purpose |
+| ------ | ---- | ---- | ---- | ------- | -------- | ------- |
+| GET | `/developers/me` | Bearer | developer | — | `DeveloperProfile` | Kendi profili |
+| PATCH | `/developers/me` | Bearer | developer | `UpdateDeveloperProfileRequest` | `DeveloperProfile` | Kilitli alanlar (unvan, vergi no, belge no) değişmez |
+| GET | `/developers/me/files/:fileId` | Bearer | developer | — | binary | Kendi logo/kapak dosyası |
+| POST / DELETE | `/developers/me/logo`, `/developers/me/cover` | Bearer | developer | multipart `file` | `DeveloperProfile` | Görsel. Yanlış MIME 415 |
+| GET | `/developers/me/showcase` | Bearer | developer | — | vitrin | İlan ve proje vitrini |
+| PUT | `/developers/me/showcase/properties`, `/developers/me/showcase/projects` | Bearer | developer | id listesi | vitrin | En fazla 4 öğe, yalnız kendi yayındaki içerikleri |
+| DELETE | `/developers/me/showcase/properties/:propertyId`, `/developers/me/showcase/projects/:projectId` | Bearer | developer | — | vitrin | Vitrinden çıkarır |
+| GET | `/developers` | Yok | — | `search`, `city`, `district`, `profileType`, `sort` (`newest`, `name_asc`, `name_desc`) | sayfalı liste | Public liste |
+| GET | `/developers/:slug` | Yok | — | — | public profil | Profil ve hesap aktif değilse 404. `statistics: { activeProjects, completedProjects, publishedProperties }`; `completedProjects` yayındaki projelerden inşaatı `COMPLETED` olanlardır. TC/VKN, yasal unvan, belge no ve belgeler dönmez |
+| GET | `/developers/:slug/properties`, `/developers/:slug/projects`, `/developers/:slug/showcase` | Opsiyonel | — | sayfa | public liste | Yalnız public görünür içerik |
+| GET | `/admin/developers` | Bearer | `ADMIN` | `search`, `city`, `profileType`, `isActive`, `userActive` | sayfalı liste | Yönetim listesi |
+| GET | `/admin/developers/summary` | Bearer | `ADMIN` | opsiyonel `createdFrom`, `createdTo`, `bucket` (üçü birlikte) | özet | Sayaçlar. Aralık verilirse `created` ve türe göre `createdByType.{CONTRACTOR,CONSTRUCTION_COMPANY}` serileri (gerçek profil `createdAt`, başvuru değil); yoksa ikisi de `null`. `cities`: bütün profiller kayıtlı şehre göre, her profil bir kez; `items[].types` müteahhit/firma kırılımı, `otherCount`/`blankCount` ve `otherTypes`/`blankTypes` |
+| GET | `/admin/developers/:id` | Bearer | `ADMIN` | — | detay ve `managementEvents` | Yönetim detayı |
+| GET | `/admin/developers/:id/files/:fileId` | Bearer | `ADMIN` | — | binary | Logo/kapak |
+| PATCH | `/admin/developers/:id/status` | Bearer | `ADMIN` | `isActive`, `reason` | `ActiveStatusResponse` | Askıya alma profil, proje ve ilanları public görünümden çıkarır. Audit yazar |
+
+## FAZ 4B.1: Konut projeleri
+
+| Method | Path | Auth | Role | Request | Response | Purpose |
+| ------ | ---- | ---- | ---- | ------- | -------- | ------- |
+| POST | `/projects` | Bearer | developer | `SaveProjectRequest` | proje, 201 | Taslak (yalnız ad zorunlu) |
+| GET | `/projects/me`, `/projects/me/summary`, `/projects/me/:id` | Bearer | developer | `status`, `moderationStatus`, `constructionStatus`, `search`, `cityId`, `districtId`, `sort` (`newest` \| `oldest`), `page`, `limit` (≤100) | liste / özet / detay | Kendi projeleri. Özet `construction` dağılımını (`PLANNED`, `UNDER_CONSTRUCTION`, `COMPLETED`, `UNSET`) de döner |
+| GET | `/projects/me/files/:fileId` | Bearer | developer | — | binary | Kendi galeri ve kat planı dosyası |
+| PATCH | `/projects/:id` | Bearer | developer | `SaveProjectRequest` | proje | Düzenleme |
+| POST | `/projects/:id/publish` | Bearer | developer | — | proje | Eksik alan 400 ve mesaj dizisi. Yayındaysa idempotent |
+| PATCH | `/projects/:id/status` | Bearer | developer | `status` (`ACTIVE`, `INACTIVE`) | proje | Yayın durumu |
+| DELETE | `/projects/:id` | Bearer | developer | — | `ProjectDeletionResult` | Soft delete. Bağlı ilanların `projectId` alanı boşaltılır |
+| POST / PATCH / DELETE | `/projects/:id/unit-types`, `/projects/:id/unit-types/:unitTypeId`, `PUT /projects/:id/unit-types/order` | Bearer | developer | `UnitTypeRequest` | proje | Konut tipleri. Toplam ve fiyat aralığı türetilir |
+| POST / DELETE | `/projects/:id/unit-types/:unitTypeId/floor-plans[/:planId]` | Bearer | developer | multipart `file` | proje | Kat planı |
+| POST / PATCH / DELETE | `/projects/:id/images`, `/projects/:id/images/order`, `/projects/:id/images/:imageId/cover`, `/projects/:id/images/:imageId` | Bearer | developer | multipart `file` / sıra | proje | Galeri, en fazla 20. JPEG/PNG/WebP, içerik imzası doğrulanır, en fazla 10 MB. Opsiyonel `clientImageId` tekrar denemede ikinci dosya oluşturmaz |
+| GET | `/projects` | Opsiyonel | — | `search`, `city`, `district`, `neighborhood` (ad; `district` zorunlu, yoksa 400), `projectType`, `constructionStatus`, `developerType`, `rooms`, `minPrice`, `maxPrice`, `amenities` (virgülle ayrılmış, en fazla 20; proje hepsini beyan etmeli; geçersiz değer 400), `sort` (`newest`, `oldest`, `price_asc`, `price_desc`, `delivery_asc`) | sayfalı liste | Public liste. `rooms` ve fiyat aynı konut tipinde eşleşir. Fiyat sıralamasında fiyatsızlar sonda |
+| GET | `/projects/:id` | Opsiyonel | — | — | public detay | Görünür değilse 404 |
+| GET | `/projects/:id/properties` | Opsiyonel | — | sayfa | ilan listesi | Projeye bağlı public ilanlar |
+| GET / POST / DELETE | `/favorites/projects[/:projectId]` | Bearer | Aktif hesap | — | favori | Idempotent proje favorisi |
+| GET | `/admin/projects`, `/admin/projects/summary`, `/admin/projects/:id` | Bearer | `ADMIN` | `status`, `moderationStatus`, `constructionStatus`, `developerProfileId`, `developerType`, `cityId`, `publiclyVisible`, `deleted`, `search` | liste / özet / detay | Yönetim |
+| GET | `/admin/projects/:id/files/:fileId` | Bearer | `ADMIN` | — | binary | Galeri ve kat planı |
+| PATCH | `/admin/projects/:id/moderation` | Bearer | `ADMIN` | `moderationStatus`, `reason` | moderasyon sonucu | Aynı durum tekrar gönderilirse audit yazılmaz |
+| DELETE | `/admin/projects/:id` | Bearer | `ADMIN` | `reason` | `ProjectDeletionResult` | Gerekçeli soft delete |
+
+Yayın, inşaat ve moderasyon durumları birbirinden bağımsızdır. Public görünürlük tek predicate ile hesaplanır: proje `ACTIVE`, moderasyon `ALLOWED`, silinmemiş, profil ve hesap aktif.
+
+## FAZ 4B.1: Müteahhit / firma ilanları
+
+`/developer-properties` yolları `/properties/me` ile aynı Property servislerini kullanır. Role `CONTRACTOR` veya `CONSTRUCTION_COMPANY` gerekir.
+
+| Method | Path | Request | Purpose |
+| ------ | ---- | ------- | ------- |
+| POST | `/developer-properties` | ilan taslağı ve isteğe bağlı `projectId` | `projectId` aynı profile ait, silinmemiş bir proje olmalı |
+| GET | `/developer-properties/me`, `/me/summary`, `/me/:id`, `/me/files/:fileId` | — | Kendi ilanları |
+| PATCH / DELETE | `/developer-properties/:id` | — | Düzenleme, soft delete |
+| POST / PATCH | `/developer-properties/:id/publish`, `/:id/status` | — | Yayın |
+| POST / PATCH / DELETE | `/developer-properties/:id/images...` | — | Fotoğraflar |
+
+Public `GET /properties` yeni `sellerType` filtresi alır: `INDIVIDUAL`, `AGENT`, `CONTRACTOR`, `CONSTRUCTION_COMPANY`. `GET /admin/properties` `sellerType=DEVELOPER`, `developerProfileId`, `developerUserId`, `developerProfileType` ve `projectId` filtrelerini alır. `GET /admin/users` rol filtresi yeni rolleri kabul eder.
+
+## FAZ 5.2A: Yapılandırılmış adres
+
+İlan (`/properties`, `/user-properties`, `/developer-properties`) ve proje (`/projects`) create/PATCH gövdeleri şu opsiyonel alanları alır. Hepsi additive'dir. Gönderilmeyen alan değişmez. Boş string `null` sayılır.
+
+| Alan | İlan | Proje | Kural |
+| ---- | ---- | ----- | ----- |
+| `addressKind` | ✓ | ✓ | `BUILDING`, `UNNUMBERED`, `PARCEL`. Arsa (`LAND`) yalnız `PARCEL`. Diğer tipler ve projeler `BUILDING` / `UNNUMBERED` |
+| `street` | ✓ | ✓ | ≤100. `BUILDING` için zorunlu |
+| `buildingNo` | ✓ | ✓ | ≤20, string. `24`, `24A`, `12/B`, `18-20`. `0`, `-`, `yok` reddedilir. `UNNUMBERED` ve `PARCEL` ile gönderilemez |
+| `buildingName` | ✓ | — | ≤80. Projede yok, proje adı kullanılır |
+| `siteName`, `blockName` | ✓ | ✓ | ≤80 / ≤30. İlanda `inSite=true` gerekir. `inSite=true` iken site adı zorunlu. Bağlı projenin `blockCount > 1` ise veya `siteHasMultipleBlocks=true` ise blok zorunlu |
+| `siteHasMultipleBlocks` | ✓ | — | Boolean (Paket 1). Sitede birden fazla blok var. Yalnız `inSite=true` ve `PARCEL` dışı. Fingerprint'e girmez |
+| `postalCode` | ✓ | ✓ | 5 hane, string, ilk iki hane il plaka koduna eşit |
+| `addressNote` | ✓ | ✓ | ≤300. Public yanıtta yok |
+| `cadastralBlock`, `parcelNumber` | ✓ | ✓ | Ada / parsel. `PARCEL` için ikisi zorunlu. Adası olmayan parsel için ada `0` (resmî kaynakla doğrulanmadı, Paket 1 raporu) |
+
+Arsada (`PARCEL`) `street` opsiyoneldir ve gönderilebilir.
+
+Davranış:
+
+- `addressFingerprint` sunucu üretir. İstemci gönderirse `400` (whitelist).
+- İlk yapılandırılmış kayıtta `addressKind` zorunludur. Kayıt yapılandırıldıktan sonra `address` sunucu tarafından üretilir. İstemcinin `address` göndermesi `400` döner. `addressKind` temizlenemez.
+- `addressKind` gönderilmeyen eski kayıtlar serbest metin `address` ile eskisi gibi çalışır.
+- Taslakta eksik adres kabul edilir. Yayındaki kayıtta ve yayına alırken eksik adres `400` döner.
+- Adresle ilgisiz PATCH (fiyat, açıklama, fotoğraf) `address` ve fingerprint'i değiştirmez. `addressNote` fingerprint'e girmez; tek istisna, ada/parseli olmayan `UNNUMBERED` adreste notun yeri tanımlamasıdır (fingerprint `yuva-address-v2`).
+- Proje adresi değişince bağlı ilanlara dokunulmaz.
+- Owner ve admin yanıtları tüm alanları, public yanıtlar `addressNote` ve `addressFingerprint` hariç alanları döner.
+
+
+## Paket 1: Geocoding ve konum onayı
+
+Hepsi `Authorization: Bearer` ister. Geocoding uçları `AGENT`, `USER`, `CONTRACTOR`, `CONSTRUCTION_COMPANY` içindir; kayıt sahipliği kontrol edilir (başkasının kaydı `404`). Sağlayıcı Geoapify'dır; istemci sağlayıcıyı hiç çağırmaz ve anahtar görmez.
+
+| Metot | Yol | Açıklama |
+| ----- | --- | -------- |
+| POST | `/geocoding/search` | `{ target: 'property' \| 'project', id, address? }`. Sorguyu sunucu katalog adlarından kurar. Yanıt `200`: `outcome` (`MATCHED`, `AMBIGUOUS`, `APPROXIMATE`, `NOT_FOUND`, `MISMATCH`), `code`, `manualPinRecommended`, `addressFingerprint` (önerilen adresin), `standardAddress`, `mapStart`, `candidates[]`, `candidateExpiresInSeconds`, `provider`, `attribution`. Hiçbir şey kaydetmez |
+| POST | `/geocoding/reverse` | `{ latitude, longitude, cityId?, districtId?, neighborhoodId? }` (sayı). Önce Türkiye sınırı, sonra sağlayıcı. Yanıt: `boundary`, `place`, `checks` |
+| GET | `/geocoding/autocomplete` | `?text=` (3–100), `cityId`, `districtId`, `neighborhoodId`, `limit` (1–5). Seçili il/ilçe dışı öneriler elenir. Yanıt `{ items[], provider, attribution }` |
+| PUT | `/properties/:id/location` | Emlakçı ilanı konum onayı |
+| PUT | `/user-properties/:id/location` | Bireysel ilan konum onayı |
+| PUT | `/developer-properties/:id/location` | Müteahhit/firma ilanı konum onayı |
+| PUT | `/projects/:id/location` | Proje konum onayı |
+
+PUT gövdesi: `{ addressFingerprint: string | null, candidateId? , latitude?, longitude?, address? }`. `addressFingerprint` istemcinin bildiği kayıtlı değerdir; farklıysa `409 STALE_ADDRESS_FINGERPRINT`. Ya `candidateId` (aramadan gelen, imzalı, 30 dk, kayda ve kullanıcıya bağlı) ya da `latitude`+`longitude` (elle pin) gönderilir. `address` opsiyonel adres değişikliğidir; adres ve konum tek işlemde yazılır. `locationStatus`, `geocodeMatchLevel`, `geocodeConfidence` gibi alanlar istemciden kabul edilmez (`400`). Yanıt: kaydın sahip görünümü + `locationCheck` (elle pin için `{ boundary, addressCheck, neighborhood }`, aday için `null`).
+
+Yalnız `BUILDING` seviyesindeki, kapı numarası eşleşen, il/ilçe çelişmeyen sonuçlar `candidateId` taşır. Sokak/mahalle/ilçe sonuçları yalnız `mapStart` olarak döner.
+
+Kayıt alanları (sahip ve admin yanıtlarında): `locationStatus` (`UNVERIFIED`, `GEOCODED`, `CONFIRMED`; Paket 1 `GEOCODED` yazmaz), `locationSource` (`GEOCODER_CONFIRMED`, `MANUAL_PIN`), `geocodeProvider`, `geocodeMatchLevel` (`BUILDING`, `STREET`, `NEIGHBORHOOD`, `DISTRICT`, `OTHER`), `geocodeConfidence` (0–1), `geocodedAt`, `locationConfirmedAt`, `locationConfirmedForCurrentAddress`. Public yanıtlarda bu alanlar yoktur.
+
+Public `latitude`/`longitude`: onaylı ve onay mevcut adrese aitse gösterilir. `legacy` modda yapılandırılmamış (eski) kayıtların koordinatı eskisi gibi gösterilir. Yapılandırılmış kaydın onaysız veya eski adrese ait koordinatı `null` döner.
+
+Adres değişince (fingerprint değişince) onay düşer, eski koordinat silinir. Fiyat, açıklama, fotoğraf, numaralı adreste not değişikliği onayı korur ve sağlayıcıyı çağırmaz.
+
+Eski PATCH/create `latitude`/`longitude` alanları `legacy` modda çalışır: çift birlikte, aralıkta, `(0,0)` değil ve Türkiye dışında değil olmalıdır; asla onaylı sayılmaz. `strict` modda doğrudan koordinat yazımı `400 LOCATION_CONFIRMATION_REQUIRED` döner.
+
+Yayın: `LOCATION_PUBLISH_MODE=legacy` (varsayılan) eskisi gibidir. `strict` modda yapılandırılmış adres ve mevcut adrese ait `CONFIRMED` konum zorunludur.
+
+Hata gövdesi mevcut sözleşmeye ek olarak `code` taşır: `{ statusCode, message, error, code, timestamp, path }`.
+
+| `code` | HTTP | Ne zaman |
+| ------ | ---- | -------- |
+| `GEOCODING_UNAVAILABLE` | 503 | Anahtar yok, sağlayıcı/ağ hatası |
+| `GEOCODING_TIMEOUT` | 504 | Sağlayıcı 5 sn içinde yanıt vermedi |
+| `GEOCODING_QUOTA_EXCEEDED` | 429 | Kullanıcı limiti, günlük backend bütçesi veya sağlayıcı 429 (yanıtta `scope`, varsa `retryAfterSeconds`) |
+| `ADDRESS_NOT_FOUND` | 404 / arama yanıtında `code` | Sonuç yok |
+| `ADDRESS_AMBIGUOUS` | 409 / arama yanıtında `code` | Birbirinden >300 m uzak birden çok bina adayı |
+| `ADDRESS_MISMATCH` | 422 / arama yanıtında `code` | İl/ilçe açıkça çelişiyor |
+| `INVALID_COORDINATES` | 400 | Eksik, aralık dışı, `(0,0)` |
+| `LOCATION_OUTSIDE_TURKEY` | 422 | Türkiye sınırı dışında |
+| `LOCATION_VALIDATION_UNAVAILABLE` | 503 | Kıyı/sınır yakını nokta ikinci sinyalle doğrulanamadı |
+| `LOCATION_CONFIRMATION_REQUIRED` | 400 | `strict` modda onaysız yayın veya doğrudan koordinat yazımı |
+| `STALE_ADDRESS_FINGERPRINT` | 409 | Adres bu arada değişti / aday eski adrese ait |
+| `INVALID_CANDIDATE` | 400 | Aday imzası bozuk, süresi dolmuş, başka kayda/kullanıcıya ait |
+| `STRUCTURED_ADDRESS_REQUIRED` | 400 | Kayıt yapılandırılmış ve eksiksiz adres taşımıyor |
+
+Arama sonucu (`outcome`) HTTP `200` ile döner; `ADDRESS_*` kodları orada `code` alanındadır. Sağlayıcı sonuçları `attribution` ile birlikte gösterilmelidir (OSM/ODbL, Geoapify).
+
+## Paket 3: Harita araması ve il/ilçe sınır doğrulaması
+
+### Public harita araması
+
+Kimlik doğrulama gerekmez. Liste uçlarının (`GET /properties`, `GET /projects`) tüm filtreleri aynen geçerlidir; aynı filtre fonksiyonu (`publicListWhere` / `publicProjectListWhere`) kullanılır. `page`/`limit` yok sayılır.
+
+| Metot | Yol | Açıklama |
+| ----- | --- | -------- |
+| GET | `/properties/map` | İlan işaretçileri |
+| GET | `/projects/map` | Proje işaretçileri (proje başına bir işaretçi) |
+| GET | `/locations/area-bounds` | `?city=&district=` (katalog adları). Etkin il/ilçe poligonunun kutusu: `{ level: 'DISTRICT' \| 'CITY', west, south, east, north }` ya da `{ level: null }`. Mahalle sınırı yoktur; istemci ilçeye düşer |
+
+Alan parametreleri (en az biri zorunlu; ikisi birlikte verilirse kesişim):
+
+- Kutu: `north`, `south`, `east`, `west` (dördü birlikte). `north > south`, `east > west`, en fazla 12° × 24°. Kenardaki kayıtlar dahildir.
+- Yarıçap: `centerLat`, `centerLng`, `radius` (metre, 100–50 000; arayüz 500 / 1000 / 3000 / 5000 / 10000 sunar). Sınırdaki kayıt dahildir.
+- `markerLimit` 1–500 (varsayılan 300). `mapSort=distance` (yarıçapta varsayılan) yakından uzağa sıralar; `relevance` liste sıralamasını (`sort`) korur.
+
+Geçersiz alan `400` döner.
+
+Yanıt: `{ items, total, returned, limit, limited, totalIsLowerBound }`. `limited` true ise eşleşen kayıt sayısı gösterilenden fazladır (işaretçi sınırı veya 5000 eşleşme sınırı); `totalIsLowerBound` true ise `total` alt sınırdır.
+
+Filtreler 5000 sınırından önce uygulanır (Paket 4): uzamsal adaylar mesafe sırasıyla 5001'lik partiler halinde okunur, her parti liste filtresinden geçirilir ve 5000 eşleşmeye ulaşılınca ya da 8 parti (40 008 aday) tarandığında durulur. Seçici bir filtre, ilk 5000 adayın dışında kalan eşleşmeleri de bulur. Bütçe tükenirse `totalIsLowerBound: true` döner; hiç eşleşme bulunamamışsa arayüz "yakınlaştırın veya filtreleri daraltın" der.
+
+İlan işaretçisi: `id, title, listingType, propertyType, price, currency, latitude, longitude, rooms, livingRooms, grossAreaM2, city, district, neighborhood, projectId, coverImageUrl, distanceM`.
+
+Proje işaretçisi: `id, name, projectType, constructionStatus, startingPrice, currency, totalUnits, deliveryDate, latitude, longitude, city, district, neighborhood, coverImageUrl, developerName, distanceM`.
+
+Açıklama, adres notu, sahip/kişisel veri, aday, fingerprint ve sağlayıcı metaverisi dönmez. `distanceM` yalnız yarıçap aramasında doludur.
+
+Kapsam: liste görünürlüğü (yayında, engelsiz, silinmemiş, profili ve hesabı aktif) artı mevcut adrese ait `CONFIRMED` konum. Taslak, pasif, silinmiş, engelli, askıdaki profil, pasif hesap, onaysız ve eski adrese ait (fingerprint uyuşmayan) kayıtlar dönmez.
+
+Uzamsal koşul GIST indeksli `location` sütununda çalışır: `&&` + `ST_Intersects(ST_MakeEnvelope(...))`, `ST_DWithin(geography)`, `ST_Distance`.
+
+### İl/ilçe sınır doğrulaması
+
+Konum onayında (aday ve elle pin) nokta, seçilen il ve ilçenin etkin geoBoundaries poligonuyla veritabanında karşılaştırılır. Bu kontrol için sağlayıcı çağrılmaz.
+
+- Türkiye kontrolü önce etkin ADM0 poligonunu kullanır: içeride → geçer. 500 m'den uzak dışarıda → `LOCATION_OUTSIDE_TURKEY`. Komşu ülke poligonunda ve 50 m'den uzaksa → `LOCATION_OUTSIDE_TURKEY`. Kıyı/sınır şeridi → ikinci sinyal. Etkin ADM0 yoksa eski Natural Earth kontrolü çalışır.
+- İl/ilçe: poligon içinde → eşleşir. Sınıra en fazla 50 m (başka birimin içindeyse) veya 500 m (hiçbir birimin içinde değilse, kıyı) uzaklıkta → belirsiz, reddedilmez. Daha uzakta → reddedilir.
+- Seçilen il/ilçenin poligonu yoksa → `503 LOCATION_VALIDATION_UNAVAILABLE`; otomatik geçmez.
+- Paket 4: Sınır verisi hiç yüklü değilse (ADM1 veya ADM2 düzeyinde etkin satır yoksa) de aynı `503` döner, mesaj: "Konum doğrulama hizmeti şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin." Kontrol artık hiçbir ortamda atlanmaz; `NODE_ENV=test` bir istisna değildir. E2E testleri sentetik `e2e-fixture` poligonları yükler (`test/catalog-fixture.ts` → `ensureTestBoundaries`). İç neden (`ADMIN_BOUNDARY_NOT_LOADED` / `ADMIN_BOUNDARY_MISSING`) yalnız sunucu tarafında kalır; hata filtresi istemciye `reason` göndermez.
+- Mahalle için poligon yoktur; mahalle kontrolü yapılmaz.
+
+| `code` | HTTP | Ne zaman |
+| ------ | ---- | -------- |
+| `LOCATION_PROVINCE_MISMATCH` | 422 | Nokta seçilen ilin dışında |
+| `LOCATION_DISTRICT_MISMATCH` | 422 | Nokta seçilen ilin içinde, ilçenin dışında |
+
+Elle pin yanıtındaki `locationCheck` artık `province` ve `district` alanlarını da taşır: `MATCH`, `UNCERTAIN`, `MISMATCH`, `UNAVAILABLE` veya `NOT_LOADED`.
+
+## Paket 4: Sertleştirme ve hazır olma
+
+### `GET /health/ready`
+
+Kimlik doğrulama gerekmez. Sınır verisi eksikse HTTP 200 ve `status: "degraded"` döner; public sayfaları düşürmez. Veritabanı veya PostGIS erişilemezse `/health` gibi 503 döner. Docker sağlık kontrolü `/health` (canlılık) kullanmaya devam eder.
+
+```json
+{ "status": "ok", "checks": { "database": "up", "postgis": "up", "locationBoundaries": "up" } }
+```
+
+- `locationBoundaries: "up"` için: etkin bir ADM0 (admin ADM0 veya Natural Earth TUR) ve `sourceId` taşıyan her katalog il/ilçesi için etkin, eşleşmiş ADM1/ADM2 poligonu bulunmalı.
+- Eksik sınır verisi veya sınır sorgusunun hatası → `locationBoundaries: "down"` ve `status: "degraded"`. Sayı veya ayrıntı dönmez; hata loglanır.
+- Kontrol geometri taramaz; yalnız indeksli sayım sorgularıdır.
+
+### Kurulum komutları
+
+| Komut | Açıklama |
+| ----- | -------- |
+| `npm run db:setup-geo` | Katalog (il/ilçe/mahalle), Natural Earth ve geoBoundaries ADM0/1/2 verisini yükler. Her adım yalnız eksikse çalışır; idempotenttir. |
+| `npm run db:check-geo` | Salt okuma; hazır değilse çıkış kodu 1. |
+
+Docker'da `RUN_GEO_SETUP` (varsayılan `true`) migration'lardan sonra aynı betiği çalıştırır; veri hazırsa yalnız kontrol yapar. Ayrıntı: `docs/FAZ-5-HARITA-KURULUM.md`.
+
+### Konum onayı yetki matrisi (değişmedi, E2E ile doğrulandı)
+
+| Yol | Rol | Başkasının kaydı |
+| --- | --- | ---------------- |
+| `/properties/:id/location/*` | AGENT | 403/404 |
+| `/user-properties/:id/location/*` | USER | 403/404 |
+| `/developer-properties/:id/location/*` | CONTRACTOR, CONSTRUCTION_COMPANY | 404 |
+| `/projects/:id/location/*` | CONTRACTOR, CONSTRUCTION_COMPANY | 404 |
+
+Anonim → 401. ADMIN → 403 (admin moderasyon yapar, konum onaylamaz). Süresi dolmuş veya başka kayda ait aday → `400 INVALID_CANDIDATE`. Başarısız onay adresi, fingerprint'i ve konumu değiştirmez.

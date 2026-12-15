@@ -20,7 +20,8 @@ import { EmptyState, ErrorState, Pagination, labels, money } from '@/components/
 import { useAuth } from '@/hooks/auth-context';
 import { useToast } from '@/hooks/use-toast';
 import { useApiCities, useInvalidateUserProperties, useMyUserProperties, useUserPortfolio } from '@/hooks/use-api';
-import { userPropertiesApi } from '@/services/api';
+import { developerPropertiesApi, userPropertiesApi } from '@/services/api';
+import { useDeveloperProperties, useDeveloperPropertySummary, useInvalidateDeveloper } from '@/hooks/use-developer';
 import type { MyPropertyListQuery, PropertyType } from '@/types/api';
 import {
   ListingCover,
@@ -101,7 +102,10 @@ type PendingAction =
   | { kind: 'status'; id: string; title: string; status: IndividualStatus; blocked: boolean }
   | { kind: 'delete'; id: string; title: string };
 
-export function UserListings() {
+export function UserListings({ developer = false }: { developer?: boolean } = {}) {
+  const base = developer ? '/proje-paneli/ilanlar' : '/hesabim/ilanlar';
+  const createHref = developer ? '/proje-paneli/ilanlar/yeni' : '/ilan-ver';
+  const listingsApi = developer ? developerPropertiesApi : userPropertiesApi;
   const search = useSearch();
   const [, navigate] = useLocation();
   const { user } = useAuth();
@@ -111,11 +115,17 @@ export function UserListings() {
   const [notice, setNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [pending, setPending] = useState<PendingAction | null>(null);
-  const counts = useUserPortfolio(ready);
+  const userCounts = useUserPortfolio(ready && !developer);
+  const developerCounts = useDeveloperPropertySummary(ready && developer);
+  const counts = developer ? developerCounts : userCounts;
   const cities = useApiCities();
   const query = listQuery(search);
-  const list = useMyUserProperties(query, ready);
-  const invalidate = useInvalidateUserProperties();
+  const userList = useMyUserProperties(query, ready && !developer);
+  const developerList = useDeveloperProperties(query, ready && developer);
+  const list = developer ? developerList : userList;
+  const invalidateUser = useInvalidateUserProperties();
+  const invalidateDeveloper = useInvalidateDeveloper();
+  const invalidate = (id?: string) => (developer ? invalidateDeveloper() : invalidateUser(id));
   const accountActive = user?.isActive !== false;
   const params = new URLSearchParams(search);
   const view = viewOf(params.get('view'));
@@ -123,13 +133,13 @@ export function UserListings() {
 
   useEffect(() => {
     if (search) {
-      saveUserListSearch(search);
+      saveUserListSearch(search, developer);
       setReady(true);
       return;
     }
-    const saved = readUserListSearch();
+    const saved = readUserListSearch(developer);
     if (saved) {
-      navigate(`/hesabim/ilanlar?${saved}`, { replace: true });
+      navigate(`${base}?${saved}`, { replace: true });
       return;
     }
     setReady(true);
@@ -155,8 +165,8 @@ export function UserListings() {
     }
     if (resetPage) next.delete('page');
     const text = next.toString();
-    saveUserListSearch(text);
-    navigate(text ? `/hesabim/ilanlar?${text}` : '/hesabim/ilanlar', { replace: true });
+    saveUserListSearch(text, developer);
+    navigate(text ? `${base}?${text}` : base, { replace: true });
   }
 
   useEffect(() => {
@@ -167,12 +177,12 @@ export function UserListings() {
     if (pages > 1) next.set('page', String(pages));
     else next.delete('page');
     const text = next.toString();
-    navigate(text ? `/hesabim/ilanlar?${text}` : '/hesabim/ilanlar', { replace: true });
+    navigate(text ? `${base}?${text}` : base, { replace: true });
   }, [list.data, navigate, search]);
 
   const changeStatus = useMutation({
     mutationFn: (action: Extract<PendingAction, { kind: 'status' }>) =>
-      userPropertiesApi.updateUserPropertyStatus(action.id, { status: action.status }),
+      listingsApi.updateUserPropertyStatus(action.id, { status: action.status }),
     onSuccess: (_result, action) => {
       invalidate(action.id);
       setPending(null);
@@ -188,7 +198,7 @@ export function UserListings() {
 
   const remove = useMutation({
     mutationFn: (action: Extract<PendingAction, { kind: 'delete' }>) =>
-      userPropertiesApi.deleteUserProperty(action.id),
+      listingsApi.deleteUserProperty(action.id),
     onSuccess: (_result, action) => {
       invalidate(action.id);
       setPending(null);
@@ -224,7 +234,7 @@ export function UserListings() {
           <h1 className="font-display text-2xl font-extrabold text-[#1F2933]">İlanlarım</h1>
           <p className="mt-1 text-sm text-[#4B5563]">İlanlarınızı arayın, sıralayın ve yönetin.</p>
         </div>
-        <Link href="/ilan-ver" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white">
+        <Link href={createHref} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white">
           <Plus size={16} aria-hidden /> Yeni İlan
         </Link>
       </div>
@@ -273,7 +283,7 @@ export function UserListings() {
         </select>
       </div>
       {filtered && (
-        <button type="button" className="mt-2 text-sm font-semibold text-primary" onClick={() => { setDraft(''); saveUserListSearch(''); navigate('/hesabim/ilanlar', { replace: true }); }}>
+        <button type="button" className="mt-2 text-sm font-semibold text-primary" onClick={() => { setDraft(''); saveUserListSearch('', developer); navigate(base, { replace: true }); }}>
           Filtreleri temizle
         </button>
       )}
@@ -304,7 +314,7 @@ export function UserListings() {
                 const live = publication === 'live';
                 const title = property.title?.trim() || 'Başlık yok';
                 return (
-                  <tr key={property.id} className="border-t border-border">
+                  <tr key={property.id} className="border-t border-border" data-testid={`row-listing-${property.id}`}>
                     <td className="px-3 py-2">
                       <div className="flex min-w-0 items-center gap-2">
                         <ListingCover url={property.coverImageUrl} title={title} className="h-10 w-14 shrink-0 rounded-md" />
@@ -325,7 +335,7 @@ export function UserListings() {
                     <td className="whitespace-nowrap px-3 py-2 text-xs text-[#4B5563]">{new Date(property.updatedAt).toLocaleDateString('tr-TR')}</td>
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-1">
-                        <Link href={`/hesabim/ilanlar/${property.id}/duzenle`} className="inline-flex h-8 items-center rounded-lg border border-border px-2 text-xs font-semibold">
+                        <Link href={`${base}/${property.id}/duzenle`} className="inline-flex h-8 items-center rounded-lg border border-border px-2 text-xs font-semibold">
                           {property.status === 'DRAFT' ? 'Düzenlemeye Devam Et' : 'Düzenle'}
                         </Link>
                         <DropdownMenu>
@@ -372,7 +382,7 @@ export function UserListings() {
           </div>
         ) : (
           <div className="p-4">
-            <EmptyState title="Henüz ilanınız yok." text="İlk ilanınızı oluşturarak başlayın." href="/ilan-ver" action="Yeni İlan" />
+            <EmptyState title="Henüz ilanınız yok." text="İlk ilanınızı oluşturarak başlayın." href={createHref} action="Yeni İlan" />
           </div>
         )}
       </div>

@@ -36,6 +36,7 @@ const blockedMetadata = [
   'token',
   'secret',
   'storagekey',
+  'taxnumber',
   'path',
 ];
 
@@ -362,7 +363,12 @@ export class AuditService {
       }),
       this.prisma.agentApplication.findMany({
         where: { id: { in: ids.applications } },
-        select: { id: true, companyName: true },
+        select: {
+          id: true,
+          companyName: true,
+          authorizedFirstName: true,
+          authorizedLastName: true,
+        },
       }),
       this.prisma.property.findMany({
         where: { id: { in: ids.properties } },
@@ -378,9 +384,30 @@ export class AuditService {
           id: true,
           applicationId: true,
           documentType: true,
-          application: { select: { id: true, companyName: true } },
+          application: {
+            select: {
+              id: true,
+              companyName: true,
+              authorizedFirstName: true,
+              authorizedLastName: true,
+            },
+          },
         },
       }),
+    ]);
+    const [developerProfiles, projects] = await Promise.all([
+      ids.developerProfiles.length === 0
+        ? Promise.resolve([])
+        : this.prisma.developerProfile.findMany({
+            where: { id: { in: ids.developerProfiles } },
+            select: { id: true, displayName: true },
+          }),
+      ids.projects.length === 0
+        ? Promise.resolve([])
+        : this.prisma.project.findMany({
+            where: { id: { in: ids.projects } },
+            select: { id: true, name: true, deletedAt: true },
+          }),
     ]);
     const linkedPropertyIds = unique([
       ...images.map((image) => image.propertyId),
@@ -406,7 +433,16 @@ export class AuditService {
       profiles.map((profile) => [profile.id, profile]),
     );
     const applicationById = new Map(
-      applications.map((application) => [application.id, application]),
+      applications.map((application) => [
+        application.id,
+        { id: application.id, companyName: applicationLabel(application) },
+      ]),
+    );
+    const developerById = new Map(
+      developerProfiles.map((profile) => [profile.id, profile]),
+    );
+    const projectById = new Map(
+      projects.map((project) => [project.id, project]),
     );
     const propertyById = new Map(
       [...properties, ...linkedProperties].map((property) => [
@@ -416,7 +452,16 @@ export class AuditService {
     );
     const imageById = new Map(images.map((image) => [image.id, image]));
     const documentById = new Map(
-      documents.map((document) => [document.id, document]),
+      documents.map((document) => [
+        document.id,
+        {
+          ...document,
+          application: {
+            id: document.application.id,
+            companyName: applicationLabel(document.application),
+          },
+        },
+      ]),
     );
 
     return rows.map((row) => {
@@ -429,6 +474,8 @@ export class AuditService {
         propertyById,
         imageById,
         documentById,
+        developerById,
+        projectById,
       });
 
       return {
@@ -485,6 +532,11 @@ export class AuditService {
           documentType: string;
           application: { id: string; companyName: string };
         }
+      >;
+      developerById: Map<string, { id: string; displayName: string }>;
+      projectById: Map<
+        string,
+        { id: string; name: string | null; deletedAt: Date | null }
       >;
     },
   ) {
@@ -548,6 +600,25 @@ export class AuditService {
         deleted: Boolean(property?.deletedAt),
         label: property?.title ?? null,
         property: propertyRef(property),
+      });
+    }
+
+    if (row.entityType === 'DEVELOPER_PROFILE') {
+      const profile = maps.developerById.get(row.entityId);
+
+      return emptyTarget({
+        found: Boolean(profile),
+        label: profile?.displayName ?? null,
+      });
+    }
+
+    if (row.entityType === 'PROJECT') {
+      const project = maps.projectById.get(row.entityId);
+
+      return emptyTarget({
+        found: Boolean(project),
+        deleted: Boolean(project?.deletedAt),
+        label: project?.name ?? null,
       });
     }
 
@@ -659,6 +730,8 @@ function collectIds(rows: AuditRow[]) {
   const properties: string[] = [];
   const images: string[] = [];
   const documents: string[] = [];
+  const developerProfiles: string[] = [];
+  const projects: string[] = [];
 
   for (const row of rows) {
     if (row.entityType === 'USER') {
@@ -673,6 +746,10 @@ function collectIds(rows: AuditRow[]) {
       images.push(row.entityId);
     } else if (row.entityType === 'AGENT_APPLICATION_DOCUMENT') {
       documents.push(row.entityId);
+    } else if (row.entityType === 'DEVELOPER_PROFILE') {
+      developerProfiles.push(row.entityId);
+    } else if (row.entityType === 'PROJECT') {
+      projects.push(row.entityId);
     }
   }
 
@@ -683,7 +760,22 @@ function collectIds(rows: AuditRow[]) {
     properties: unique(properties),
     images: unique(images),
     documents: unique(documents),
+    developerProfiles: unique(developerProfiles),
+    projects: unique(projects),
   };
+}
+
+// CONTRACTOR applications have no company name; the contractor's own name is
+// the label.
+function applicationLabel(application: {
+  companyName: string | null;
+  authorizedFirstName: string;
+  authorizedLastName: string;
+}) {
+  return (
+    application.companyName ??
+    `${application.authorizedFirstName} ${application.authorizedLastName}`.trim()
+  );
 }
 
 function propertyRef(

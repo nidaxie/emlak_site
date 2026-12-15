@@ -375,9 +375,10 @@ export class HazardsService {
       earthquakeClusters,
       earthquakeClusterSummary,
       nearbyEarthquakes,
-      limitations: nearbyEarthquakes.length === 0
-        ? ['AFAD tarihsel deprem kayıtları henüz yüklenmedi.']
-        : [],
+      limitations:
+        nearbyEarthquakes.length === 0
+          ? ['AFAD tarihsel deprem kayıtları henüz yüklenmedi.']
+          : [],
       disclaimer:
         'Bu sonuçlar tarihsel deprem ve fay konumu bilgileridir; gelecekteki depremleri veya binanın güvenliğini tahmin etmez.',
     };

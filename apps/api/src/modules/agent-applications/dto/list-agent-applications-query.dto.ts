@@ -11,7 +11,10 @@ import {
   Min,
   ValidateBy,
 } from 'class-validator';
-import { ApplicationStatus } from '../../../generated/prisma/enums';
+import {
+  ApplicationStatus,
+  ProfessionalApplicationType,
+} from '../../../generated/prisma/enums';
 import { parseCreatedBound } from '../../users/admin-user-query';
 
 function blankToUndefined({ value }: { value: unknown }) {
@@ -45,6 +48,10 @@ export class ListAgentApplicationsQueryDto {
   @IsOptional()
   @IsEnum(ApplicationStatus)
   status?: ApplicationStatus;
+
+  @IsOptional()
+  @IsEnum(ProfessionalApplicationType)
+  applicationType?: ProfessionalApplicationType;
 
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => {

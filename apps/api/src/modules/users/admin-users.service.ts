@@ -54,9 +54,20 @@ const individualCount = {
   },
 } as const;
 
+const developerLinkSelect = {
+  id: true,
+  slug: true,
+  displayName: true,
+  profileType: true,
+  isActive: true,
+} as const;
+
 const applicationPreviewSelect = {
   id: true,
+  applicationType: true,
   companyName: true,
+  authorizedFirstName: true,
+  authorizedLastName: true,
   status: true,
   createdAt: true,
   submittedAt: true,
@@ -88,6 +99,7 @@ export class AdminUsersService {
           ...userSelect,
           _count: { select: { ownedProperties: individualCount } },
           agentProfile: { select: listProfileSelect },
+          developerProfile: { select: developerLinkSelect },
         },
       }),
       this.prisma.user.count({ where }),
@@ -131,6 +143,7 @@ export class AdminUsersService {
             district: true,
           },
         },
+        developerProfile: { select: developerLinkSelect },
       },
     });
 
@@ -412,6 +425,13 @@ function presentListUser(row: {
     isActive: boolean;
     _count: { properties: number };
   } | null;
+  developerProfile: {
+    id: string;
+    slug: string;
+    displayName: string;
+    profileType: string;
+    isActive: boolean;
+  } | null;
 }) {
   return {
     id: row.id,
@@ -431,6 +451,7 @@ function presentListUser(row: {
           isActive: row.agentProfile.isActive,
         }
       : null,
+    developerProfile: row.developerProfile,
   };
 }
 
@@ -445,9 +466,11 @@ function presentPopulation(
     _count: { _all: number };
   }>,
 ) {
-  const roles = {
+  const roles: Record<Role, ReturnType<typeof emptyRoleCount>> = {
     USER: emptyRoleCount(),
     AGENT: emptyRoleCount(),
+    CONTRACTOR: emptyRoleCount(),
+    CONSTRUCTION_COMPANY: emptyRoleCount(),
     ADMIN: emptyRoleCount(),
   };
 
@@ -464,10 +487,12 @@ function presentPopulation(
     }
   }
 
+  const all = Object.values(roles);
+
   return {
-    total: roles.USER.total + roles.AGENT.total + roles.ADMIN.total,
-    active: roles.USER.active + roles.AGENT.active + roles.ADMIN.active,
-    inactive: roles.USER.inactive + roles.AGENT.inactive + roles.ADMIN.inactive,
+    total: all.reduce((sum, role) => sum + role.total, 0),
+    active: all.reduce((sum, role) => sum + role.active, 0),
+    inactive: all.reduce((sum, role) => sum + role.inactive, 0),
     roles,
   };
 }

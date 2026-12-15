@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import {
   Building2,
+  FolderKanban,
+  FolderPlus,
   Home,
   LayoutDashboard,
   Menu,
@@ -18,19 +20,32 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { PanelSiteReturn } from '@/components/panel-site-return';
 import { useAuth } from '@/hooks/auth-context';
 import { useMyAgentProfile } from '@/hooks/use-api';
+import { useDeveloperProfile } from '@/hooks/use-developer';
 import { DATA_MODE } from '@/lib/data-mode';
 
-const storageKey = 'yuva-agent-sidebar';
-
-const items: Array<{
+type NavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
   testId: string;
   match: (path: string) => boolean;
-}> = [
+};
+
+type ShellConfig = {
+  home: string;
+  title: string;
+  storageKey: string;
+  prefix: string;
+  items: NavItem[];
+  /** Create links that a suspended profile cannot use. */
+  blocked: string[];
+  crumbs: (path: string) => Array<{ href: string; label: string }>;
+};
+
+const items: NavItem[] = [
   { href: '/panel', label: 'Genel Bakış', icon: LayoutDashboard, testId: 'link-agent-nav-/panel', match: (path) => path === '/panel' },
   {
     href: '/panel/ilanlar',
@@ -42,6 +57,32 @@ const items: Array<{
   { href: '/panel/ilanlar/yeni', label: 'Yeni İlan', icon: Plus, testId: 'link-agent-nav-/panel/ilanlar/yeni', match: (path) => path === '/panel/ilanlar/yeni' },
   { href: '/panel/emlakci-profili', label: 'Emlakçı Profilim', icon: Building2, testId: 'link-agent-nav-/panel/emlakci-profili', match: (path) => path.startsWith('/panel/emlakci-profili') },
 ];
+
+const DEV = '/proje-paneli';
+const devItems: NavItem[] = [
+  { href: DEV, label: 'Genel Bakış', icon: LayoutDashboard, testId: `link-dev-nav-${DEV}`, match: (path) => path === DEV },
+  { href: `${DEV}/projeler`, label: 'Projelerim', icon: FolderKanban, testId: `link-dev-nav-${DEV}/projeler`, match: (path) => path === `${DEV}/projeler` || /^\/proje-paneli\/projeler\/[^/]+\/duzenle$/.test(path) },
+  { href: `${DEV}/projeler/yeni`, label: 'Yeni Proje', icon: FolderPlus, testId: `link-dev-nav-${DEV}/projeler/yeni`, match: (path) => path === `${DEV}/projeler/yeni` },
+  { href: `${DEV}/ilanlar`, label: 'İlanlarım', icon: Home, testId: `link-dev-nav-${DEV}/ilanlar`, match: (path) => path === `${DEV}/ilanlar` || /^\/proje-paneli\/ilanlar\/[^/]+\/duzenle$/.test(path) },
+  { href: `${DEV}/ilanlar/yeni`, label: 'Yeni İlan', icon: Plus, testId: `link-dev-nav-${DEV}/ilanlar/yeni`, match: (path) => path === `${DEV}/ilanlar/yeni` },
+  { href: `${DEV}/profil`, label: 'Profilim', icon: Building2, testId: `link-dev-nav-${DEV}/profil`, match: (path) => path.startsWith(`${DEV}/profil`) },
+];
+
+function devCrumbs(path: string) {
+  const trail = [{ href: DEV, label: 'Proje Paneli' }];
+  if (path.startsWith(`${DEV}/projeler`)) {
+    trail.push({ href: `${DEV}/projeler`, label: 'Projelerim' });
+    if (path === `${DEV}/projeler/yeni`) trail.push({ href: path, label: 'Yeni Proje' });
+    else if (/\/duzenle$/.test(path)) trail.push({ href: path, label: 'Proje Düzenle' });
+  } else if (path.startsWith(`${DEV}/ilanlar`)) {
+    trail.push({ href: `${DEV}/ilanlar`, label: 'İlanlarım' });
+    if (path === `${DEV}/ilanlar/yeni`) trail.push({ href: path, label: 'Yeni İlan' });
+    else if (/\/duzenle$/.test(path)) trail.push({ href: path, label: 'İlan Düzenle' });
+  } else if (path.startsWith(`${DEV}/profil`)) {
+    trail.push({ href: `${DEV}/profil`, label: 'Profilim' });
+  }
+  return trail;
+}
 
 function crumbs(path: string) {
   const trail = [{ href: '/panel', label: 'Emlakçı Paneli' }];
@@ -71,20 +112,27 @@ function displayName(firstName: string | null, lastName: string | null, email: s
   return name || email;
 }
 
+const shells: Record<'agent' | 'developer', ShellConfig> = {
+  agent: { home: '/panel', title: 'Emlakçı Paneli', storageKey: 'yuva-agent-sidebar', prefix: 'agent', items, blocked: ['/panel/ilanlar/yeni'], crumbs },
+  developer: { home: DEV, title: 'Proje Paneli', storageKey: 'yuva-developer-sidebar', prefix: 'dev', items: devItems, blocked: [`${DEV}/projeler/yeni`, `${DEV}/ilanlar/yeni`], crumbs: devCrumbs },
+};
+
 function NavLinks({
+  shell,
   path,
   compact,
   suspended,
   onNavigate,
 }: {
+  shell: ShellConfig;
   path: string;
   compact: boolean;
   suspended: boolean;
   onNavigate?: () => void;
 }) {
   return (
-    <nav className="grid gap-1" aria-label="Emlakçı paneli">
-      {items.map((item) => {
+    <nav className="grid gap-1" aria-label={shell.title}>
+      {shell.items.map((item) => {
         const Icon = item.icon;
         const active = item.match(path);
         const className = `flex h-11 items-center gap-3 rounded-xl border-l-[3px] px-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
@@ -96,7 +144,7 @@ function NavLinks({
             {compact ? <span className="sr-only">{item.label}</span> : <span className="truncate">{item.label}</span>}
           </>
         );
-        const control = item.href === '/panel/ilanlar/yeni' && suspended ? (
+        const control = shell.blocked.includes(item.href) && suspended ? (
           <button
             key={item.href}
             type="button"
@@ -137,11 +185,21 @@ function NavLinks({
   );
 }
 
-export function AgentShell({ children }: { children: ReactNode }) {
+export function AgentShell({
+  children,
+  variant = 'agent',
+}: {
+  children: ReactNode;
+  variant?: 'agent' | 'developer';
+}) {
+  const shell = shells[variant];
+  const { storageKey } = shell;
   const [path, navigate] = useLocation();
   const { user, logout } = useAuth();
-  const profile = useMyAgentProfile(DATA_MODE !== 'mock');
-  const suspended = profile.data?.isActive === false;
+  const agentProfile = useMyAgentProfile(DATA_MODE !== 'mock' && variant === 'agent');
+  const developerProfile = useDeveloperProfile(DATA_MODE !== 'mock' && variant === 'developer');
+  const suspended = (variant === 'agent' ? agentProfile.data?.isActive : developerProfile.data?.isActive) === false;
+  const firm = variant === 'agent' ? agentProfile.data?.companyName : developerProfile.data?.displayName;
   const [compact, setCompact] = useState(() => {
     try {
       return localStorage.getItem(storageKey) === 'compact';
@@ -152,9 +210,9 @@ export function AgentShell({ children }: { children: ReactNode }) {
   const [drawer, setDrawer] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
-  const name = user ? displayName(user.firstName, user.lastName, user.email) : 'Emlakçı';
+  const name = user ? displayName(user.firstName, user.lastName, user.email) : shell.title;
   const mark = user ? initials(user.firstName, user.lastName, user.email) : 'E';
-  const trail = crumbs(path);
+  const trail = shell.crumbs(path);
 
   useEffect(() => {
     setDrawer(false);
@@ -219,7 +277,7 @@ export function AgentShell({ children }: { children: ReactNode }) {
           className="grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
           aria-label="Menüyü aç"
           aria-expanded={drawer}
-          data-testid="button-agent-menu"
+          data-testid={`button-${shell.prefix}-menu`}
           onClick={() => setDrawer(true)}
         >
           <Menu size={18} aria-hidden />
@@ -229,7 +287,7 @@ export function AgentShell({ children }: { children: ReactNode }) {
           className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:grid"
           aria-label={compact ? 'Menüyü genişlet' : 'Menüyü daralt'}
           aria-pressed={compact}
-          data-testid="button-agent-sidebar-collapse"
+          data-testid={`button-${shell.prefix}-sidebar-collapse`}
           onClick={toggleSidebar}
         >
           <PanelLeft size={18} aria-hidden />
@@ -256,7 +314,7 @@ export function AgentShell({ children }: { children: ReactNode }) {
         <DropdownMenu>
           <DropdownMenuTrigger
             className="flex h-10 max-w-[220px] items-center gap-2 rounded-xl px-2 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            data-testid="button-agent-account"
+            data-testid={`button-${shell.prefix}-account`}
           >
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-white" aria-hidden>
               {mark}
@@ -267,15 +325,15 @@ export function AgentShell({ children }: { children: ReactNode }) {
             <DropdownMenuLabel className="grid gap-0.5">
               <span className="truncate">{name}</span>
               <span className="truncate text-xs font-normal text-[#4B5563]">{user?.email}</span>
-              {profile.data?.companyName && (
-                <span className="truncate text-xs font-normal text-[#4B5563]">{profile.data.companyName}</span>
+              {firm && (
+                <span className="truncate text-xs font-normal text-[#4B5563]">{firm}</span>
               )}
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => navigate('/')}>
               Siteye dön
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void signOut()} data-testid="button-agent-logout">
+            <DropdownMenuItem onSelect={() => void signOut()} data-testid={`button-${shell.prefix}-logout`}>
               Çıkış Yap
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -284,11 +342,12 @@ export function AgentShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-[calc(100vh-3.5rem)]">
         <aside className={`sticky top-14 hidden h-[calc(100vh-3.5rem)] shrink-0 border-r border-[#e4e1d4] bg-white lg:block ${compact ? 'w-[72px]' : 'w-64'}`}>
           <div className="flex h-full flex-col gap-4 p-3">
-            <Link href="/panel" className={`flex items-center gap-2 rounded-xl px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${compact ? 'justify-center' : ''}`}>
+            <Link href={shell.home} className={`flex items-center gap-2 rounded-xl px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${compact ? 'justify-center' : ''}`}>
               <img src={`${import.meta.env.BASE_URL}yuva-logo.svg`} alt="" className={compact ? 'h-8 w-8 object-cover object-left' : 'h-8 w-auto'} />
-              {compact ? <span className="sr-only">Emlakçı Paneli</span> : <span className="text-sm font-bold">Emlakçı Paneli</span>}
+              {compact ? <span className="sr-only">{shell.title}</span> : <span className="text-sm font-bold">{shell.title}</span>}
             </Link>
-            <NavLinks path={path} compact={compact} suspended={suspended} />
+            <div className="min-h-0 flex-1 overflow-y-auto"><NavLinks shell={shell} path={path} compact={compact} suspended={suspended} /></div>
+            <PanelSiteReturn compact={compact} />
           </div>
         </aside>
         <main className="min-w-0 flex-1 overflow-x-hidden px-3 py-5 sm:px-5 lg:px-8">
@@ -297,20 +356,21 @@ export function AgentShell({ children }: { children: ReactNode }) {
       </div>
       {drawer && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <button type="button" className="absolute inset-0 bg-[#1F2933]/40" aria-label="Menüyü kapat" data-testid="button-agent-overlay" onClick={() => { setDrawer(false); menuButton.current?.focus(); }} />
+          <button type="button" className="absolute inset-0 bg-[#1F2933]/40" aria-label="Menüyü kapat" data-testid={`button-${shell.prefix}-overlay`} onClick={() => { setDrawer(false); menuButton.current?.focus(); }} />
           <aside
             ref={drawerRef}
             id="agent-panel-drawer"
             role="dialog"
             aria-modal="true"
-            aria-label="Emlakçı paneli menüsü"
+            aria-label={`${shell.title} menüsü`}
             className="absolute inset-y-0 left-0 flex w-[min(18rem,calc(100vw-3rem))] flex-col gap-4 bg-white p-3 shadow-lg"
           >
-            <Link href="/panel" className="flex items-center gap-2 px-1" onClick={() => setDrawer(false)}>
+            <Link href={shell.home} className="flex items-center gap-2 px-1" onClick={() => setDrawer(false)}>
               <img src={`${import.meta.env.BASE_URL}yuva-logo.svg`} alt="" className="h-8 w-auto" />
-              <span className="text-sm font-bold">Emlakçı Paneli</span>
+              <span className="text-sm font-bold">{shell.title}</span>
             </Link>
-            <NavLinks path={path} compact={false} suspended={suspended} onNavigate={() => setDrawer(false)} />
+            <div className="min-h-0 flex-1 overflow-y-auto"><NavLinks shell={shell} path={path} compact={false} suspended={suspended} onNavigate={() => setDrawer(false)} /></div>
+            <PanelSiteReturn compact={false} onNavigate={() => setDrawer(false)} />
           </aside>
         </div>
       )}
