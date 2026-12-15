@@ -573,4 +573,3 @@ export function ManagementEvents({ events, total }: { events: AuditLog[]; total:
     </section>
   );
 }
-

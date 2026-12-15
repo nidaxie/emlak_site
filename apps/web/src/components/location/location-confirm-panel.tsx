@@ -431,4 +431,3 @@ function savedValuesOf(saved: SavedLocation, values: AddressFormValues): Address
     parcelNumber: str('parcelNumber'),
   };
 }
-

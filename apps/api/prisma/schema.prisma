@@ -491,14 +491,13 @@ model Neighborhood {
   postalCode       String?           @db.VarChar(5)
   postalCodeStatus PostalCodeStatus?
   district   District   @relation(fields: [districtId], references: [id], onDelete: Restrict)
-  properties Property[]
-  projects   Project[]
+  properties   Property[]
+  projects     Project[]
 
   pois         NeighborhoodPoi[]
   demographics NeighborhoodDemographic[]
   analyses     NeighborhoodAnalysis[]
   boundary     NeighborhoodBoundary?
-
   @@unique([districtId, name])
   @@index([districtId])
   @@index([sourceId])
@@ -865,7 +864,6 @@ model NeighborhoodAnalysis {
   @@index([neighborhoodId, calculatedAt])
   @@map("neighborhood_analyses")
 }
-
 enum LocationStatus {
   UNVERIFIED
   GEOCODED

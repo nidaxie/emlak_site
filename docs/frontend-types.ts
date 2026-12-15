@@ -1856,4 +1856,3 @@ export type AreaBounds =
   | { level: null };
 
 export type AdminAreaStatus = 'MATCH' | 'UNCERTAIN' | 'MISMATCH' | 'UNAVAILABLE' | 'NOT_LOADED';
-

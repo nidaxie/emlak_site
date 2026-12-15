@@ -38,21 +38,9 @@ Thumbs.db
 # Docker
 docker-data/
 
-# Local object storage data. A bare "storage/" pattern would also
-# ignore apps/api/src/modules/storage.
+# Local object storage data
 /storage/
 apps/api/storage/
-
-# Local database backups
-*.dump
-*.backup
-*.sql.gz
-
-# Local data exports
-yuva-poi-coordinates.csv
-yuva-*-candidates.csv
-yuva-*-geometries*.geojson
-/yuva-e2e-storage/
 
 # Local database backups
 *.dump
