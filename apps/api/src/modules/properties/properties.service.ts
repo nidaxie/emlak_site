@@ -78,6 +78,12 @@ import { ListAdminPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { ListAgentPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { ListDeveloperPropertiesQueryDto } from './dto/list-properties-query.dto';
 import { ListPublicPropertiesQueryDto } from './dto/list-properties-query.dto';
+import { PropertyMapQueryDto } from './dto/list-properties-query.dto';
+import {
+  orderForMap,
+  parseMapArea,
+  matchingCandidates,
+} from '../geocoding/map-search';
 import type { PublicSellerFilter } from './dto/list-properties-query.dto';
 import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
@@ -240,6 +246,30 @@ const listCoverSelect = {
   take: 1,
   select: { fileId: true, isCover: true },
 };
+
+// Marker + preview card only: no description, address note, owner data,
+// fingerprints or provider metadata.
+const mapSelect = {
+  id: true,
+  title: true,
+  listingType: true,
+  propertyType: true,
+  price: true,
+  currency: true,
+  rooms: true,
+  livingRooms: true,
+  grossAreaM2: true,
+  projectId: true,
+  latitude: true,
+  longitude: true,
+  addressFingerprint: true,
+  locationStatus: true,
+  confirmedAddressFingerprint: true,
+  city: { select: { name: true } },
+  district: { select: { name: true } },
+  neighborhood: { select: { name: true } },
+  images: listCoverSelect,
+} satisfies Prisma.PropertySelect;
 
 const gallerySelect = {
   where: { deletedAt: null },
@@ -854,53 +884,7 @@ export class PropertiesService {
   ) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const minPrice = queryDecimal(query.minPrice);
-    const maxPrice = queryDecimal(query.maxPrice);
-    const minArea = queryDecimal(query.minArea);
-    const maxArea = queryDecimal(query.maxArea);
-    assertRangeOrder(minPrice, maxPrice, 'Invalid price range');
-    assertRangeOrder(minArea, maxArea, 'Invalid area range');
-
-    const title = query.search?.trim();
-    const where = {
-      ...publicPropertyWhere,
-      ...(scope.agentProfileId ? { agentProfileId: scope.agentProfileId } : {}),
-      ...(scope.developerProfileId
-        ? { developerProfileId: scope.developerProfileId }
-        : {}),
-      ...(scope.projectId ? { projectId: scope.projectId } : {}),
-      ...sellerFilterWhere(query.sellerType),
-      ...(title
-        ? { title: { contains: title, mode: 'insensitive' as const } }
-        : {}),
-      ...(query.listingType ? { listingType: query.listingType } : {}),
-      ...(query.propertyType ? { propertyType: query.propertyType } : {}),
-      ...(query.city ? { city: { name: query.city } } : {}),
-      ...(query.district ? { district: { name: query.district } } : {}),
-      ...(query.neighborhood
-        ? { neighborhood: { name: query.neighborhood } }
-        : {}),
-      ...(query.rooms !== undefined ? { rooms: query.rooms } : {}),
-      ...(query.livingRooms !== undefined
-        ? { livingRooms: query.livingRooms }
-        : {}),
-      ...(minPrice || maxPrice
-        ? {
-            price: {
-              ...(minPrice ? { gte: minPrice } : {}),
-              ...(maxPrice ? { lte: maxPrice } : {}),
-            },
-          }
-        : {}),
-      ...(minArea || maxArea
-        ? {
-            grossAreaM2: {
-              ...(minArea ? { gte: minArea } : {}),
-              ...(maxArea ? { lte: maxArea } : {}),
-            },
-          }
-        : {}),
-    };
+    const where = publicListWhere(query, scope);
     const [items, total] = await Promise.all([
       this.prisma.property.findMany({
         where,
@@ -924,6 +908,83 @@ export class PropertiesService {
       page,
       limit,
       total,
+    };
+  }
+
+  /**
+   * Public map search (PAKET 3): same filters as listPublic, restricted to
+   * records with a location confirmed for their current address inside the
+   * requested area. Returns only what a marker and its preview card need.
+   */
+  async mapPublic(query: PropertyMapQueryDto) {
+    const area = parseMapArea(query);
+    const filter = publicListWhere(query);
+    const { distance, truncated } = await matchingCandidates(
+      this.prisma,
+      'properties',
+      area,
+      async (ids) =>
+        (
+          await this.prisma.property.findMany({
+            where: { AND: [filter, { id: { in: ids } }] },
+            select: { id: true },
+          })
+        ).map((row) => row.id),
+    );
+    const where: Prisma.PropertyWhereInput = {
+      AND: [filter, { id: { in: [...distance.keys()] } }],
+    };
+    const byDistance = !!area.circle && query.mapSort !== 'relevance';
+    const [rows, total] = await Promise.all([
+      this.prisma.property.findMany({
+        where,
+        orderBy: orderBy(query.sort ?? 'newest'),
+        // Radius search is ordered by distance after the read.
+        ...(byDistance ? {} : { take: area.limit }),
+        select: mapSelect,
+      }),
+      this.prisma.property.count({ where }),
+    ]);
+    const ordered = orderForMap(rows, distance, byDistance).slice(
+      0,
+      area.limit,
+    );
+    const items = ordered.flatMap((row) => {
+      const point = publicCoordinates(row);
+      if (point.latitude === null || point.longitude === null) return [];
+      return [
+        {
+          id: row.id,
+          title: row.title,
+          listingType: row.listingType,
+          propertyType: row.propertyType,
+          price: formatMoney(row.price),
+          currency: row.currency,
+          latitude: point.latitude,
+          longitude: point.longitude,
+          rooms: row.rooms,
+          livingRooms: row.livingRooms,
+          grossAreaM2: formatMoney(row.grossAreaM2),
+          city: row.city?.name ?? null,
+          district: row.district?.name ?? null,
+          neighborhood: row.neighborhood?.name ?? null,
+          projectId: row.projectId,
+          coverImageUrl: publicFileUrl(
+            (row.images.find((image) => image.isCover) ?? row.images[0])
+              ?.fileId,
+          ),
+          distanceM: distance.get(row.id) ?? null,
+        },
+      ];
+    });
+    return {
+      items,
+      total,
+      returned: items.length,
+      limit: area.limit,
+      // More records match than are returned (marker limit or candidate cap).
+      limited: total > items.length || truncated,
+      totalIsLowerBound: truncated,
     };
   }
 
@@ -2903,4 +2964,65 @@ function isUniqueViolation(error: unknown) {
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === 'P2002'
   );
+}
+
+/**
+ * Public list predicate shared by the list and the map search (PAKET 3), so
+ * both apply exactly the same filters.
+ */
+export function publicListWhere(
+  query: ListPublicPropertiesQueryDto,
+  scope: {
+    agentProfileId?: string;
+    developerProfileId?: string;
+    projectId?: string;
+  } = {},
+) {
+  const minPrice = queryDecimal(query.minPrice);
+  const maxPrice = queryDecimal(query.maxPrice);
+  const minArea = queryDecimal(query.minArea);
+  const maxArea = queryDecimal(query.maxArea);
+  assertRangeOrder(minPrice, maxPrice, 'Invalid price range');
+  assertRangeOrder(minArea, maxArea, 'Invalid area range');
+
+  const title = query.search?.trim();
+  return {
+    ...publicPropertyWhere,
+    ...(scope.agentProfileId ? { agentProfileId: scope.agentProfileId } : {}),
+    ...(scope.developerProfileId
+      ? { developerProfileId: scope.developerProfileId }
+      : {}),
+    ...(scope.projectId ? { projectId: scope.projectId } : {}),
+    ...sellerFilterWhere(query.sellerType),
+    ...(title
+      ? { title: { contains: title, mode: 'insensitive' as const } }
+      : {}),
+    ...(query.listingType ? { listingType: query.listingType } : {}),
+    ...(query.propertyType ? { propertyType: query.propertyType } : {}),
+    ...(query.city ? { city: { name: query.city } } : {}),
+    ...(query.district ? { district: { name: query.district } } : {}),
+    ...(query.neighborhood
+      ? { neighborhood: { name: query.neighborhood } }
+      : {}),
+    ...(query.rooms !== undefined ? { rooms: query.rooms } : {}),
+    ...(query.livingRooms !== undefined
+      ? { livingRooms: query.livingRooms }
+      : {}),
+    ...(minPrice || maxPrice
+      ? {
+          price: {
+            ...(minPrice ? { gte: minPrice } : {}),
+            ...(maxPrice ? { lte: maxPrice } : {}),
+          },
+        }
+      : {}),
+    ...(minArea || maxArea
+      ? {
+          grossAreaM2: {
+            ...(minArea ? { gte: minArea } : {}),
+            ...(maxArea ? { lte: maxArea } : {}),
+          },
+        }
+      : {}),
+  } satisfies Prisma.PropertyWhereInput;
 }

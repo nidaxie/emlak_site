@@ -44,4 +44,50 @@ describe('HealthService', () => {
       ServiceUnavailableException,
     );
   });
+
+  describe('ready', () => {
+    const live = () =>
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ ok: 1 }])
+        .mockResolvedValueOnce([{ extname: 'postgis' }]);
+
+    it('is ok when country, province and district boundaries cover the catalog', async () => {
+      live().mockResolvedValueOnce([
+        { country: true, cities: true, districts: true },
+      ]);
+      await expect(service.ready()).resolves.toEqual({
+        status: 'ok',
+        checks: { database: 'up', postgis: 'up', locationBoundaries: 'up' },
+      });
+    });
+
+    it.each([
+      [
+        'district data missing',
+        { country: true, cities: true, districts: false },
+      ],
+      [
+        'province data missing',
+        { country: true, cities: false, districts: true },
+      ],
+      [
+        'country data missing',
+        { country: false, cities: true, districts: true },
+      ],
+    ])('is degraded, not failed, when %s', async (_name, row) => {
+      live().mockResolvedValueOnce([row]);
+      await expect(service.ready()).resolves.toEqual({
+        status: 'degraded',
+        checks: { database: 'up', postgis: 'up', locationBoundaries: 'down' },
+      });
+    });
+
+    it('is degraded when the boundary query fails', async () => {
+      live().mockRejectedValueOnce(new Error('relation does not exist'));
+      await expect(service.ready()).resolves.toMatchObject({
+        status: 'degraded',
+        checks: { locationBoundaries: 'down' },
+      });
+    });
+  });
 });

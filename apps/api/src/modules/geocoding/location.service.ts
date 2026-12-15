@@ -44,7 +44,11 @@ import {
   distanceM,
 } from './match';
 import type { ProviderPlace } from './providers/geocoding-provider';
-import { checkTurkeyBoundary } from './turkey-boundary.service';
+import {
+  AdminAreaCheck,
+  checkAdminArea,
+  checkTurkeyBoundary,
+} from './turkey-boundary.service';
 
 export type LocationTarget = 'property' | 'project';
 type Tx = Prisma.TransactionClient;
@@ -93,7 +97,55 @@ export type ManualPinCheck = {
   boundary: 'INSIDE' | 'UNCERTAIN';
   addressCheck: 'MATCH' | 'PARTIAL' | 'UNVERIFIED';
   neighborhood: 'MATCH' | 'MISMATCH' | 'MISSING' | 'UNVERIFIED';
+  /** Our own province/district polygon check (PAKET 3). */
+  province: AdminAreaCheck['province'];
+  district: AdminAreaCheck['district'];
 };
+
+/** Shown when the boundary data needed for the check is missing. */
+export const BOUNDARY_SERVICE_UNAVAILABLE_MESSAGE =
+  'Konum doğrulama hizmeti şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.';
+
+/**
+ * Rejects a pin outside the selected province/district (own PostGIS data).
+ * Fails closed: missing province or district data (no active dataset, or no
+ * polygon for the selected unit) is never treated as a pass, and the
+ * country-level fallback cannot stand in for either level (PAKET 4).
+ */
+export function assertAdminArea(
+  area: AdminAreaCheck,
+  cityId: string | null,
+  districtId: string | null,
+) {
+  if (area.province === 'NOT_LOADED' || area.district === 'NOT_LOADED') {
+    throw new GeoException('LOCATION_VALIDATION_UNAVAILABLE', {
+      message: BOUNDARY_SERVICE_UNAVAILABLE_MESSAGE,
+      reason: 'ADMIN_BOUNDARY_NOT_LOADED',
+    });
+  }
+  // Without a selected province and district there is nothing to verify the
+  // pin against; never let that pass as a match.
+  if (!cityId || !districtId) {
+    throw new GeoException('STRUCTURED_ADDRESS_REQUIRED');
+  }
+  if (area.province === 'MISMATCH')
+    throw new GeoException('LOCATION_PROVINCE_MISMATCH', {
+      checks: { province: 'MISMATCH', district: area.district },
+    });
+  if (area.district === 'MISMATCH')
+    throw new GeoException('LOCATION_DISTRICT_MISMATCH', {
+      checks: { province: area.province, district: 'MISMATCH' },
+    });
+  if (
+    (cityId && area.province === 'UNAVAILABLE') ||
+    (districtId && area.district === 'UNAVAILABLE')
+  ) {
+    throw new GeoException('LOCATION_VALIDATION_UNAVAILABLE', {
+      message: BOUNDARY_SERVICE_UNAVAILABLE_MESSAGE,
+      reason: 'ADMIN_BOUNDARY_MISSING',
+    });
+  }
+}
 
 @Injectable()
 export class LocationService {
@@ -406,6 +458,20 @@ export class LocationService {
         throw new GeoException('LOCATION_OUTSIDE_TURKEY');
       if (boundary.status === 'UNAVAILABLE')
         throw new GeoException('LOCATION_VALIDATION_UNAVAILABLE');
+      const owned = await this.loadOwnedRow(this.prisma, user, target, id);
+      const candidateCity = dto.address?.cityId ?? owned.cityId ?? null;
+      const candidateDistrict =
+        dto.address?.districtId ?? owned.districtId ?? null;
+      assertAdminArea(
+        await checkAdminArea(
+          this.prisma,
+          point,
+          candidateCity,
+          candidateDistrict,
+        ),
+        candidateCity,
+        candidateDistrict,
+      );
       return {
         point,
         fingerprint: payload.fingerprint,
@@ -463,6 +529,18 @@ export class LocationService {
         ? await this.catalogNames({ cityId, districtId, neighborhoodId })
         : null;
 
+    // Own polygons first: no provider call is needed to reject a pin in the
+    // wrong province or district.
+    const area = await checkAdminArea(
+      this.prisma,
+      point,
+      cityId ?? null,
+      districtId ?? null,
+    );
+    assertAdminArea(area, cityId ?? null, districtId ?? null);
+    const polygonProvince = area.province === 'MATCH';
+    const polygonDistrict = area.district === 'MATCH';
+
     let place: ProviderPlace | null = null;
     let reverseFailed = false;
     if (this.geocoding.available) {
@@ -488,26 +566,38 @@ export class LocationService {
       throw new GeoException('LOCATION_VALIDATION_UNAVAILABLE');
     }
 
+    const boundaryStatus =
+      boundary.status === 'INSIDE'
+        ? ('INSIDE' as const)
+        : ('UNCERTAIN' as const);
     if (!place || !names || reverseFailed) {
       return {
-        boundary: boundary.status === 'INSIDE' ? 'INSIDE' : 'UNCERTAIN',
-        addressCheck: 'UNVERIFIED',
+        boundary: boundaryStatus,
+        addressCheck:
+          polygonProvince && polygonDistrict ? 'MATCH' : 'UNVERIFIED',
         neighborhood: 'UNVERIFIED',
+        province: area.province,
+        district: area.district,
       };
     }
     const checks = adminChecks(place, names);
-    if (checks.province === 'MISMATCH' || checks.district === 'MISMATCH') {
+    // The provider's admin names are a second signal; where our own polygon
+    // already confirms the level, a provider disagreement does not reject.
+    const provinceMismatch = checks.province === 'MISMATCH' && !polygonProvince;
+    const districtMismatch = checks.district === 'MISMATCH' && !polygonDistrict;
+    if (provinceMismatch || districtMismatch) {
       throw new GeoException('ADDRESS_MISMATCH', {
         checks: { province: checks.province, district: checks.district },
       });
     }
+    const provinceOk = polygonProvince || checks.province === 'MATCH';
+    const districtOk = polygonDistrict || checks.district === 'MATCH';
     return {
-      boundary: boundary.status === 'INSIDE' ? 'INSIDE' : 'UNCERTAIN',
-      addressCheck:
-        checks.province === 'MATCH' && checks.district === 'MATCH'
-          ? 'MATCH'
-          : 'PARTIAL',
+      boundary: boundaryStatus,
+      addressCheck: provinceOk && districtOk ? 'MATCH' : 'PARTIAL',
       neighborhood: checks.neighborhood,
+      province: area.province,
+      district: area.district,
     };
   }
 

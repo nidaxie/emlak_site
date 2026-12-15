@@ -29,6 +29,7 @@ import { SavePropertyDraftDto } from './dto/save-property-draft.dto';
 import {
   ListAgentPropertiesQueryDto,
   ListPublicPropertiesQueryDto,
+  PropertyMapQueryDto,
 } from './dto/list-properties-query.dto';
 import { PropertySummaryQueryDto } from './dto/property-summary-query.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
@@ -214,6 +215,12 @@ export class PropertiesController {
     @Query() query: ListPublicPropertiesQueryDto,
   ) {
     return this.properties.listPublic(query, { userId: user?.id });
+  }
+
+  // PAKET 3 public map search; declared before ':id'.
+  @Get('map')
+  map(@Query() query: PropertyMapQueryDto) {
+    return this.properties.mapPublic(query);
   }
 
   @Get(':id')

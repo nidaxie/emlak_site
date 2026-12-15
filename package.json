@@ -20,7 +20,9 @@
     "test:e2e": "npm run test:e2e -w api",
     "db:generate": "npm run prisma:generate -w api",
     "db:migrate": "npm run prisma:migrate -w api",
-    "db:deploy": "npm run prisma:deploy -w api"
+    "db:deploy": "npm run prisma:deploy -w api",
+    "db:setup-geo": "npm run setup:geo -w api",
+    "db:check-geo": "npm run setup:geo:check -w api"
   },
   "engines": {
     "node": ">=22.18.0",

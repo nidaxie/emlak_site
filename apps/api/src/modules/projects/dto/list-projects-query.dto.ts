@@ -21,6 +21,7 @@ import {
   ProjectStatus,
   ProjectType,
 } from '../../../generated/prisma/enums';
+import { WithMapArea } from '../../geocoding/map-search';
 
 const trimmedOrUndefined = ({ value }: { value: unknown }) => {
   if (typeof value !== 'string') return value;
@@ -176,3 +177,8 @@ export class ListAdminProjectsQueryDto extends ListOwnProjectsQueryDto {
   @IsIn(['true', 'false'])
   deleted?: 'true' | 'false';
 }
+
+/** GET /projects/map: the public project filters plus the map area (PAKET 3). */
+export class ProjectMapQueryDto extends WithMapArea(
+  ListPublicProjectsQueryDto,
+) {}
