@@ -1,4 +1,3 @@
-
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -16,6 +15,11 @@ export class NeighborhoodIntelligenceController {
     private readonly intelligence: NeighborhoodIntelligenceService,
     private readonly poiService: PoiService,
   ) {}
+
+  @Get('boundaries')
+  boundaries() {
+    return this.intelligence.boundaries();
+  }
 
   @Get()
   overview() {
