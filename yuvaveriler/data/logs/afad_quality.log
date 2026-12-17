@@ -1,0 +1,27 @@
+AFAD records 1000
+fields ['country', 'date', 'depth', 'district', 'eventID', 'isEventUpdate', 'lastUpdateDate', 'latitude', 'location', 'longitude', 'magnitude', 'neighborhood', 'province', 'rms', 'type']
+in TR bbox 966 outside 34
+null island 0
+dup eventID 0
+mag min/max 0.6 4.9
+mag types Counter({'ML': 991, 'MW': 9})
+country [('Türkiye', 957), (None, 14), ('Suriye', 9), ('Bulgaristan', 6), ('İran', 5), ('Irak', 4)]
+missing province 0
+date range 2026-11-11T21:29:38 2026-11-24T12:42:07
+Konya province events 12
+  2026-11-24T00:29:17 1.9 Ilgın (Konya) 38.3015 31.9415 7
+  2026-11-23T23:26:15 0.9 Ilgın (Konya) 38.32367 31.89733 7
+  2026-11-23T23:24:18 1.6 Ilgın (Konya) 38.30267 31.94583 7
+  2026-11-23T22:48:27 2.5 Ilgın (Konya) 38.28867 31.961 7
+  2026-11-22T01:14:14 1.2 Tuz Gölü - [09.37 km] Cihanbeyli (Konya) 38.60967 33.28633 10.99
+within 100km of Konya center: 10
+
+USGS records 80 metadata 1795529893000 https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=2005-01-01&endtime=2025-12-31&minlatitude=36.5&maxlatitude=39.2&minlongitude=31.0&maxlongitude=34.0&minmagnitude=2.5&limit=20000
+mag 2.6 5.2
+time 2005-01-06 16:23:06.760000 2025-09-22 06:03:35.766000
+  2023-02-25 10:27:10.918000 5.2 15 km ENE of Emirgazi, Turkey [33.9876, 37.9797, 11.752] 132.4 km
+  2021-11-08 17:43:21.856000 5.1 23 km SE of Derbent, Turkey [32.1713, 37.8434, 10] 27.7 km
+  2025-05-15 12:46:37.436000 5 14 km ENE of Kulu, Turkey [33.238, 39.1296, 10] 154.5 km
+  2013-12-08 17:31:56.380000 4.9 21 km SW of Side, Turkey [31.2427, 36.6148, 88.6] 177.8 km
+  2009-09-11 01:58:30 4.9 8 km NNW of Konya, Turkey [32.438, 37.936, 5.4] 8.2 km
+within 50km: 10
