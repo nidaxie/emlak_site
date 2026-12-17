@@ -1,0 +1,846 @@
+YUVA - Teknik Yol Haritası  |  1
+YUVA
+Bölge Güvenliği/Erişilebilirlik ve AFAD Deprem Tehlike Entegrasyonu
+Araştırma, Uygulama ve Sistem Entegrasyon Yol Haritası
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  2
+1. Dokümanın Amacı
+Bu dokümanın amacı YUVA projesinde geliştirilecek iki temel analiz modülü için araştırma ve entegrasyon sürecini 
+tanımlamaktır:
+1. Bölge Güvenliği / Erişilebilirlik Analizi
+2. AFAD Deprem Tehlike Entegrasyonu
+Bu modüller doğrudan mevcut YUVA web uygulamasına entegre edilecektir.
+Mevcut sistemde ilanların:
+• şehir,
+• ilçe,
+• mahalle,
+• açık adres,
+• ileride otomatik doldurulacak latitude/longitude
+bilgileri bulunmaktadır.
+PostgreSQL üzerinde PostGIS altyapısı da mevcuttur. Bu nedenle analizlerin temelinde konumsal sorgular 
+kullanılacaktır.
+Ana prensip:
+Analizler ilan sahibinin girdiği adrese ve sistem tarafından üretilecek koordinata bağlı olarak çalışacaktır.
+2. Mevcut YUVA Sistemi ile Entegrasyon Noktası
+Mevcut yapı kabaca:
+React Frontend
+      ↓
+NestJS API
+      ↓
+Prisma
+      ↓
+PostgreSQL + PostGIS
+şeklindedir.
+Analiz modülleri bu yapının dışına ayrı bir uygulama olarak kurulmayacaktır.
+Önerilen yapı:
+Property
+   │
+   ├── latitude
+   ├── longitude
+   └── location
+         │
+         ▼
+   Spatial Analysis Services
+         │
+     ┌───┴────┐
+     │        │
+     ▼        ▼
+Neighborhood  Earthquake
+Analysis      Analysis
+Backend içerisinde ayrı modüller oluşturulabilir:
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  3
+modules/
+├── neighborhood-analysis/
+├── earthquake-analysis/
+├── geospatial/
+└── external-data/
+3. ÇALIŞMAYA BAŞLAMADAN ÖNCE YAPILACAKLAR
+Arkadaşın doğrudan kod yazmaya başlamamalıdır.
+Önce aşağıdaki araştırmalar tamamlanmalıdır.
+Araştırılması gerekenler
+Konumsal altyapı
+• PostGIS geography ve geometry farkı
+• SRID nedir?
+• WGS84 / EPSG:4326
+• metre cinsinden mesafe sorguları
+• spatial index
+• ST_DWithin
+• ST_Distance
+• nearest-neighbor sorguları
+Özellikle yakınlık aramalarında ST_DWithin kullanılmalıdır. PostGIS dokümantasyonuna göre ST_DWithin 
+belirli mesafe içerisindeki geometrileri test eder ve spatial indexlerden yararlanabilir.
+BÖLÜM A
+BÖLGE GÜVENLİĞİ / ERİŞİLEBİLİRLİK ANALİZİ
+4. Modülün Amacı
+Bu modülün amacı bir gayrimenkulün çevresindeki önemli hizmet noktalarını analiz ederek kullanıcıya bölgenin:
+• sağlık hizmetlerine erişimini,
+• güvenlik hizmetlerine erişimini,
+• acil müdahale imkânlarını,
+• afet sonrası erişilebilirliğini
+anlaşılır biçimde göstermektir.
+Burada dikkat edilmesi gereken en önemli konu:
+Sistem kesin olarak “bu mahalle güvenlidir” veya “bu mahalle tehlikelidir” dememelidir.
+Çünkü yalnız hastane/polis mesafesine bakarak gerçek suç veya güvenlik riski ölçülemez.
+Bu nedenle kullanıcıya:
+Bölge Güvenliği ve Erişilebilirlik Göstergesi
+veya daha temkinli olarak:
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  4
+Bölgesel Erişilebilirlik Profili
+sunulması önerilir.
+5. Hangi Veriler Toplanacak?
+İlk sürüm için aşağıdaki POI kategorileri yeterlidir.
+Kategori Amaç
+Hastane Acil sağlık erişimi
+Sağlık merkezi Temel sağlık erişimi
+Polis merkezi Güvenlik hizmetine erişim
+Jandarma Güvenlik hizmetine erişim
+İtfaiye Acil müdahale
+Afet toplanma alanı Afet sonrası erişim
+Eczane Sağlık erişimi
+Toplu taşıma Genel erişilebilirlik
+İlk sürümde çok fazla kategori eklenmemelidir.
+Önce 5–8 anlamlı özellik ile başlanmalıdır.
+6. Veri Kaynaklarının Araştırılması
+Öncelik sırası:
+1. Resmî kamu verileri
+2. Belediyelerin açık veri portalları
+3. AFAD
+4. OpenStreetMap
+5. Diğer güvenilir açık veri kaynakları
+OpenStreetMap/Overpass araştırılabilir ancak veri kaynağı olarak kullanılacaksa:
+• kaynak açıkça kaydedilmeli,
+• verinin güncellik tarihi tutulmalı,
+• eksik POI olabileceği kabul edilmelidir.
+Sistem runtime sırasında her kullanıcı isteğinde dış API’ye bağımlı olmamalıdır.
+Tercih:
+External Data
+↓
+Import / ETL
+↓
+YUVA PostgreSQL
+↓
+PostGIS
+7. Önerilen Veri Modeli
+Yeni bir POI tablosu oluşturulabilir.
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  5
+Örnek:
+PointOfInterest
+-------------------------
+id
+name
+type
+latitude
+longitude
+location
+source
+sourceExternalId
+cityId
+districtId
+updatedAt
+type örnekleri:
+HOSPITAL
+HEALTH_CENTER
+POLICE
+GENDARMERIE
+FIRE_STATION
+ASSEMBLY_AREA
+PHARMACY
+PUBLIC_TRANSPORT
+PostGIS alanı:
+location geography(Point, 4326)
+olarak düşünülebilir.
+Spatial index mutlaka araştırılmalı ve kullanılmalıdır.
+8. İlan Üzerinden Hesaplanacak Özellikler
+Her Property için aşağıdaki feature’lar üretilebilir:
+nearestHospitalDistance
+nearestHealthCenterDistance
+nearestPoliceDistance
+nearestGendarmerieDistance
+nearestFireStationDistance
+nearestAssemblyAreaDistance
+Ek olarak:
+hospitalCount3km
+policeCount3km
+healthCenterCount3km
+assemblyAreaCount2km
+gibi yoğunluk özellikleri üretilebilir.
+9. Mesafe Hesaplama Mantığı
+Örneğin:
+Property location
+      ↓
+ST_DWithin
+      ↓
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  6
+3 km içindeki hastaneler
+      ↓
+ST_Distance
+      ↓
+en yakın hastane
+PostGIS geography kullanılırsa mesafe metre cinsinden hesaplanabilir.
+Örnek sonuç:
+Hastane             1.2 km
+Polis               800 m
+İtfaiye             2.1 km
+Toplanma alanı      650 m
+10. İlk Skor Sistemi
+ML modelinden önce mutlaka açıklanabilir bir baseline oluşturulmalıdır.
+Örneğin tüm mesafeler normalize edilir:
+0 = kötü erişim
+100 = çok iyi erişim
+Örnek:
+healthScore
+securityAccessScore
+emergencyScore
+disasterAccessScore
+Daha sonra:
+OverallAccessibility =
+0.30 × healthScore
++ 0.25 × securityAccessScore
++ 0.20 × emergencyScore
++ 0.15 × disasterAccessScore
++ 0.10 × transportScore
+Bu yalnızca örnek başlangıç formülüdür.
+Ağırlıklar bilimsel gerçek olarak sunulmamalıdır.
+11. ML Algoritması Neden Kullanılacak?
+Hocanın yapay zekâ algoritması gereksinimini karşılamak için:
+K-Means veya HDBSCAN
+kullanılabilir.
+Ama algoritmanın amacı yanlış anlatılmamalıdır.
+Amaç:
+Bölgeleri önceden elle “iyi / kötü” olarak etiketlemek değil, benzer erişilebilirlik özelliklerine sahip 
+bölgeleri veriye göre gruplamak.
+Model girdileri:
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  7
+nearestHospitalDistance
+nearestPoliceDistance
+nearestFireStationDistance
+nearestAssemblyAreaDistance
+hospitalCount3km
+policeCount3km
+publicTransportCount
+...
+12. K-Means Kullanılırsa
+Önce feature’lar normalize edilir:
+Raw Features
+↓
+StandardScaler
+↓
+K-Means
+↓
+Cluster 0
+Cluster 1
+Cluster 2
+Sonra kümeler incelenir.
+Örneğin:
+Cluster 0
+- hastane yakın
+- polis yakın
+- itfaiye yakın
+→ Yüksek Erişilebilirlik
+Cluster 1
+→ Orta Erişilebilirlik
+Cluster 2
+→ Düşük Erişilebilirlik
+Burada kullanıcıya:
+Cluster 2
+gösterilmeyecektir.
+Kullanıcı:
+Bölgesel erişilebilirlik: Yüksek
+gibi anlaşılır çıktı görecektir.
+13. HDBSCAN Ne Zaman Araştırılmalı?
+HDBSCAN şu durumlarda değerlendirilebilir:
+• küme sayısı bilinmiyorsa,
+• bölgeler düzensiz dağılıyorsa,
+• bazı bölgeler hiçbir kümeye doğal olarak uymuyorsa,
+• outlier tespiti isteniyorsa.
+İlk prototip için:
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  8
+K-Means baseline
+oluşturmak daha kolay ve açıklanabilirdir.
+Daha sonra HDBSCAN ile karşılaştırma yapılabilir.
+14. ML Modelinin Değerlendirilmesi
+Clustering olduğu için accuracy kullanılmaz.
+Araştırılması gereken metrikler:
+• Silhouette Score
+• Davies-Bouldin Index
+• cluster size distribution
+• feature means per cluster
+Ayrıca cluster profilleri manuel olarak yorumlanmalıdır.
+15. Kullanıcıya Gösterilecek Sonuç
+İlan detayında:
+Bölge Analizi
+Erişilebilirlik Profili
+YÜKSEK
+Sağlık hizmetleri
+Yüksek
+Güvenlik hizmetlerine erişim
+Orta
+En yakın hastane
+1.2 km
+En yakın polis/jandarma
+800 m
+En yakın itfaiye
+2.1 km
+Afet toplanma alanı
+650 m
+Altında:
+Bu değerlendirme konumsal erişilebilirlik verilerinden üretilmiş bir karar destek göstergesidir.
+uyarısı bulunmalıdır.
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  9
+BÖLÜM B
+AFAD DEPREM TEHLİKE ENTEGRASYONU
+16. En Önemli Kavramsal Kural
+Burada ilk yapılması gereken şey terminolojiyi doğru kullanmaktır.
+AFAD açıkça:
+Türkiye Deprem Tehlike Haritası bir risk haritası değildir.
+Harita deprem tehlikesini en büyük yer ivmesi gibi parametrelerle göstermektedir. Gerçek risk değerlendirmesi için 
+yapıların, nüfusun ve olası kayıpların da hesaba katılması gerekir.
+Bu yüzden YUVA’da ilk ürün adı:
+Deprem Tehlike Göstergesi
+olmalıdır.
+İlk aşamada:
+Deprem Risk Skoru
+adı kullanılmamalıdır.
+17. AFAD Verisi Hakkında Araştırılacaklar
+Arkadaşın özellikle şu konuları araştırmalıdır:
+Türkiye Deprem Tehlike Haritası
+• PGA nedir?
+• spektral ivme nedir?
+• tekrar periyodu nedir?
+• koordinat bazlı değer nasıl elde edilir?
+• resmi veri formatı var mı?
+• toplu kullanım/lisans şartları nedir?
+AFAD’ın haritası koordinat bazlı tehlike değerleri sunmaktadır. Harita 1 Ocak 2019’da yürürlüğe girmiştir.
+18. Çok Kritik Sınırlama
+AFAD’ın kendi uyarısına göre TDTH:
+• standart bir zemin koşulu esas alır,
+• yerel zemin etkilerini,
+• sıvılaşmayı,
+• büyütmeyi,
+• farklı oturmayı
+tek başına içermez.
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  10
+Bu nedenle kullanıcıya:
+“Bu bina depremde güvenlidir.”
+denemez.
+19. AFAD Earthquake Event Service
+AFAD’ın güncel deprem olayları için resmi web servisi vardır.
+Servis:
+• JSON
+• XML
+• CSV
+• KML
+• GeoJSON
+formatlarını desteklemektedir.
+Yeni servis adresi AFAD API Gateway üzerinden çalışmaktadır ve son 1000 deprem üzerinde filtreleme 
+yapılabilmektedir. Tarihler UTC’dir.
+Bu servis:
+tehlike haritasının yerine geçmez.
+Ama tarihsel/güncel deprem feature’ları üretmek için kullanılabilir.
+20. AFAD Verisi ile Çıkarılabilecek Feature’lar
+İlan koordinatı için örneğin:
+earthquakeCount50km10y
+earthquakeCount100km20y
+maxMagnitude50km
+averageMagnitude50km
+nearestRecentEarthquakeDistance
+üretilebilir.
+Ancak:
+“Çok deprem olmuş → yakında büyük deprem olacak”
+gibi yanlış çıkarım yapılmamalıdır.
+Bunlar yalnızca tarihsel/seismik bağlam feature’larıdır.
+AFAD ayrıca deprem kataloglarında koordinat, büyüklük, derinlik ve konum filtreleri sunmaktadır.
+21. Diri Fay Verisi
+AFAD harita sisteminde diri fay katmanı bulunmaktadır ve bu verinin MTA tarafından üretildiği belirtilmektedir.
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  11
+Araştırılması gerekenler:
+• MTA aktif/diri fay verisinin lisans/kullanım koşulları
+• veri formatı
+• shapefile / GeoJSON erişimi
+• mekânsal doğruluk
+Eğer kullanılabiliyorsa:
+Property
+↓
+nearest fault
+↓
+faultDistanceMeters
+feature’ı üretilebilir.
+22. AFAD İçin Önerilen Veri Yapısı
+Örneğin:
+EarthquakeEvent
+-------------------------
+id
+externalId
+eventTime
+latitude
+longitude
+depth
+magnitude
+magnitudeType
+location
+source
+Ayrıca:
+EarthquakeHazardSample
+-------------------------
+id
+latitude
+longitude
+pga
+hazardType
+source
+sourceVersion
+Diri fay:
+ActiveFault
+-------------------------
+id
+name
+geometry
+source
+23. Veri Güncelleme Stratejisi
+Deprem olayları düzenli güncellenebilir.
+Örneğin:
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  12
+AFAD API
+↓
+Scheduled Sync
+↓
+EarthquakeEvent
+Ancak Türkiye Deprem Tehlike Haritası sık değişen bir veri değildir.
+Bu nedenle:
+• static/import dataset,
+• versioned source
+olarak tutulabilir.
+Her kayıtta:
+source
+sourceVersion
+importedAt
+bulunması önerilir.
+24. İlk Deprem Tehlike Göstergesi
+İlk aşamada en güvenli yaklaşım:
+AFAD hazard value
+↓
+scientifically defined thresholds
+↓
+Düşük / Orta / Yüksek
+Burada eşikler kendiliğinden belirlenmemelidir.
+Önce:
+• AFAD,
+• TBDY,
+• akademik çalışma,
+• ilgili mühendislik kaynakları
+araştırılmalıdır.
+25. Random Forest Kullanılacaksa Kritik Şart
+Random Forest düşünülebilir ancak önemli bir şart vardır:
+Eğitim için güvenilir hedef etiketler bulunmalıdır.
+Örneğin:
+features
+↓
+Random Forest
+↓
+LOW / MEDIUM / HIGH
+yapılacaksa LOW/MEDIUM/HIGH etiketlerinin nereden geldiği açıklanabilmelidir.
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  13
+Kendi belirlediğimiz rastgele eşiklerden label üretip Random Forest eğitmek bilimsel olarak güçlü bir ML çalışması 
+değildir.
+Bu nedenle önce veri araştırması yapılmalıdır.
+26. Deprem Tarafında Daha Güvenli ML Yaklaşımı
+Eğer güvenilir label bulunamazsa:
+unsupervised clustering
+daha savunulabilir olabilir.
+Örneğin:
+PGA
+faultDistance
+historicalEarthquakeDensity
+maxMagnitude
+buildingAge
+floorCount
+↓
+StandardScaler
+↓
+K-Means
+↓
+Hazard Profiles
+Ancak bu kümeler:
+AFAD’ın resmi deprem sınıfları
+olarak sunulmamalıdır.
+Bunlar:
+YUVA veri profilleri
+olarak adlandırılmalıdır.
+27. Bina Özellikleri Konusunda Dikkat
+YUVA ilanlarında:
+• bina yaşı,
+• kat sayısı,
+• toplam kat
+gibi bilgiler bulunabilir.
+Ancak bunlardan:
+“bu bina depreme dayanıklıdır”
+sonucu çıkarılamaz.
+Çünkü bunun için:
+• taşıyıcı sistem,
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  14
+• beton dayanımı,
+• proje bilgileri,
+• zemin,
+• statik analiz,
+• mühendislik incelemesi
+gerekir.
+Dolayısıyla bina verileri yalnız:
+yardımcı karar destek feature’ı
+olarak kullanılmalıdır.
+28. AFAD + PostGIS Entegrasyon Akışı
+Önerilen akış:
+Property
+↓
+latitude / longitude
+↓
+PostGIS
+│
+├── AFAD hazard value
+├── nearest fault
+├── historical earthquakes
+└── optional ground data
+↓
+Earthquake Analysis Service
+↓
+Hazard Indicator
+↓
+Frontend
+29. Frontend Çıktısı
+Örneğin:
+Deprem Tehlike Göstergesi
+ORTA
+AFAD tehlike değeri:
+0.xx g
+En yakın aktif fay:
+xx km
+50 km çevresindeki tarihsel deprem sayısı:
+xx
+Bölgesel değerlendirme:
+Orta tehlike profili
+Altında mutlaka:
+Bu gösterge karar destek amacıyla hazırlanmıştır ve bina bazlı mühendislik değerlendirmesi yerine 
+geçmez.
+uyarısı olmalıdır.
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  15
+30. İki Analizin Birlikte Kullanımı
+İki modül ayrı tutulmalıdır.
+Property
+     │
+     ├───────────────┐
+     ▼               ▼
+Neighborhood      Earthquake
+Analysis          Analysis
+     │               │
+     ▼               ▼
+Accessibility      Hazard
+Profile            Indicator
+Sonra frontend bunları aynı:
+Bölge Analizi
+kartında gösterebilir.
+Ama skorlar birbirine karıştırılmamalıdır.
+31. UYGULAMA SIRASI
+Arkadaşın şu sırayla gitmesi önerilir.
+FAZ 1 — Araştırma
+• PostGIS distance query
+• veri kaynakları
+• AFAD TDTH
+• AFAD earthquake API
+• MTA fay verileri
+• POI kaynakları
+• veri kullanım/lisans şartları
+Çıktı:
+DATA_SOURCE_RESEARCH.md
+FAZ 2 — Veri sözleşmeleri
+Her veri için:
+Kaynak
+Alan
+Tür
+Birim
+Güncellik
+Zorunlu/opsiyonel
+tanımlanmalıdır.
+Çıktı:
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  16
+GEOSPATIAL_DATA_CONTRACT.md
+FAZ 3 — Property koordinat altyapısı
+• otomatik geocoding
+• latitude
+• longitude
+• PostGIS location
+tamamlanmalıdır.
+Koordinat olmadan iki analiz de sağlıklı kurulamaz.
+FAZ 4 — POI import
+• hastane
+• polis
+• jandarma
+• itfaiye
+• toplanma alanı
+verileri DB’ye alınır.
+FAZ 5 — Neighborhood analysis baseline
+Önce ML olmadan mesafeler doğru hesaplanır.
+Doğrulama:
+Property A
+↓
+nearestHospital
+↓
+Google/harita ile manuel kontrol
+FAZ 6 — ML clustering
+• feature dataset çıkar
+• missing value analizi
+• scaling
+• K-Means
+• silhouette
+• cluster interpretation
+FAZ 7 — AFAD import/API
+• earthquake event ingestion
+• hazard data ingestion
+• fault data ingestion
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  17
+FAZ 8 — Earthquake feature engineering
+PGA
+faultDistance
+earthquakeDensity
+maxMagnitude
+...
+FAZ 9 — Deprem göstergesi
+Önce açıklanabilir baseline.
+Sonra veri uygunsa ML.
+FAZ 10 — API
+Örneğin:
+GET /properties/:id/neighborhood-analysis
+GET /properties/:id/earthquake-analysis
+veya mevcut property detail response’a kontrollü eklenebilir.
+İlk etapta ayrı endpoint tercih edilmesi debugging için daha kolay olabilir.
+32. Cache ve Performans
+Her ilan detay açılışında:
+• tüm POI tablolarını,
+• AFAD API’yi,
+• clustering modelini
+çalıştırmak doğru değildir.
+Analiz sonucu cache/persist edilebilir.
+Örnek:
+PropertyAnalysis
+-------------------------
+propertyId
+analysisType
+resultJson
+modelVersion
+dataVersion
+calculatedAt
+Eğer:
+• property koordinatı değişirse,
+• dataVersion değişirse,
+• modelVersion değişirse
+analiz yeniden hesaplanır.
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  18
+33. Model Versiyonlama
+ML kullanılırsa mutlaka:
+modelName
+modelVersion
+trainedAt
+featureVersion
+datasetVersion
+saklanmalıdır.
+Örneğin:
+neighborhood-kmeans-v1
+Bu bitirme raporunda çok faydalı olacaktır.
+34. Test Planı
+Unit
+• distance calculations
+• normalization
+• score calculations
+• cluster mapping
+Integration
+• PostGIS queries
+• POI repository
+• AFAD adapter
+E2E
+Property
+↓
+analysis endpoint
+↓
+valid result
+Manuel doğrulama
+En az 10 gerçek lokasyon seçilmeli.
+Manuel olarak:
+• hastane mesafesi
+• polis mesafesi
+• AFAD değerleri
+karşılaştırılmalıdır.
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  19
+35. ML Deneylerinin Kaydedilmesi
+Her deney için tablo tutulmalıdır.
+Model Feature Parametre Metric
+K-Means 6 feature k=3 silhouette
+K-Means 8 feature k=4 silhouette
+HDBSCAN 8 feature minCluster=… DBCV
+Sadece:
+K-Means kullandık.
+denmemelidir.
+Neden o modelin seçildiği gösterilmelidir.
+36. Özellikle Yapılmaması Gerekenler
+Bölge analizi
+YAPMA:
+• polis yakın → bölge kesin güvenli
+• hastane uzak → bölge kesin kötü
+Bu yalnız erişilebilirlik göstergesidir.
+Deprem
+YAPMA:
+• deprem olacak tarih tahmini
+• “bu ev depreme dayanıklıdır”
+• AFAD haritasını risk haritası diye tanımlama
+• rastgele LOW/MEDIUM/HIGH threshold üretme
+AFAD, deprem tehlike haritasının risk haritası olmadığını özellikle belirtmektedir.
+37. Veri Kaynağı Konusunda Mutlaka Dikkat
+Her external dataset için şu bilgiler kaydedilmelidir:
+Source Name
+Source URL
+License
+Retrieved At
+Version
+Data Type
+Update Frequency
+Özellikle AFAD interaktif uygulamasında veri ve haritaların kullanımına ilişkin telif/yasal uyarılar bulunmaktadır; 
+kaynakça gösterimi ve kullanım koşulları gözden geçirilmelidir.
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  20
+Bu nedenle AFAD ekranından veri scrape ederek doğrudan production dataset oluşturmak yerine önce:
+• resmi servis,
+• indirilebilir dataset,
+• kullanım izni
+araştırılmalıdır.
+38. Arkadaşının Hazırlaması Gereken Belgeler
+Kodlamaya paralel olarak şu belgeler mutlaka hazırlanmalıdır:
+1. DATA_SOURCE_RESEARCH.md
+Her verinin kaynağı.
+2. GEOSPATIAL_DATA_CONTRACT.md
+Veri alanları ve birimleri.
+3. NEIGHBORHOOD_ANALYSIS_DESIGN.md
+POI + feature + ML yapısı.
+4. EARTHQUAKE_ANALYSIS_DESIGN.md
+AFAD + fay + earthquake features.
+5. ML_EXPERIMENT_REPORT.md
+K-Means / HDBSCAN deneyleri.
+6. VALIDATION_REPORT.md
+Gerçek konumlarla doğrulamalar.
+Bu belgeler son bitirme raporu hazırlanırken doğrudan kanıt olacaktır.
+39. Minimum Başarı Kriterleri
+Bölge Analizi tamamlandı diyebilmek için:
+• gerçek POI datası var,
+• PostGIS sorgusu çalışıyor,
+• nearest distance doğru,
+• feature dataset üretilebiliyor,
+• baseline skor var,
+• en az bir gerçek ML algoritması çalışıyor,
+• clustering sonucu değerlendirilmiş,
+• frontend sonucu gösteriyor.
+AFAD entegrasyonu tamamlandı diyebilmek için:
+• resmi veri kaynağı belirlenmiş,
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  21
+• property koordinatıyla eşleşme yapılabiliyor,
+• deprem olayları alınabiliyor,
+• hazard feature üretilebiliyor,
+• sonuç kullanıcıya gösteriliyor,
+• bilimsel/yasal uyarı gösteriliyor.
+40. Nihai Hedef Mimari
+                     PROPERTY
+                        │
+                        │
+                  Coordinates
+                        │
+             ┌──────────┴───────────┐
+             │                      │
+             ▼                      ▼
+        POI DATABASE           AFAD / MTA DATA
+             │                      │
+             ▼                      ▼
+        PostGIS Query          PostGIS Query
+             │                      │
+             ▼                      ▼
+       POI Features          Hazard Features
+             │                      │
+             ▼                      ▼
+      K-Means/HDBSCAN       Hazard Evaluation
+             │                      │
+             ▼                      ▼
+   Accessibility Profile     Hazard Indicator
+             │                      │
+             └──────────┬───────────┘
+                        ▼
+                Property Detail API
+                        ↓
+                   React Frontend
+41. Arkadaşının İlk Yapacağı İş
+İlk etapta kod yazmamalıdır.
+Önce aşağıdaki soruların cevaplarını çıkarıp raporlamalıdır:
+Bölge analizi
+1. Hastane verisini nereden alacağız?
+2. Polis/jandarma verisini nereden alacağız?
+3. İtfaiye verisini nereden alacağız?
+4. Afet toplanma alanı verisini nereden alacağız?
+5. Her veri için lisans/kullanım koşulu nedir?
+6. Veri ne sıklıkta güncelleniyor?
+7. PostGIS’e hangi formatta aktaracağız?
+Deprem
+8. AFAD TDTH verisini programatik olarak nasıl alabiliriz?
+9. Resmi indirilebilir dataset/API var mı?
+10. PGA hangi değer ve tekrar periyoduna göre kullanılacak?
+11. MTA diri fay datasına nasıl erişilecek?
+12. Fay mesafesi hangi geometriden hesaplanacak?
+
+=====PAGE=====
+YUVA - Teknik Yol Haritası  |  22
+13. AFAD earthquake event API’den hangi alanlar alınacak?
+14. Hangi tarih aralığı anlamlı olacak?
+15. Low/Medium/High eşikleri bilimsel olarak nasıl belirlenecek?
+Bu cevaplar çıkmadan model geliştirmeye geçilmemelidir.
+42. Sonuç
+Bu iki geliştirme birbirinden ayrılmalıdır:
+Bölge Güvenliği/Erişilebilirlik Analizi
+→ POI verileri + PostGIS + feature engineering + clustering
+AFAD Deprem Tehlike Entegrasyonu
+→ resmi AFAD/MTA verileri + PostGIS + bilimsel hazard feature’ları + karar destek göstergesi
+En önemli prensip:
+Önce veri doğruluğu ve konumsal altyapı, sonra algoritma.
+Yapay zekâ yalnızca proje şartını karşılamak için eklenmemeli; eldeki gerçek veriye anlamlı bir katkı sağlamalıdır.
+Bölgesel erişilebilirlik tarafında K-Means/HDBSCAN gibi kümeleme yöntemleri doğal bir kullanım alanına sahiptir. 
+Deprem tarafında ise güvenilir etiketli veri bulunmadığı sürece yapay biçimde Random Forest eğitmek yerine önce 
+resmi AFAD tehlike verisinin doğru entegrasyonu ve açıklanabilir bir gösterge oluşturulması daha bilimsel olacaktır.
