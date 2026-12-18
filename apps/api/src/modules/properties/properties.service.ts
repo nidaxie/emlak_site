@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma, PrismaClient } from '../../generated/prisma/client';
@@ -21,6 +22,7 @@ import {
 } from '../../generated/prisma/enums';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { UpdateLocationDto } from '../geocoding/dto/location.dto';
+import { LocationAnalysisEvents } from '../spatial/location-analysis.events';
 import {
   assertDirectCoordinates,
   assertLocationPublishable,
@@ -301,6 +303,9 @@ export class PropertiesService {
     private readonly audit: AuditService,
     private readonly storage: StorageService,
     private readonly location: LocationService,
+    // FAZ 6 Paket 2: yayın/konum onayı sonrası konumsal analiz isteği
+    // (deprem). Yayın akışı analizi beklemez.
+    @Optional() private readonly analysisEvents?: LocationAnalysisEvents,
   ) {}
 
   async create(userId: string, dto: SavePropertyDraftDto) {
@@ -460,6 +465,9 @@ export class PropertiesService {
     this.logger.log(
       `property status propertyId=${id} userId=${userId} status=${status}`,
     );
+    if (status === PropertyStatus.ACTIVE) {
+      this.analysisEvents?.request('property', id, 'STATUS_ACTIVATED');
+    }
 
     return presentManaged(updated);
   }
@@ -642,6 +650,9 @@ export class PropertiesService {
     this.logger.log(
       `individual property status propertyId=${id} userId=${userId} status=${status}`,
     );
+    if (status === PropertyStatus.ACTIVE) {
+      this.analysisEvents?.request('property', id, 'STATUS_ACTIVATED');
+    }
 
     return presentManaged(updated);
   }
@@ -833,6 +844,9 @@ export class PropertiesService {
     this.logger.log(
       `developer property status propertyId=${id} userId=${userId} status=${status}`,
     );
+    if (status === PropertyStatus.ACTIVE) {
+      this.analysisEvents?.request('property', id, 'STATUS_ACTIVATED');
+    }
 
     return presentManaged(updated);
   }
@@ -1626,6 +1640,7 @@ export class PropertiesService {
     this.logger.log(
       `property location confirmed propertyId=${id} userId=${user.id}`,
     );
+    this.analysisEvents?.request('property', id, 'LOCATION_CONFIRMED');
     return { ...presentManaged(row), locationCheck: check };
   }
 
@@ -1674,6 +1689,7 @@ export class PropertiesService {
     });
 
     this.logger.log(`property published propertyId=${id} userId=${userId}`);
+    this.analysisEvents?.request('property', id, 'PUBLISHED');
     return presentManaged(published);
   }
 

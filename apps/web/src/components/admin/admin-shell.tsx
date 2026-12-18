@@ -11,6 +11,7 @@ import {
   PanelLeft,
   ScrollText,
   ShieldCheck,
+  Activity,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -41,6 +42,7 @@ const items: Array<{
   { href: '/admin/emlakcilar', label: 'Emlakçılar', icon: Building2, testId: 'nav-admin-agents', match: (path) => path.startsWith('/admin/emlakcilar') },
   { href: '/admin/muteahhitler', label: 'Müteahhitler/İnşaat Firmaları', icon: HardHat, testId: 'nav-admin-developers', match: (path) => path.startsWith('/admin/muteahhitler') },
   { href: '/admin/projeler', label: 'Konut Projeleri', icon: Landmark, testId: 'nav-admin-projects', match: (path) => path.startsWith('/admin/projeler') },
+  { href: '/admin/deprem-analizi', label: 'Deprem Analizi', icon: Activity, testId: 'nav-admin-earthquake', match: (path) => path.startsWith('/admin/deprem-analizi') },
   { href: '/admin/guvenli-muhit', label: 'Güvenli Muhit', icon: ShieldCheck, testId: 'nav-admin-safe-neighborhood', match: (path) => path.startsWith('/admin/guvenli-muhit') },
   { href: '/admin/ilanlar', label: 'İlanlar', icon: Home, testId: 'nav-admin-properties', match: (path) => path.startsWith('/admin/ilanlar') },
   { href: '/admin/audit-logs', label: 'İşlem Kayıtları', icon: ScrollText, testId: 'nav-admin-audit', match: (path) => path.startsWith('/admin/audit-logs') },

@@ -1856,3 +1856,335 @@ export type AreaBounds =
   | { level: null };
 
 export type AdminAreaStatus = 'MATCH' | 'UNCERTAIN' | 'MISMATCH' | 'UNAVAILABLE' | 'NOT_LOADED';
+
+// ---------------------------------------------------------------------------
+// FAZ 6 Paket 2: deprem analiz motoru (GET /hazards/.../earthquake-analysis)
+// ---------------------------------------------------------------------------
+
+export type LocationAnalysisStatus =
+  | 'PENDING'
+  | 'RUNNING'
+  | 'COMPLETED'
+  | 'PARTIAL'
+  | 'STALE'
+  | 'FAILED'
+  | 'NO_DATA';
+
+/** YUVA goreli kategorisi; AFAD resmi siniflandirmasi DEGILDIR. */
+export type EarthquakeHazardClassCode =
+  | 'VERY_LOW'
+  | 'LOW'
+  | 'MODERATE'
+  | 'HIGH'
+  | 'VERY_HIGH';
+
+export interface EarthquakeRelativeHazard {
+  /** 0-100, 2 ondalik; PGA veya referans yoksa null. */
+  score: number | null;
+  hazardClass: { code: EarthquakeHazardClassCode; label: string } | null;
+  scoreReason: 'PGA_NOT_AVAILABLE' | 'REFERENCE_NOT_AVAILABLE' | null;
+  method: 'PERCENTILE_RANK';
+  formula: string;
+  parameter: 'PGA';
+  designLevel: 'DD-2';
+  returnPeriodYears: 475;
+  pga: number | null;
+  pgaUnit: 'g';
+  rank: { below: number; equal: number; total: number } | null;
+  reference: {
+    code: string;
+    sampleCount: number;
+    gridSpacingM: number;
+    samplingMethod: string;
+    boundaryDataset: string;
+    quantiles: Record<string, number> | null;
+  } | null;
+  officialClassification: false;
+  classificationNote: string;
+}
+
+export interface EarthquakeTdthValue {
+  parameter: 'PGA' | 'PGV' | 'SS' | 'S1';
+  designLevel: 'DD-1' | 'DD-2' | 'DD-3' | 'DD-4' | null;
+  returnPeriodYears: number;
+  exceedance: string | null;
+  value: number | null;
+  unit: 'g' | 'cm/s' | null;
+}
+
+export interface EarthquakeNearestFault {
+  faultKey: string;
+  faultName: string | null;
+  faultNo: string | null;
+  segmentName: string | null;
+  segmentNo: string | null;
+  segmentId: string;
+  sourceSegmentId: string;
+  activityCode: string | null;
+  faultTypeCode: string | null;
+  slipTypeCode: string | null;
+  lastEarthquakeDate: string | null;
+  lastEarthquakeMagnitude: string | null;
+  distanceKm: number;
+  closestLatitude: number;
+  closestLongitude: number;
+  segmentCount: number;
+}
+
+export interface EarthquakeHistoryRadius {
+  /** Birikimli: 10 km sayimi 25 ve 50 km sayimlarina dahildir. */
+  radiusKm: 10 | 25 | 50;
+  total: number;
+  /** M >= comparableMinMagnitude */
+  comparableTotal: number;
+  nearestKm?: number | null;
+  windows: Array<{ years: 1 | 5 | 10 | 30; total: number; comparableTotal: number }>;
+  largest: {
+    magnitude: number;
+    magnitudeType: string;
+    occurredAt: string;
+    distanceKm: number;
+    depthKm: number | null;
+    provider: string;
+    latitude: number;
+    longitude: number;
+  } | null;
+  sources?: { afadOnly: number; usgsOnly: number; afadAndUsgs: number };
+  uncertainty?: {
+    probableMerged: number;
+    crossSourceAmbiguous: number;
+    possibleInternalDuplicate: number;
+  };
+}
+
+export interface EarthquakeNeighborhoodMatch {
+  catalogNeighborhoodId: string | null;
+  spatialNeighborhoodId: string | null;
+  agreement: 'MATCH' | 'MISMATCH' | 'NO_BOUNDARY' | 'NO_CATALOG';
+  catalogHasBoundary: boolean;
+}
+
+/** GET /hazards/{properties|projects}/:id/earthquake-analysis[/details] */
+export interface EarthquakeAnalysisResponse {
+  subject: { kind: 'property' | 'project'; id: string };
+  status: LocationAnalysisStatus;
+  statusLabel: string;
+  statusReason: string | null;
+  computedAt: string | null;
+  algorithmVersion: string | null;
+  dataVersion: string | null;
+  fresh: boolean;
+  location: { latitude: number | null; longitude: number | null } | null;
+  relativeHazard: EarthquakeRelativeHazard | null;
+  tdth?: {
+    source: string;
+    sourceCode: string;
+    version: string;
+    referenceSoil: string;
+    method: string;
+    values: EarthquakeTdthValue[];
+    complete: boolean;
+  };
+  faults?: { source: string; identity: string; nearest: EarthquakeNearestFault[]; note: string };
+  history?: {
+    radiiCumulative: true;
+    comparableMinMagnitude: number;
+    windowsAnchoredTo: string | null;
+    radii: EarthquakeHistoryRadius[];
+    /** Yalniz /details */
+    yearly?: Array<Record<string, number | null>>;
+    magnitudeBins?: Array<Record<string, number>>;
+    depthBins?: Array<Record<string, number | string>>;
+    magnitudeTypes?: Array<Record<string, number | string>>;
+  } | null;
+  neighborhood?: EarthquakeNeighborhoodMatch;
+  attribution?: string[];
+  disclaimer: string;
+  limitations: string[];
+}
+
+/** GET /hazards/{properties|projects}/:id/earthquake-analysis/status */
+export interface EarthquakeAnalysisStatusResponse {
+  subject: { kind: 'property' | 'project'; id: string };
+  status: LocationAnalysisStatus;
+  statusLabel: string;
+  statusReason: string | null;
+  fresh: boolean;
+  computedAt: string | null;
+  staleSince: string | null;
+  algorithmVersion: string | null;
+  dataVersion: string | null;
+  currentAlgorithmVersion: string;
+  currentDataVersion: string;
+}
+
+/** GET /hazards/{properties|projects}/:id/earthquake-analysis/map */
+export interface EarthquakeAnalysisMapResponse {
+  subject: { kind: 'property' | 'project'; id: string };
+  status: 'COMPLETED' | 'NO_DATA';
+  center?: { latitude: number; longitude: number };
+  radiusKm?: number;
+  faults: {
+    type: 'FeatureCollection';
+    features: Array<{
+      type: 'Feature';
+      geometry: unknown;
+      properties: { faultKey: string; segmentId: string; faultName: string | null; segmentName: string | null };
+    }>;
+  };
+  earthquakes: Array<{
+    id: string;
+    provider: string;
+    occurredAt: string;
+    magnitude: number;
+    magnitudeType: string | null;
+    depthKm: number | null;
+    latitude: number;
+    longitude: number;
+    distanceKm: number;
+  }>;
+}
+
+// ---------------------------------------------------------------------------
+// FAZ 6 Paket 3: kapsamli gecmis deprem sorgusu, kaynaklar ve admin listesi
+// ---------------------------------------------------------------------------
+
+export type EarthquakeHistoryRadiusKm = 10 | 25 | 50;
+export type EarthquakeHistoryYears = 1 | 5 | 10 | 30;
+/** 0 = tum buyuklukler. */
+export type EarthquakeHistoryMinMagnitude = 0 | 3 | 4 | 5;
+
+export interface EarthquakeHistoryEvent {
+  id: string;
+  provider: string;
+  occurredAt: string;
+  magnitude: number | null;
+  magnitudeType: string | null;
+  depthKm: number | null;
+  latitude: number;
+  longitude: number;
+  distanceKm: number;
+}
+
+/** GET /hazards/{properties|projects}/:id/earthquake-analysis/history?radiusKm&years&minMagnitude */
+export interface EarthquakeHistoryScopeResponse {
+  subject: { kind: 'property' | 'project'; id: string };
+  status: 'COMPLETED' | 'NO_DATA';
+  statusReason: string | null;
+  scope: {
+    radiusKm: EarthquakeHistoryRadiusKm;
+    years: EarthquakeHistoryYears;
+    minMagnitude: EarthquakeHistoryMinMagnitude;
+    eventLimit: number;
+  };
+  catalog: { firstEventAt: string | null; lastEventAt: string | null; canonicalEvents: number };
+  canonicalOnly: true;
+  dataVersion: string;
+  /** Dönem [from (hariç), to] — to katalogdaki son kayıt; NO_DATA'da yok. */
+  from?: string;
+  to?: string;
+  summary: {
+    total: number;
+    nearestKm: number | null;
+    firstEventAt: string | null;
+    lastEventAt: string | null;
+    largest: (EarthquakeHistoryEvent & { magnitude: number }) | null;
+    yearly: Array<{ year: number; count: number; maxMagnitude: number | null }>;
+    magnitudeBins: Array<{ from: number; to: number; count: number }>;
+    unknownMagnitude: number;
+    depthBins: Array<{ band: string; count: number }>;
+    magnitudeTypes: Array<{ type: string; count: number }>;
+    providers: Array<{ provider: string; count: number }>;
+  } | null;
+  /** En buyukten kucuge, en cok scope.eventLimit kayit. */
+  events: EarthquakeHistoryEvent[];
+  eventsTruncated: boolean;
+}
+
+/** GET /hazards/sources */
+export interface EarthquakeSourcesResponse {
+  algorithmVersion: string;
+  dataVersion: string;
+  reference: {
+    code: string;
+    sampleCount: number;
+    gridSpacingM: number;
+    samplingMethod: string;
+    boundaryDataset: string;
+    quantiles: Record<string, number> | null;
+  } | null;
+  catalog: { canonicalEvents: number; firstEventAt: string | null; lastEventAt: string | null; lastPreprocessedAt: string | null };
+  faults: { segments: number; lastImportedAt: string | null };
+  sources: Array<{ code: string; name: string; datasetVersion: string | null; sourceUrl: string | null; retrievedAt: string | null }>;
+  attribution: string[];
+  licensing: string;
+  classes: Array<{ code: EarthquakeHazardClassCode; label: string; minScore: number; maxScoreExclusive: number | null }>;
+  officialClassification: false;
+}
+
+/** GET /hazards/admin/earthquake-analysis/stats (ADMIN) */
+export interface EarthquakeAdminStats {
+  algorithmVersion: string;
+  dataVersion: string;
+  reference: string | null;
+  counts: Array<{ status: LocationAnalysisStatus; current: boolean; count: number }>;
+}
+
+/** GET /hazards/admin/earthquake-analysis/analyses (ADMIN) */
+export interface EarthquakeAdminAnalysisItem {
+  id: string;
+  kind: 'property' | 'project';
+  subjectId: string;
+  title: string | null;
+  city: string | null;
+  district: string | null;
+  /** Etkin durum: surumu eskimis kayitlar STALE gorunur. */
+  status: LocationAnalysisStatus;
+  storedStatus: LocationAnalysisStatus;
+  statusLabel: string;
+  statusReason: string | null;
+  score: number | null;
+  scoreClass: EarthquakeHazardClassCode | null;
+  pga: number | null;
+  algorithmVersion: string | null;
+  dataVersion: string | null;
+  computedAt: string | null;
+  staleSince: string | null;
+  attempts: number;
+  error: string | null;
+  updatedAt: string;
+}
+
+export interface EarthquakeAdminAnalysisList {
+  items: EarthquakeAdminAnalysisItem[];
+  page: number;
+  limit: number;
+  total: number;
+  algorithmVersion: string;
+  dataVersion: string;
+}
+
+/** POST /hazards/admin/earthquake-analysis/recompute (ADMIN) */
+export interface EarthquakeRecomputeRequest {
+  kind?: 'property' | 'project';
+  ids?: string[];
+  force?: boolean;
+  dryRun?: boolean;
+  limit?: number;
+}
+export interface EarthquakeRecomputeResult {
+  dryRun: boolean;
+  force: boolean;
+  dataVersion: string;
+  algorithmVersion: string;
+  examined: number;
+  eligible: number;
+  skippedNotPublic: number;
+  skippedLocationNotConfirmed: number;
+  alreadyFresh: number;
+  computed: number;
+  failed: number;
+  byStatus: Record<string, number>;
+  failures: Array<{ kind: string; id: string; error: string }>;
+  elapsedMs: number;
+}

@@ -1,437 +1,200 @@
-import { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, Circle, CircleMarker, Popup, GeoJSON } from 'react-leaflet';
-import type { FeatureCollection } from 'geojson';
-import { request } from '@/lib/api-client';
-import { useAdminProperties } from '@/hooks/use-api';
-import type { AdminProperty } from '@/types/api';
-import 'leaflet/dist/leaflet.css';
+import { useState } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Activity, RefreshCw, X } from 'lucide-react';
+import { EarthquakeAnalysisTab } from '@/components/analysis/earthquake-analysis-tab';
+import { TONE_CLASSES, HAZARD_TONE, formatCount, formatDate, formatDateTime, formatPga, formatScore } from '@/components/analysis/earthquake-presentation';
+import { earthquakeKeys } from '@/hooks/use-earthquake-analysis';
+import { ApiRequestError } from '@/lib/api-client';
+import { earthquakeAnalysisApi, type AnalysisSubjectKind } from '@/services/earthquake-analysis';
+import type { EarthquakeAdminAnalysisItem, EarthquakeRecomputeResult, LocationAnalysisStatus } from '@/types/api';
 
-type DistanceBand = {
-  distanceBand: string;
-  totalEarthquakes: number;
-  afad: number;
-  usgs: number;
-  maxMagnitude: number | null;
-  averageDepthKm: number | null;
-  nearestEarthquakeKm: number | null;
+// FAZ 6 Paket 3: deprem analizi yönetimi. Önceki (FAZ 5) bileşen eski
+// /hazards/properties/:id cevabını ve DBSCAN kümelerini gösteriyordu ve hiçbir
+// rotaya bağlı değildi; Paket 2 analiz motoruna bağlı bu sade ekranla
+// değiştirildi. Tüm uç noktalar JWT + ADMIN rolü ister.
+
+const STATUS_OPTIONS: Array<[LocationAnalysisStatus | '', string]> = [
+  ['', 'Tüm durumlar'],
+  ['COMPLETED', 'Tamamlandı'],
+  ['PARTIAL', 'Kısmi veri'],
+  ['STALE', 'Güncelliğini kaybetmiş'],
+  ['FAILED', 'Başarısız'],
+  ['NO_DATA', 'Veri mevcut değil'],
+  ['RUNNING', 'Hesaplanıyor'],
+  ['PENDING', 'Bekliyor'],
+];
+
+const adminKeys = {
+  sources: ['admin-earthquake', 'sources'] as const,
+  stats: ['admin-earthquake', 'stats'] as const,
+  list: (q: object) => ['admin-earthquake', 'list', q] as const,
 };
 
-type AnnualStat = {
-  year: number;
-  earthquakeCount: number;
-  maxMagnitude: number | null;
-  averageMagnitude: number | null;
-  averageDepthKm: number | null;
-};
-
-type Cluster = {
-  year: number;
-  clusterId: number;
-  earthquakeCount: number;
-  maxMagnitude: number | null;
-  firstEarthquake: string;
-  lastEarthquake: string;
-  spreadKm: number | null;
-  latitude: number;
-  longitude: number;
-};
-
-type HazardAnalysis = {
-  status: string;
-  property: { id: string; latitude: number; longitude: number };
-  analysisRadiusKm: number;
-  nearestFault: {
-    distanceKm?: number;
-    name?: string;
-    [key: string]: unknown;
-  } | null;
-  nearbyFaultsGeoJson: FeatureCollection;
-  earthquakeDistanceBands: DistanceBand[];
-  annualEarthquakeStats: AnnualStat[];
-  earthquakeClusters: Cluster[];
-  earthquakeClusterSummary: {
-    totalClusters: number;
-    clusteredEarthquakes: number;
-    totalNearbyEarthquakes: number;
-    noiseEarthquakes: number;
-    clusteredPercentage: number;
-  };
-  limitations: string[];
-  disclaimer: string;
-};
-
-const number = (value: number | null | undefined, digits = 1) =>
-  value == null ? '—' : value.toFixed(digits);
+const message = (error: unknown) => (error instanceof ApiRequestError ? error.message : 'İşlem tamamlanamadı.');
 
 export function AdminEarthquakeAnalysis() {
-  const propertiesQuery = useAdminProperties(
-    { page: 1, limit: 100, deleted: 'false' },
-    true,
-  );
+  const qc = useQueryClient();
+  const [kind, setKind] = useState<AnalysisSubjectKind | ''>('');
+  const [status, setStatus] = useState<LocationAnalysisStatus | ''>('');
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<EarthquakeAdminAnalysisItem | null>(null);
+  const [lastRun, setLastRun] = useState<EarthquakeRecomputeResult | null>(null);
+  const query = { kind: kind || undefined, status: status || undefined, page, limit: 20 };
 
-  const [selectedId, setSelectedId] = useState('');
-  const [analysis, setAnalysis] = useState<HazardAnalysis | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const sources = useQuery({ queryKey: adminKeys.sources, queryFn: earthquakeAnalysisApi.sources });
+  const stats = useQuery({ queryKey: adminKeys.stats, queryFn: earthquakeAnalysisApi.adminStats });
+  const list = useQuery({ queryKey: adminKeys.list(query), queryFn: () => earthquakeAnalysisApi.adminList(query), placeholderData: keepPreviousData });
 
-  const allProperties = propertiesQuery.data?.items ?? [];
-  const properties = allProperties.filter((property: AdminProperty) => {
-    const lat = Number(property.latitude);
-    const lng = Number(property.longitude);
-    return property.latitude != null && property.longitude != null &&
-      Number.isFinite(lat) && Number.isFinite(lng) &&
-      lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+  const recompute = useMutation({
+    mutationFn: earthquakeAnalysisApi.recompute,
+    onSuccess: (result) => {
+      setLastRun(result);
+      if (!result.dryRun) {
+        void qc.invalidateQueries({ queryKey: ['admin-earthquake'] });
+        void qc.invalidateQueries({ queryKey: earthquakeKeys.all });
+      }
+    },
   });
 
-  useEffect(() => {
-    if (!selectedId && properties.length > 0) {
-      setSelectedId(properties[0].id);
-    }
-  }, [properties, selectedId]);
-
-  useEffect(() => {
-    if (!selectedId) {
-      setAnalysis(null);
-      return;
-    }
-
-    let active = true;
-    setLoading(true);
-    setError('');
-    setAnalysis(null);
-
-    request<HazardAnalysis>(
-      `/hazards/properties/${selectedId}`,
-      {},
-      { auth: true },
-    )
-      .then((result) => {
-        if (active) setAnalysis(result);
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setError(err instanceof Error ? err.message : 'Deprem analizi alınamadı.');
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedId]);
-
-  const selectedProperty = properties.find((property) => property.id === selectedId);
-  const maxAnnualCount = Math.max(
-    1,
-    ...(analysis?.annualEarthquakeStats ?? []).map((item) => item.earthquakeCount),
-  );
+  const counts = stats.data?.counts ?? [];
+  const sum = (filter: (c: (typeof counts)[number]) => boolean) => counts.filter(filter).reduce((n, c) => n + c.count, 0);
+  const current = sum((c) => c.current && (c.status === 'COMPLETED' || c.status === 'PARTIAL'));
+  const outdated = sum((c) => c.status === 'STALE' || (!c.current && ['COMPLETED', 'PARTIAL', 'NO_DATA'].includes(c.status)));
+  const failed = sum((c) => c.status === 'FAILED');
+  const total = sum(() => true);
+  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.limit)) : 1;
 
   return (
-    <section className="surface mt-5 space-y-6 p-5 sm:p-6">
+    <div className="grid gap-6" data-testid="admin-earthquake-analysis">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">
-          YUVA · Konumsal analiz
-        </p>
-        <h2 className="mt-2 text-2xl font-extrabold">Deprem analiz paneli</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          İlan konumuna göre tarihsel deprem kayıtları, mesafeler ve kümelenme analizi
-        </p>
+        <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">FAZ 6 · Deprem</p>
+        <h1 className="mt-1 font-display text-3xl font-extrabold">Deprem Analizi</h1>
+        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">İlan ve konut projelerinin göreli deprem tehlikesi analizleri. Skor yalnız AFAD TDTH-2018 DD-2 PGA değerinin Türkiye kara alanındaki yüzdelik sırasıdır.</p>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
-        <label className="grid gap-2 text-sm font-semibold">
-          Analiz edilecek ilan
-          <select
-            className="min-h-11 rounded-xl border border-border bg-background px-3"
-            value={selectedId}
-            onChange={(event) => setSelectedId(event.target.value)}
-            disabled={propertiesQuery.isLoading || properties.length === 0}
-          >
-            {properties.length === 0 && <option value="">Koordinatlı ilan bulunamadı</option>}
-            {properties.map((property) => (
-              <option key={property.id} value={property.id}>
-                {property.title} · {property.city} / {property.district}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="text-xs text-muted-foreground">
-          {propertiesQuery.isLoading
-            ? 'İlanlar yükleniyor…'
-            : `${properties.length} koordinatlı ilan`}
-        </div>
-      </div>
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Analiz durumu">
+        <Stat label="Toplam analiz" value={stats.data ? formatCount(total) : '—'} testId="stat-eq-total" />
+        <Stat label="Güncel (tamamlandı/kısmi)" value={stats.data ? formatCount(current) : '—'} testId="stat-eq-current" />
+        <Stat label="Güncelliğini kaybetmiş" value={stats.data ? formatCount(outdated) : '—'} testId="stat-eq-stale" />
+        <Stat label="Başarısız" value={stats.data ? formatCount(failed) : '—'} testId="stat-eq-failed" />
+      </section>
 
-      {propertiesQuery.isError && (
-        <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">
-          İlan listesi yüklenemedi. Yönetici oturumunuzu ve API bağlantısını kontrol edin.
-        </p>
-      )}
-
-      {selectedProperty && (
-        <div className="rounded-xl bg-secondary/50 p-4 text-sm">
-          <strong>{selectedProperty.title}</strong>
-          <p className="mt-1 text-muted-foreground">
-            {[selectedProperty.neighborhood, selectedProperty.district, selectedProperty.city]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        </div>
-      )}
-
-      {loading && (
-        <div className="rounded-xl bg-secondary/40 p-8 text-center text-sm text-muted-foreground">
-          Deprem kayıtları ve kümeler analiz ediliyor…
-        </div>
-      )}
-
-      {error && (
-        <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</div>
-      )}
-
-      {analysis?.status === 'INSUFFICIENT_DATA' && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-          Bu ilan için konum koordinatları bulunamadığından deprem analizi yapılamıyor.
-          Önce ilanın enlem ve boylam bilgilerini tamamlayın.
-        </div>
-      )}
-      {analysis && analysis.status !== 'INSUFFICIENT_DATA' && (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Metric label="50 km içindeki deprem" value={analysis.earthquakeClusterSummary.totalNearbyEarthquakes.toLocaleString('tr-TR')} />
-            <Metric label="Tespit edilen küme" value={analysis.earthquakeClusterSummary.totalClusters.toLocaleString('tr-TR')} />
-            <Metric label="Kümelenen deprem" value={analysis.earthquakeClusterSummary.clusteredEarthquakes.toLocaleString('tr-TR')} />
-            <Metric label="Kümelenme oranı" value={`%${number(analysis.earthquakeClusterSummary.clusteredPercentage, 2)}`} />
-          </div>
-
-          <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
-            <div className="min-w-0">
-              <h3 className="mb-3 font-bold">Deprem kümeleri haritası</h3>
-              <div className="h-[420px] overflow-hidden rounded-xl border border-border">
-                <MapContainer
-                  key={`${analysis.property.latitude}-${analysis.property.longitude}`}
-                  center={[analysis.property.latitude, analysis.property.longitude]}
-                  zoom={9}
-                  scrollWheelZoom
-                  className="h-full w-full"
-                >
-                  <TileLayer
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                  />
-                  <GeoJSON
-                    key={`${selectedId}-${analysis.nearbyFaultsGeoJson.features.length}`}
-                    data={analysis.nearbyFaultsGeoJson}
-                    style={() => ({ color: '#dc2626', weight: 3, opacity: 0.85 })}
-                    onEachFeature={(feature, layer) => {
-                      const properties = feature.properties ?? {};
-                      const distance = Number(properties.distanceKm);
-                      const popup = document.createElement('div');
-
-                      const title = document.createElement('strong');
-                      title.textContent = String(properties.name ?? 'İsimsiz fay');
-                      popup.append(title);
-
-                      const typeLine = document.createElement('div');
-                      typeLine.textContent = `Fay tipi: ${properties.faultType ?? 'Belirtilmemiş'}`;
-                      popup.append(typeLine);
-
-                      const length = Number(properties.lengthKm);
-                      const lengthLine = document.createElement('div');
-                      lengthLine.textContent = `Uzunluk: ${
-                        Number.isFinite(length) ? `${length.toFixed(2)} km` : 'Belirtilmemiş'
-                      }`;
-                      popup.append(lengthLine);
-
-                      const distanceLine = document.createElement('div');
-                      distanceLine.textContent = `İlana uzaklık: ${
-                        Number.isFinite(distance) ? `${distance.toFixed(2)} km` : '—'
-                      }`;
-                      popup.append(distanceLine);
-
-                      layer.bindPopup(popup);
-                    }}
-                  />
-                  <Circle
-                    center={[analysis.property.latitude, analysis.property.longitude]}
-                    radius={analysis.analysisRadiusKm * 1000}
-                    interactive={false}
-                    pathOptions={{ color: '#2563eb', fillColor: '#60a5fa', fillOpacity: 0.06 }}
-                  />
-                  <CircleMarker
-                    center={[analysis.property.latitude, analysis.property.longitude]}
-                    radius={8}
-                    pathOptions={{ color: '#1d4ed8', fillColor: '#2563eb', fillOpacity: 1 }}
-                  >
-                    <Popup>Seçilen ilan konumu</Popup>
-                  </CircleMarker>
-                  {analysis.earthquakeClusters.map((cluster, index) => (
-                    <CircleMarker
-                      key={`${cluster.year}-${cluster.clusterId}-${index}`}
-                      center={[cluster.latitude, cluster.longitude]}
-                      radius={Math.max(5, Math.min(13, 4 + cluster.earthquakeCount / 8))}
-                      pathOptions={{
-                        color: '#b45309',
-                        fillColor: '#f59e0b',
-                        fillOpacity: 0.65,
-                        weight: 1,
-                      }}
-                    >
-                      <Popup>
-                        <strong>{cluster.year} · Küme {cluster.clusterId}</strong>
-                        <br />
-                        Deprem sayısı: {cluster.earthquakeCount}
-                        <br />
-                        En büyük büyüklük: {number(cluster.maxMagnitude)}
-                        <br />
-                        Yayılım: {number(cluster.spreadKm)} km
-                      </Popup>
-                    </CircleMarker>
-                  ))}
-                </MapContainer>
-              </div>
-              <div className="mt-3 rounded-xl border border-border bg-card p-3">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <strong className="text-sm">Harita açıklaması</strong>
-                  <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700">
-                    {analysis.nearbyFaultsGeoJson.features.length} fay segmenti
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-2">
-                    <span className="h-1 w-5 rounded bg-red-600" />
-                    Fay hatları
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <span className="h-3 w-3 rounded-full bg-blue-600" />
-                    İlan konumu
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <span className="h-3 w-3 rounded-full bg-amber-500" />
-                    Deprem kümeleri
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <span className="h-4 w-4 rounded-full border-2 border-blue-600" />
-                    50 km analiz alanı
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <h3 className="mb-3 font-bold">Mesafeye göre deprem dağılımı</h3>
-              <div className="space-y-3">
-                {analysis.earthquakeDistanceBands.map((band) => (
-                  <div key={band.distanceBand} className="rounded-xl border border-border p-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <strong>{band.distanceBand}</strong>
-                      <span className="text-xl font-extrabold tabular-nums">
-                        {band.totalEarthquakes.toLocaleString('tr-TR')}
-                      </span>
-                    </div>
-                    <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-                      <span>AFAD: {band.afad}</span>
-                      <span>USGS: {band.usgs}</span>
-                      <span>En büyük: {number(band.maxMagnitude)}</span>
-                      <span>Ort. derinlik: {number(band.averageDepthKm)} km</span>
-                    </div>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      En yakın kayıt: {number(band.nearestEarthquakeKm, 2)} km
-                    </p>
-                  </div>
-                ))}
-              </div>
-              {analysis.nearestFault && (
-                <div className="mt-3 rounded-xl border border-border p-4 text-sm">
-                  <strong>En yakın fay kaydı</strong>
-                  <p className="mt-1 text-muted-foreground">
-                    {analysis.nearestFault.name ?? 'Fay adı belirtilmemiş'}
-                    {analysis.nearestFault.distanceKm != null
-                      ? ` · ${number(analysis.nearestFault.distanceKm, 2)} km`
-                      : ''}
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <h3 className="mb-3 font-bold">Yıllara göre deprem kayıtları</h3>
-            <div className="space-y-3">
-              {analysis.annualEarthquakeStats.map((item) => (
-                <div key={item.year} className="grid grid-cols-[48px_1fr_48px] items-center gap-3 text-sm">
-                  <span className="font-semibold tabular-nums">{item.year}</span>
-                  <div className="h-3 overflow-hidden rounded-full bg-secondary">
-                    <div
-                      className="h-full rounded-full bg-primary"
-                      style={{ width: `${(item.earthquakeCount / maxAnnualCount) * 100}%` }}
-                    />
-                  </div>
-                  <span className="text-right tabular-nums">{item.earthquakeCount}</span>
-                </div>
-              ))}
-            </div>
+      <section className="surface p-5" aria-labelledby="eq-sources-title" data-testid="admin-eq-sources">
+        <h2 id="eq-sources-title" className="font-display text-xl font-bold">Veri kaynakları ve sürümler</h2>
+        {sources.isLoading ? <div className="skeleton mt-3 h-24" /> : sources.error ? <p className="mt-3 text-sm text-destructive">{message(sources.error)}</p> : sources.data && (
+          <>
+            <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 xl:grid-cols-3">
+              <Row label="Algoritma sürümü" value={sources.data.algorithmVersion} testId="text-eq-algorithm" />
+              <Row label="Veri sürümü" value={sources.data.dataVersion} />
+              <Row label="Referans dağılımı" value={sources.data.reference ? `${sources.data.reference.code} · ${formatCount(sources.data.reference.sampleCount)} nokta · ${formatCount(sources.data.reference.gridSpacingM / 1000)} km` : 'Etkin referans yok'} />
+              <Row label="Tekil deprem olayı" value={formatCount(sources.data.catalog.canonicalEvents)} testId="text-eq-events" />
+              <Row label="Katalog aralığı" value={`${formatDate(sources.data.catalog.firstEventAt)} – ${formatDate(sources.data.catalog.lastEventAt)}`} />
+              <Row label="Son ön işleme" value={formatDateTime(sources.data.catalog.lastPreprocessedAt)} />
+              <Row label="Fay segmenti" value={formatCount(sources.data.faults.segments)} />
+            </dl>
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[560px] text-left text-xs">
-                <thead className="border-b border-border text-muted-foreground">
-                  <tr>
-                    <th className="py-2 pr-3">Yıl</th>
-                    <th className="py-2 pr-3">Deprem</th>
-                    <th className="py-2 pr-3">Maks. büyüklük</th>
-                    <th className="py-2 pr-3">Ort. büyüklük</th>
-                    <th className="py-2">Ort. derinlik</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {analysis.annualEarthquakeStats.map((item) => (
-                    <tr key={item.year} className="border-b border-border/60">
-                      <td className="py-2 pr-3">{item.year}</td>
-                      <td className="py-2 pr-3">{item.earthquakeCount}</td>
-                      <td className="py-2 pr-3">{number(item.maxMagnitude)}</td>
-                      <td className="py-2 pr-3">{number(item.averageMagnitude)}</td>
-                      <td className="py-2">{number(item.averageDepthKm)} km</td>
-                    </tr>
-                  ))}
-                </tbody>
+              <table className="data-table">
+                <thead><tr><th>Kod</th><th>Kaynak</th><th>Sürüm</th><th>Alınma</th></tr></thead>
+                <tbody>{sources.data.sources.map((s) => <tr key={s.code}><td className="font-mono text-xs">{s.code}</td><td>{s.name}</td><td>{s.datasetVersion ?? '—'}</td><td>{formatDate(s.retrievedAt)}</td></tr>)}</tbody>
               </table>
             </div>
-          </div>
+            <p className="mt-3 rounded-xl bg-[#fbf1d3] p-3 text-xs text-[#6b4e00]">{sources.data.licensing}</p>
+          </>
+        )}
+      </section>
 
-          <div className="rounded-xl border border-border p-4">
-            <h3 className="font-bold">Kümeleme özeti</h3>
-            <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-              <p>Toplam yakın deprem: <strong>{analysis.earthquakeClusterSummary.totalNearbyEarthquakes}</strong></p>
-              <p>Kümelenen kayıt: <strong>{analysis.earthquakeClusterSummary.clusteredEarthquakes}</strong></p>
-              <p>Küme dışında kalan: <strong>{analysis.earthquakeClusterSummary.noiseEarthquakes}</strong></p>
-            </div>
-            <p className="mt-3 text-xs leading-5 text-muted-foreground">
-              Kümeleme parametreleri: yıllık gruplama, 3 km komşuluk mesafesi ve en az 3 kayıt.
-              Bu yöntem keşif amaçlıdır; bilimsel olarak doğrulanmış bir risk sınıflandırması değildir.
-            </p>
-          </div>
-
-          {analysis.limitations.length > 0 && (
-            <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
-              {analysis.limitations.map((item) => <p key={item}>{item}</p>)}
-            </div>
-          )}
-
-          <p className="rounded-xl bg-secondary/50 p-4 text-xs leading-5 text-muted-foreground">
-            {analysis.disclaimer}
+      <section className="surface p-5" aria-labelledby="eq-recompute-title">
+        <h2 id="eq-recompute-title" className="font-display text-xl font-bold">Yeniden hesaplama</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Yayındaki ve konumu doğrulanmış kayıtlar için eksik veya güncelliğini kaybetmiş analizleri hesaplar. Güncel analizler atlanır; yalnız yerel veriler kullanılır.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" disabled={recompute.isPending} onClick={() => recompute.mutate({ dryRun: true })} className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold disabled:opacity-60" data-testid="button-eq-dry-run">Kontrol et (değişiklik yapmaz)</button>
+          <button type="button" disabled={recompute.isPending} onClick={() => recompute.mutate({})} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white disabled:opacity-60" data-testid="button-eq-recompute"><RefreshCw size={16} className={recompute.isPending ? 'animate-spin' : ''} />Eksik ve eskiyenleri hesapla</button>
+        </div>
+        {recompute.error && <p role="alert" className="mt-3 text-sm text-destructive">{message(recompute.error)}</p>}
+        {lastRun && (
+          <p className="mt-3 rounded-xl bg-muted p-3 text-sm" role="status" data-testid="text-eq-recompute-result">
+            {lastRun.dryRun ? 'Kontrol' : 'Hesaplama'}: {formatCount(lastRun.examined)} kayıt incelendi, {formatCount(lastRun.eligible)} uygun, {formatCount(lastRun.alreadyFresh)} zaten güncel, {formatCount(lastRun.computed)} hesaplandı, {formatCount(lastRun.failed)} başarısız; {formatCount(lastRun.skippedNotPublic)} yayında değil, {formatCount(lastRun.skippedLocationNotConfirmed)} konumu doğrulanmamış. ({formatCount(lastRun.elapsedMs)} ms)
           </p>
-        </>
+        )}
+      </section>
+
+      <section className="surface p-5" aria-labelledby="eq-list-title">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h2 id="eq-list-title" className="font-display text-xl font-bold">Analizler</h2>
+          <div className="flex flex-wrap gap-2">
+            <label className="text-xs font-semibold text-muted-foreground">Tür
+              <select className="mt-1 block h-10 rounded-lg border border-border bg-card px-2 text-sm" value={kind} onChange={(e) => { setKind(e.target.value as AnalysisSubjectKind | ''); setPage(1); }} data-testid="select-eq-kind">
+                <option value="">İlan ve proje</option><option value="property">İlanlar</option><option value="project">Konut projeleri</option>
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-muted-foreground">Durum
+              <select className="mt-1 block h-10 rounded-lg border border-border bg-card px-2 text-sm" value={status} onChange={(e) => { setStatus(e.target.value as LocationAnalysisStatus | ''); setPage(1); }} data-testid="select-eq-status">
+                {STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+        </div>
+        {list.error ? <p className="mt-3 text-sm text-destructive">{message(list.error)}</p> : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="data-table" data-testid="table-eq-analyses">
+              <thead><tr><th>Kayıt</th><th>Durum</th><th>Skor</th><th>PGA</th><th>Hesaplanma</th><th>Sürüm</th><th><span className="sr-only">İşlemler</span></th></tr></thead>
+              <tbody>
+                {list.isLoading && <tr><td colSpan={7}><div className="skeleton h-10" /></td></tr>}
+                {list.data?.items.length === 0 && <tr><td colSpan={7} className="text-center text-muted-foreground">Bu filtrede analiz yok.</td></tr>}
+                {list.data?.items.map((item) => (
+                  <tr key={item.id}>
+                    <td className="max-w-[18rem] !whitespace-normal">
+                      <p className="font-semibold">{item.title ?? (item.kind === 'property' ? 'İlan' : 'Konut projesi')}</p>
+                      <p className="text-xs text-muted-foreground">{item.kind === 'property' ? 'İlan' : 'Proje'} · {[item.district, item.city].filter(Boolean).join(', ') || '—'}</p>
+                    </td>
+                    <td>{item.statusLabel}{item.error && <span className="block max-w-[14rem] truncate text-xs text-destructive" title={item.error}>{item.error}</span>}</td>
+                    <td>{item.score == null || !item.scoreClass ? '—' : <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${TONE_CLASSES[HAZARD_TONE[item.scoreClass]].badge}`}>{formatScore(item.score)}</span>}</td>
+                    <td>{item.pga == null ? '—' : formatPga(item.pga)}</td>
+                    <td>{formatDateTime(item.computedAt)}<span className="block text-xs text-muted-foreground">{item.attempts} deneme</span></td>
+                    <td className="font-mono text-xs">{item.algorithmVersion ?? '—'}<span className="block text-muted-foreground">{item.dataVersion ?? '—'}</span></td>
+                    <td>
+                      <div className="flex gap-2">
+                        <button type="button" className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold" onClick={() => setSelected(item)} data-testid={`button-eq-inspect-${item.subjectId}`}>İncele</button>
+                        <button type="button" disabled={recompute.isPending} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold disabled:opacity-60" onClick={() => recompute.mutate({ kind: item.kind, ids: [item.subjectId], force: true })} data-testid={`button-eq-recompute-${item.subjectId}`}>Yeniden hesapla</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {list.data && list.data.total > list.data.limit && (
+          <div className="mt-3 flex items-center justify-end gap-2 text-sm">
+            <button type="button" className="page-btn" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Önceki sayfa">‹</button>
+            <span>{page} / {pages}</span>
+            <button type="button" className="page-btn" disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label="Sonraki sayfa">›</button>
+          </div>
+        )}
+      </section>
+
+      {selected && (
+        <section className="surface p-5" aria-labelledby="eq-detail-title" data-testid="admin-eq-detail">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Activity size={14} />{selected.kind === 'property' ? 'İlan' : 'Konut projesi'} analizi</p>
+              <h2 id="eq-detail-title" className="font-display text-xl font-bold">{selected.title ?? selected.subjectId}</h2>
+            </div>
+            <button type="button" onClick={() => setSelected(null)} aria-label="Analiz ayrıntısını kapat" className="grid h-10 w-10 place-items-center rounded-full hover:bg-muted"><X size={18} /></button>
+          </div>
+          <div className="mt-4">
+            <EarthquakeAnalysisTab key={selected.id} subject={{ kind: selected.kind, id: selected.subjectId, locationKey: `admin:${selected.computedAt ?? ''}` }} subjectName={selected.kind === 'property' ? 'ilan' : 'proje'} />
+          </div>
+        </section>
       )}
-    </section>
+    </div>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-border p-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-2 text-2xl font-extrabold tabular-nums">{value}</p>
-    </div>
-  );
+function Stat({ label, value, testId }: { label: string; value: string; testId: string }) {
+  return <div className="surface p-4" data-testid={testId}><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 font-display text-2xl font-extrabold">{value}</p></div>;
+}
+
+function Row({ label, value, testId }: { label: string; value: string; testId?: string }) {
+  return <div><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-semibold [overflow-wrap:anywhere]" data-testid={testId}>{value}</dd></div>;
 }

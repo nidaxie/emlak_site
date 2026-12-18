@@ -39,7 +39,7 @@ describe('LocalAdminService', () => {
     const { service, prisma } = createService({
       NODE_ENV: 'production',
       ADMIN_EMAIL: 'admin@mail.com',
-      ADMIN_PASSWORD: 'admin123',
+      ADMIN_PASSWORD: 'test-admin-password',
     });
 
     await service.onModuleInit();
@@ -52,13 +52,13 @@ describe('LocalAdminService', () => {
     const { service, prisma, passwords } = createService({
       NODE_ENV: 'development',
       ADMIN_EMAIL: ' Admin@Mail.com ',
-      ADMIN_PASSWORD: 'admin123',
+      ADMIN_PASSWORD: 'test-admin-password',
     });
     prisma.user.findUnique.mockResolvedValue(null);
 
     await service.onModuleInit();
 
-    expect(passwords.hash).toHaveBeenCalledWith('admin123');
+    expect(passwords.hash).toHaveBeenCalledWith('test-admin-password');
     expect(prisma.user.create).toHaveBeenCalledWith({
       data: {
         email: 'admin@mail.com',
@@ -68,7 +68,7 @@ describe('LocalAdminService', () => {
       },
     });
     expect(JSON.stringify(prisma.user.create.mock.calls)).not.toContain(
-      'admin123',
+      'test-admin-password',
     );
   });
 
@@ -76,7 +76,7 @@ describe('LocalAdminService', () => {
     const { service, prisma, passwords } = createService({
       NODE_ENV: 'development',
       ADMIN_EMAIL: 'admin@mail.com',
-      ADMIN_PASSWORD: 'admin123',
+      ADMIN_PASSWORD: 'test-admin-password',
     });
     prisma.user.findUnique.mockResolvedValue({ role: Role.ADMIN });
 
@@ -90,7 +90,7 @@ describe('LocalAdminService', () => {
     const { service, prisma } = createService({
       NODE_ENV: 'development',
       ADMIN_EMAIL: 'admin@mail.com',
-      ADMIN_PASSWORD: 'admin123',
+      ADMIN_PASSWORD: 'test-admin-password',
     });
     prisma.user.findUnique.mockRejectedValue(new Error('connect ECONNREFUSED'));
 
@@ -101,7 +101,7 @@ describe('LocalAdminService', () => {
       'Local admin bootstrap skipped because the database is unavailable',
     );
     expect(errorLog).not.toHaveBeenCalledWith(
-      expect.stringContaining('admin123'),
+      expect.stringContaining('test-admin-password'),
     );
     expect(errorLog).not.toHaveBeenCalledWith(
       expect.stringContaining('ECONNREFUSED'),
@@ -112,7 +112,7 @@ describe('LocalAdminService', () => {
     const { service, prisma } = createService({
       NODE_ENV: 'development',
       ADMIN_EMAIL: 'admin@mail.com',
-      ADMIN_PASSWORD: 'admin123',
+      ADMIN_PASSWORD: 'test-admin-password',
     });
     prisma.user.findUnique.mockResolvedValue({ role: Role.USER });
 
@@ -121,7 +121,7 @@ describe('LocalAdminService', () => {
     expect(prisma.user.create).not.toHaveBeenCalled();
     expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('role USER'));
     expect(errorLog).not.toHaveBeenCalledWith(
-      expect.stringContaining('admin123'),
+      expect.stringContaining('test-admin-password'),
     );
   });
 });

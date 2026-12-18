@@ -1,0 +1,39 @@
+# YUVA veri klasörü — Git'e yalnız belgeler, manifest, betikler ve küçük
+# meta dosyalar girer. Ayrıntı: yuvaveriler/README.md "Git kuralları".
+
+# Elif'ten gelen orijinal arşiv (895 MB) — yerel tutulur, silinmez.
+/tumveriler.zip
+
+# Ham veri: büyük (GeoJSON/CSV/PBF, ~580 MB) ve ODbL/AFAD/MTA lisans koşullu.
+/raw/
+
+# Veritabanı yedekleri: Elif'in tam yedeği kullanıcı, oturum ve parola
+# hash'i içerir; asla depoya girmez.
+/backups/
+*.dump
+*.backup
+*.sql
+*.sql.gz
+
+# İşlenmiş/türetilmiş çıktılar yeniden üretilebilir.
+/processed/*
+!/processed/README.md
+
+# Aktarım raporları (JSON) yerel çalıştırma çıktısıdır.
+/reports/*.json
+
+# Geçici açma klasörleri
+/.extract/
+
+# Python sanal ortamı
+.venv/
+
+# Gizli değerler
+.env
+.env.*
+
+# İnceleme listeleri (yerel çıktı)
+/reports/*.csv
+
+# FAZ 6 alt klasörlerindeki çalıştırma raporları (JSON) da yerel çıktıdır.
+/reports/**/*.json

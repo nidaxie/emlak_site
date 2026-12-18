@@ -396,6 +396,20 @@
 .filter-mobile-panel .filter-panel-actions { padding:.7rem 0 0; box-shadow:0 -8px 16px rgba(31,60,49,.07); }
 .filter-backdrop { overscroll-behavior:contain; }
 .detail-image { height:min(55vw,560px); min-height:340px; }
+.detail-tabs { scroll-margin-top:6.5rem; }
+.detail-tab-list { display:flex; gap:.35rem; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:thin; border-bottom:1px solid hsl(var(--border)); padding:.15rem .1rem 0; }
+.detail-tab-trigger { position:relative; flex:none; white-space:nowrap; min-height:2.9rem; padding:.55rem .9rem .75rem; border-radius:.65rem .65rem 0 0; font-size:.92rem; font-weight:600; color:hsl(var(--muted-foreground)); transition:color .15s, background-color .15s; }
+.detail-tab-trigger:hover { color:hsl(var(--foreground)); background:hsl(var(--muted)/.6); }
+.detail-tab-trigger:focus-visible { outline:2px solid hsl(var(--primary)); outline-offset:-2px; }
+.detail-tab-trigger[data-state="active"] { color:hsl(var(--primary)); }
+.detail-tab-trigger[data-state="active"]::after { content:""; position:absolute; inset:auto .6rem 0; height:3px; border-radius:3px 3px 0 0; background:hsl(var(--primary)); }
+.detail-tab-panel { padding-top:1.5rem; }
+.detail-tab-panel:focus-visible { outline:2px solid hsl(var(--primary)); outline-offset:4px; border-radius:.5rem; }
+.analysis-label { display:flex; width:100%; align-items:center; gap:.75rem; border:1px solid hsl(var(--border)); border-radius:.9rem; background:hsl(var(--card)); padding:.75rem .85rem; text-align:left; transition:border-color .15s, background-color .15s; }
+.analysis-label:hover { border-color:hsl(var(--primary)/.55); background:hsl(var(--muted)/.45); }
+.analysis-label:focus-visible { outline:2px solid hsl(var(--primary)); outline-offset:2px; }
+.hazard-scale { display:grid; grid-template-columns:repeat(5,1fr); gap:3px; }
+.hazard-scale > span { height:.55rem; border-radius:999px; }
 .gallery-arrow { display:grid; width:2.7rem; height:2.7rem; place-items:center; border-radius:50%; background:rgba(255,255,255,.94); box-shadow:0 3px 15px rgba(20,30,20,.16); }
 .data-table { width:100%; border-collapse:collapse; font-size:.88rem; text-align:left; }
 .data-table th { background:#f7f6f0; padding:1rem; color:#65716b; font-size:.7rem; letter-spacing:.1em; text-transform:uppercase; white-space:nowrap; }

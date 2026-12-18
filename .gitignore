@@ -5,6 +5,8 @@ node_modules/
 .env
 .env.local
 .env.*.local
+# .env yedekleri (.env.backup-*, .env.before-*) sır içerebilir
+.env.*
 !.env.example
 
 # Builds
@@ -57,3 +59,6 @@ yuva-*-geometries*.geojson
 
 # Local temporary test data
 /apps/api/tmp/
+
+# Python sanal ortamları
+**/.venv/

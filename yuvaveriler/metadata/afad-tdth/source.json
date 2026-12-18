@@ -1,0 +1,68 @@
+{
+  "dataset": "AFAD Türkiye Deprem Tehlike Haritası (TDTH) — parametre değerleri",
+  "publisher": "T.C. İçişleri Bakanlığı Afet ve Acil Durum Yönetimi Başkanlığı (AFAD)",
+  "portal": "https://tdth.afad.gov.tr/",
+  "downloadedAtUtc": "2026-12-18T10:58:40Z",
+  "downloadMethod": "Portalın 'Dosya İndir' bölümündeki herkese açık bağlantı; giriş gerektirmedi.",
+  "files": [
+    {
+      "path": "raw/afad_tdth/parametre.xlsx",
+      "url": "https://tdth.afad.gov.tr/downloads/parametre.xlsx",
+      "bytes": 2932025,
+      "sha256": "8a51ad4748c453fefa8095fdeda3ef2e45a2e39d96c9d656f8d30ed59c14d90c",
+      "httpLastModified": "Thu, 19 Apr 2018 06:02:06 GMT",
+      "workbookModified": "2018-01-04T13:47:55Z"
+    },
+    {
+      "path": "raw/afad_tdth/harita-kullanim-izni-tr.docx",
+      "url": "https://tdth.afad.gov.tr/downloads/harita-kullanim-izni-tr.docx",
+      "bytes": 104630,
+      "sha256": "beac2d12796fe4cce2042bd005df911332511f4cfb6cc830ecd834d23f09980a",
+      "httpLastModified": "Wed, 16 Jan 2019 10:58:18 GMT",
+      "note": "Harita kullanım izni başvuru formu (kişisel bilgi alanları boş)."
+    },
+    {
+      "path": "raw/afad_tdth/proje-dokumani.pdf",
+      "url": "https://tdth.afad.gov.tr/downloads/proje-dokumani.pdf",
+      "bytes": 75625316,
+      "sha256": "c40436ecf52adeb567d53ec6700c1d07df05f09bdb34634922bda3f230c1030b",
+      "httpLastModified": "Tue, 08 Dec 2026 10:52:14 GMT",
+      "downloadedAtUtc": "2026-12-18T12:47:10Z",
+      "note": "UDAP-Ç-13-06 'Türkiye Sismik Tehlike Haritasının Güncellenmesi' proje raporu (Aralık 2014). Referans zemin: Vs30 = 760 m/s (s. 7, 8, 15)."
+    }
+  ],
+  "notDownloaded": [],
+  "referenceApiSamples": {
+    "endpoint": "https://tdth.afad.gov.tr/api/info",
+    "files": 30,
+    "note": "Yalnız katman değerleri saklandı; adres alanları kaydedilmedi. 2 nokta güvenlik duvarınca reddedildi."
+  },
+  "license": "Açık bir veri lisansı metni bulunamadı. Portal, haritanın yayında kullanımı için 'Harita Kullanım İzni' başvuru formu sunuyor. Bitirme projesi raporunda veya yayında kullanım öncesi AFAD'dan izin alınmalı.",
+  "records": {
+    "gridPoints": 14036,
+    "values": 224576,
+    "parameters": [
+      "PGA",
+      "SS",
+      "S1",
+      "PGV"
+    ],
+    "levels": [
+      "DD-1 (2475 yıl)",
+      "DD-2 (475 yıl)",
+      "DD-3 (72 yıl)",
+      "DD-4 (43 yıl)"
+    ]
+  },
+  "referenceSoil": {
+    "value": "Jenerik kaya zemin, VS30 = 760 m/s",
+    "source": "proje-dokumani.pdf s. 7 (Özet), s. 8 (Abstract), s. 15",
+    "verifiedAtUtc": "2026-12-18"
+  },
+  "returnPeriods": {
+    "DD-1": "2475 yıl, 50 yılda %2",
+    "DD-2": "475 yıl, 50 yılda %10",
+    "DD-3": "72 yıl, 50 yılda %50",
+    "DD-4": "43 yıl; Excel başlığı %68, proje dokümanı %69 (1-e^(-50/43)=%68,7; yuvarlama farkı)"
+  }
+}

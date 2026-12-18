@@ -420,3 +420,39 @@ Docker'da `RUN_GEO_SETUP` (varsayılan `true`) migration'lardan sonra aynı beti
 | `/projects/:id/location/*` | CONTRACTOR, CONSTRUCTION_COMPANY | 404 |
 
 Anonim → 401. ADMIN → 403 (admin moderasyon yapar, konum onaylamaz). Süresi dolmuş veya başka kayda ait aday → `400 INVALID_CANDIDATE`. Başarısız onay adresi, fingerprint'i ve konumu değiştirmez.
+
+## FAZ 6 Paket 2: Deprem analiz motoru (Hazards)
+
+Ayrıntılı yöntem: `YUVA-FAZ6-PAKET2-DEPREM-ANALIZ-MOTORU-RAPORU.md`. Tipler: `docs/frontend-types.ts` (`EarthquakeAnalysisResponse` ve diğerleri).
+
+**Erişim:** `Opsiyonel` uçlarda kayıt kamuya açıksa (merkezî `publicPropertyWhere` / `publicProjectWhere` kuralları) herkes görür. Kamuya açık değilse (taslak, pasif, silinmiş, moderasyonla engellenmiş, hesabı veya profili askıda) yalnız sahibi ve ADMIN görür, diğerlerine `404` döner (varlık sızdırılmaz). Konumu doğrulanmamış kayıt için analiz yapılmaz; `status: NO_DATA`, `statusReason: LOCATION_NOT_CONFIRMED` döner ve koordinat verilmez.
+
+| Method | Path | Auth | Role | Request | Response | Purpose |
+| ------ | ---- | ---- | ---- | ------- | -------- | ------- |
+| GET | `/hazards/sources` | Yok | — | — | kaynaklar, sürüm, sınıf tablosu | Veri kapsamı, kaynak atıfları, `dataVersion`, `officialClassification: false` |
+| GET | `/hazards/properties/:id/earthquake-analysis` | Opsiyonel | — | — | `EarthquakeAnalysisResponse` (özet) | Göreli skor + sınıf, DD-2 TDTH değerleri, en yakın 3 fay, 10/25/50 km birikimli sayımlar |
+| GET | `/hazards/properties/:id/earthquake-analysis/details` | Opsiyonel | — | — | `EarthquakeAnalysisResponse` (tam) | + DD-1..DD-4 × PGA/PGV/SS/S1, yıllık dağılım (grafik), büyüklük/derinlik/tür dağılımları, kaynak ve belirsizlik sayımları |
+| GET | `/hazards/properties/:id/earthquake-analysis/map` | Opsiyonel | — | — | `EarthquakeAnalysisMapResponse` | En yakın 3 fayın 50 km içindeki sadeleştirilmiş geometrileri + 50 km içindeki M ≥ 3,0 depremler (en çok 500) |
+| GET | `/hazards/properties/:id/earthquake-analysis/status` | Opsiyonel | — | — | `EarthquakeAnalysisStatusResponse` | Durum ve güncellik (hesaplama yapmaz) |
+| GET | `/hazards/projects/:id/earthquake-analysis` | Opsiyonel | — | — | özet | Konut projesi için aynı analiz |
+| GET | `/hazards/projects/:id/earthquake-analysis/details` | Opsiyonel | — | — | tam | |
+| GET | `/hazards/projects/:id/earthquake-analysis/map` | Opsiyonel | — | — | harita | |
+| GET | `/hazards/projects/:id/earthquake-analysis/status` | Opsiyonel | — | — | durum | |
+| GET | `/hazards/properties/:propertyId` | Opsiyonel | — | — | eski ayrıntılı görünüm | Admin deprem analizi ekranı (yanıt biçimi korundu). FAZ 6 P2: görünürlük + doğrulanmış konum zorunlu (önceden kimlik doğrulamasız ve herkese açıktı) |
+| GET | `/hazards/properties/:id/earthquake-analysis/history` | Opsiyonel | — | `?radiusKm=10\|25\|50&years=1\|5\|10\|30&minMagnitude=0\|3\|4\|5` (vars. 50/10/3) | `EarthquakeHistoryScopeResponse` | FAZ 6 P3: seçilen yarıçap × dönem × büyüklük kapsamında tekil deprem sayısı, en büyük deprem, yıllık/büyüklük/derinlik dağılımı ve harita için en büyük 500 olay (`eventsTruncated`). Salt okunur; skoru değiştirmez, yeniden hesaplama tetiklemez. Geçersiz değer → 400 |
+| GET | `/hazards/projects/:id/earthquake-analysis/history` | Opsiyonel | — | aynı | aynı | Konut projesi için |
+| GET | `/hazards/admin/earthquake-analysis/analyses` | Bearer | ADMIN | `?kind=property\|project&status=<durum>&page&limit≤100` | `EarthquakeAdminAnalysisList` | FAZ 6 P3: analiz kayıtları listesi (başlık, il/ilçe, etkin durum, skor, PGA, sürümler, deneme sayısı, hata) |
+| GET | `/hazards/admin/earthquake-analysis/stats` | Bearer | ADMIN | — | durum sayımları | Analiz kayıtlarının durum/sürüm dağılımı |
+| POST | `/hazards/admin/earthquake-analysis/recompute` | Bearer | ADMIN | `{ kind?, ids?, force?, dryRun?, limit? }` | toplu işlem özeti, 200 | Toplu (yeniden) hesaplama; güncel kayıtlar atlanır, `force` ile zorlanır |
+
+**Skor:** `S(x) = 100 × |{i : p_i < x}| / N`. `x` konumun AFAD TDTH-2018 DD-2 (475 yıl) referans kaya PGA değeri, `p_i` Türkiye kara alanında eşit alanlı referans örnekleridir. Sınıflar: `[0,20)` Çok düşük, `[20,40)` Düşük, `[40,60)` Orta, `[60,80)` Yüksek, `[80,100]` Çok yüksek. Bunlar **YUVA göreli kategorileridir, AFAD resmî sınıflandırması değildir.** Skor deprem olasılığı, bina hasarı veya güvenlik bildirmez. Fay mesafesi ve tarihsel depremler skora girmez.
+
+**Durumlar:** `PENDING` Bekliyor, `RUNNING` Hesaplanıyor, `COMPLETED` Tamamlandı, `PARTIAL` Kısmi veri (ör. PGA yok → skor `null`, `scoreReason: PGA_NOT_AVAILABLE`), `STALE` Güncelliğini kaybetmiş (konum veya veri sürümü değişti), `FAILED` Başarısız, `NO_DATA` Veri mevcut değil.
+
+**Yaşam döngüsü:** ilan/proje yayınlanınca, durumu ACTIVE'e alınınca veya konumu onaylanınca analiz arka planda hesaplanır; yayın beklemez. Konum sütunları değişince veritabanı trigger'ı kaydı `STALE` yapar. Okumada bayat veya eksik kayıt yeniden hesaplanır. Aynı kayıt için eş zamanlı hesaplama süreç içi tek uçuş ve PostgreSQL advisory lock ile engellenir.
+
+**Toplu analiz:** `node scripts/backfill-earthquake-analyses.cjs` (varsayılan dry-run; `--apply`, `--force`, `--kind`, `--limit`). Önce `npm run build` gerekir.
+
+**Lisans:** AFAD TDTH ve MTA Diri Fay Haritası verilerinin yayın/dağıtım izni netleşmemiştir. Bu uçlar ve türetilmiş çıktılar yalnız yerel geliştirme kapsamındadır; production'a açılmamalıdır.
+
+**Yayın koruması (FAZ 6 P3):** `NODE_ENV=production` iken `EARTHQUAKE_DATA_PUBLICATION_APPROVED=true` tanımlı değilse tüm `/hazards` deprem uçları `451 { code: 'EARTHQUAKE_DATA_NOT_LICENSED' }` döner; arayüz bunu "Deprem verilerinin yayın izni bulunmuyor" durumu olarak gösterir. Geliştirme ve yerel Docker (NODE_ENV=development) etkilenmez. Bayrak yalnız AFAD/MTA izinleri yazılı olarak alındıktan sonra açılmalıdır.

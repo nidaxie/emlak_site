@@ -1,0 +1,311 @@
+######## Konya-Karatay (37.87112, 32.50418)
+SET
+== 1. En yakın fay adayları: geometry GiST KNN (64 aday)
+                                                     QUERY PLAN                                                     
+--------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.201..0.613 rows=64 loops=1)
+   Buffers: shared hit=97
+   ->  Index Scan using fault_segments_geometry_gist on fault_segments f (actual time=0.200..0.606 rows=64 loops=1)
+         Index Cond: (geometry IS NOT NULL)
+         Order By: (geometry <-> '0101000020E61000000DA661F8884040401D7233DC80EF4240'::geometry)
+         Buffers: shared hit=97
+ Planning:
+   Buffers: shared hit=176
+ Planning Time: 8.645 ms
+ Execution Time: 0.674 ms
+
+== 2. Kesin mesafe için kutu filtresi (GiST &&)
+                                                                                                                       QUERY PLAN                                                                                                                       
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=0.037..0.037 rows=1 loops=1)
+   Buffers: shared hit=10
+   ->  Bitmap Heap Scan on fault_segments f (actual time=0.028..0.035 rows=7 loops=1)
+         Recheck Cond: (geometry && '0103000020E61000000100000005000000A73FFB91221A4040B70BCD751AC94240A73FFB91221A404084D89942E7154340740CC85EEF66404084D89942E7154340740CC85EEF664040B70BCD751AC94240A73FFB91221A4040B70BCD751AC94240'::geometry)
+         Heap Blocks: exact=7
+         Buffers: shared hit=10
+         ->  Bitmap Index Scan on fault_segments_geometry_gist (actual time=0.023..0.023 rows=7 loops=1)
+               Index Cond: (geometry && '0103000020E61000000100000005000000A73FFB91221A4040B70BCD751AC94240A73FFB91221A404084D89942E7154340740CC85EEF66404084D89942E7154340740CC85EEF664040B70BCD751AC94240A73FFB91221A4040B70BCD751AC94240'::geometry)
+               Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=9
+ Planning Time: 0.223 ms
+ Execution Time: 0.070 ms
+
+== 3. Eski sorgu (karşılaştırma): geography KNN, GiST kullanamaz
+                                                   QUERY PLAN                                                    
+-----------------------------------------------------------------------------------------------------------------
+ Limit (actual time=217.500..217.501 rows=1 loops=1)
+   Buffers: shared hit=667 read=5306
+   ->  Sort (actual time=217.499..217.499 rows=1 loops=1)
+         Sort Key: (((geometry)::geography <-> '0101000020E61000000DA661F8884040401D7233DC80EF4240'::geography))
+         Sort Method: top-N heapsort  Memory: 25kB
+         Buffers: shared hit=667 read=5306
+         ->  Seq Scan on fault_segments f (actual time=9.090..215.519 rows=12965 loops=1)
+               Filter: (geometry IS NOT NULL)
+               Buffers: shared hit=667 read=5306
+ Planning Time: 0.075 ms
+ Execution Time: 217.525 ms
+
+== 4. 50 km kanonik depremler (kısmi GiST, ST_DWithin geography)
+                                                                                 QUERY PLAN                                                                                  
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=5.865..5.865 rows=1 loops=1)
+   Buffers: shared hit=1869 read=20
+   ->  Bitmap Heap Scan on earthquake_events ev (actual time=1.470..5.786 rows=1299 loops=1)
+         Recheck Cond: ((location IS NOT NULL) AND "isCanonical")
+         Filter: st_dwithin(location, '0101000020E61000000DA661F8884040401D7233DC80EF4240'::geography, '50000'::double precision, true)
+         Rows Removed by Filter: 377
+         Heap Blocks: exact=1629
+         Buffers: shared hit=1869 read=20
+         ->  Bitmap Index Scan on earthquake_events_canonical_location_gist (actual time=1.291..1.292 rows=1676 loops=1)
+               Index Cond: ((location IS NOT NULL) AND (location && _st_expand('0101000020E61000000DA661F8884040401D7233DC80EF4240'::geography, '50000'::double precision)))
+               Buffers: shared hit=248 read=12
+ Planning:
+   Buffers: shared hit=193
+ Planning Time: 4.261 ms
+ Execution Time: 6.009 ms
+
+== 5. Yüzdelik sıra (btree (distributionId, value))
+                                                                                                          QUERY PLAN                                                                                                           
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=6.316..6.317 rows=1 loops=1)
+   Buffers: shared hit=164
+   ->  Nested Loop (actual time=0.655..5.299 rows=21775 loops=1)
+         Buffers: shared hit=164
+         ->  Index Scan using hazard_reference_distributions_active_key on hazard_reference_distributions d (actual time=0.005..0.006 rows=1 loops=1)
+               Index Cond: (parameter = 'PGA'::"HazardParameter")
+               Buffers: shared hit=2
+         ->  Index Only Scan using hazard_reference_samples_value_idx on hazard_reference_samples s (actual time=0.033..2.968 rows=21775 loops=1)
+               Index Cond: (("distributionId" = d.id) AND (value < round((hazard_tdth_value('32.50418'::double precision, '37.87112'::double precision, 'PGA'::"HazardParameter", 475, 'AFAD_TDTH_2018'::text))::numeric, 6)))
+               Heap Fetches: 0
+               Buffers: shared hit=141
+ Planning:
+   Buffers: shared hit=881 read=1 dirtied=1
+ Planning Time: 2.517 ms
+ Execution Time: 6.334 ms
+
+== 6. Mahalle poligonu (GiST)
+                                                          QUERY PLAN                                                           
+-------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using neighborhood_boundaries_geometry_gist on neighborhood_boundaries b (actual time=0.061..0.061 rows=1 loops=1)
+   Index Cond: (geometry ~ '0101000020E61000000DA661F8884040401D7233DC80EF4240'::geometry)
+   Filter: st_covers(geometry, '0101000020E61000000DA661F8884040401D7233DC80EF4240'::geometry)
+   Buffers: shared hit=1 read=2
+ Planning:
+   Buffers: shared hit=99 read=1
+ Planning Time: 0.591 ms
+ Execution Time: 0.206 ms
+
+== 7. TDTH düğüm tutarlılığı: düğümde fonksiyon = saklanan değer
+ dugum | farkli | null_sayisi 
+-------+--------+-------------
+  2000 |      0 |         512
+
+######## Izmir-Urla (38.34185, 26.75176)
+SET
+== 1. En yakın fay adayları: geometry GiST KNN (64 aday)
+                                                     QUERY PLAN                                                     
+--------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.205..0.909 rows=64 loops=1)
+   Buffers: shared hit=36 read=57
+   ->  Index Scan using fault_segments_geometry_gist on fault_segments f (actual time=0.205..0.902 rows=64 loops=1)
+         Index Cond: (geometry IS NOT NULL)
+         Order By: (geometry <-> '0101000020E6100000E370E65773C03A409D11A5BDC12B4340'::geometry)
+         Buffers: shared hit=36 read=57
+ Planning:
+   Buffers: shared hit=176
+ Planning Time: 9.003 ms
+ Execution Time: 0.963 ms
+
+== 2. Kesin mesafe için kutu filtresi (GiST &&)
+                                                                                                                       QUERY PLAN                                                                                                                       
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=0.230..0.231 rows=1 loops=1)
+   Buffers: shared hit=71 read=11
+   ->  Bitmap Heap Scan on fault_segments f (actual time=0.025..0.223 rows=80 loops=1)
+         Recheck Cond: (geometry && '0103000020E6100000010000000500000016A4198BA6733A4036AB3E575B05434016A4198BA6733A4003780B2428524340B03DB324400D3B4003780B2428524340B03DB324400D3B4036AB3E575B05434016A4198BA6733A4036AB3E575B054340'::geometry)
+         Heap Blocks: exact=79
+         Buffers: shared hit=71 read=11
+         ->  Bitmap Index Scan on fault_segments_geometry_gist (actual time=0.016..0.016 rows=80 loops=1)
+               Index Cond: (geometry && '0103000020E6100000010000000500000016A4198BA6733A4036AB3E575B05434016A4198BA6733A4003780B2428524340B03DB324400D3B4003780B2428524340B03DB324400D3B4036AB3E575B05434016A4198BA6733A4036AB3E575B054340'::geometry)
+               Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=9
+ Planning Time: 0.147 ms
+ Execution Time: 0.265 ms
+
+== 3. Eski sorgu (karşılaştırma): geography KNN, GiST kullanamaz
+                                                   QUERY PLAN                                                    
+-----------------------------------------------------------------------------------------------------------------
+ Limit (actual time=208.625..208.626 rows=1 loops=1)
+   Buffers: shared hit=765 read=5208
+   ->  Sort (actual time=208.624..208.624 rows=1 loops=1)
+         Sort Key: (((geometry)::geography <-> '0101000020E6100000E370E65773C03A409D11A5BDC12B4340'::geography))
+         Sort Method: top-N heapsort  Memory: 25kB
+         Buffers: shared hit=765 read=5208
+         ->  Seq Scan on fault_segments f (actual time=9.187..206.949 rows=12965 loops=1)
+               Filter: (geometry IS NOT NULL)
+               Buffers: shared hit=765 read=5208
+ Planning Time: 0.061 ms
+ Execution Time: 208.655 ms
+
+== 4. 50 km kanonik depremler (kısmi GiST, ST_DWithin geography)
+                                                                                 QUERY PLAN                                                                                  
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=209.373..209.374 rows=1 loops=1)
+   Buffers: shared hit=1041 read=16506 written=6
+   ->  Bitmap Heap Scan on earthquake_events ev (actual time=20.580..208.148 rows=10899 loops=1)
+         Recheck Cond: ((location IS NOT NULL) AND "isCanonical")
+         Filter: st_dwithin(location, '0101000020E6100000E370E65773C03A409D11A5BDC12B4340'::geography, '50000'::double precision, true)
+         Rows Removed by Filter: 13076
+         Heap Blocks: exact=16710
+         Buffers: shared hit=1041 read=16506 written=6
+         ->  Bitmap Index Scan on earthquake_events_canonical_location_gist (actual time=18.155..18.156 rows=23975 loops=1)
+               Index Cond: ((location IS NOT NULL) AND (location && _st_expand('0101000020E6100000E370E65773C03A409D11A5BDC12B4340'::geography, '50000'::double precision)))
+               Buffers: shared hit=53 read=784
+ Planning:
+   Buffers: shared hit=193
+ Planning Time: 4.169 ms
+ Execution Time: 231.933 ms
+
+== 5. Yüzdelik sıra (btree (distributionId, value))
+                                                                                          QUERY PLAN                                                                                           
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=56.483..56.485 rows=1 loops=1)
+   Buffers: shared hit=24 read=1266
+   ->  Merge Join (actual time=0.584..47.970 rows=173391 loops=1)
+         Merge Cond: (s."distributionId" = d.id)
+         Buffers: shared hit=24 read=1266
+         ->  Index Only Scan using hazard_reference_samples_value_idx on hazard_reference_samples s (actual time=0.575..25.722 rows=173391 loops=1)
+               Index Cond: (value < round((hazard_tdth_value('26.75176'::double precision, '38.34185'::double precision, 'PGA'::"HazardParameter", 475, 'AFAD_TDTH_2018'::text))::numeric, 6))
+               Heap Fetches: 0
+               Buffers: shared hit=23 read=1265
+         ->  Index Scan using hazard_reference_distributions_pkey on hazard_reference_distributions d (actual time=0.007..0.007 rows=1 loops=1)
+               Filter: ("isActive" AND (parameter = 'PGA'::"HazardParameter"))
+               Buffers: shared hit=1 read=1
+ Planning:
+   Buffers: shared hit=870 read=12
+ Planning Time: 3.186 ms
+ Execution Time: 56.514 ms
+
+== 6. Mahalle poligonu (GiST)
+                                                          QUERY PLAN                                                           
+-------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using neighborhood_boundaries_geometry_gist on neighborhood_boundaries b (actual time=0.049..0.060 rows=1 loops=1)
+   Index Cond: (geometry ~ '0101000020E6100000E370E65773C03A409D11A5BDC12B4340'::geometry)
+   Filter: st_covers(geometry, '0101000020E6100000E370E65773C03A409D11A5BDC12B4340'::geometry)
+   Rows Removed by Filter: 1
+   Buffers: shared read=4
+ Planning:
+   Buffers: shared hit=83 read=17
+ Planning Time: 0.519 ms
+ Execution Time: 0.125 ms
+
+== 7. TDTH düğüm tutarlılığı: düğümde fonksiyon = saklanan değer
+ dugum | farkli | null_sayisi 
+-------+--------+-------------
+  2000 |      0 |         512
+
+######## Ankara-Cankaya (39.91089, 32.81395)
+SET
+== 1. En yakın fay adayları: geometry GiST KNN (64 aday)
+                                                     QUERY PLAN                                                     
+--------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.178..0.856 rows=64 loops=1)
+   Buffers: shared hit=26 read=66
+   ->  Index Scan using fault_segments_geometry_gist on fault_segments f (actual time=0.177..0.849 rows=64 loops=1)
+         Index Cond: (geometry IS NOT NULL)
+         Order By: (geometry <-> '0101000020E6100000234A7B832F6840407120240B98F44340'::geometry)
+         Buffers: shared hit=26 read=66
+ Planning:
+   Buffers: shared hit=173 read=3
+ Planning Time: 9.210 ms
+ Execution Time: 0.916 ms
+
+== 2. Kesin mesafe için kutu filtresi (GiST &&)
+                                                                                                                       QUERY PLAN                                                                                                                       
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=0.044..0.045 rows=1 loops=1)
+   Buffers: shared hit=12
+   ->  Bitmap Heap Scan on fault_segments f (actual time=0.032..0.042 rows=9 loops=1)
+         Recheck Cond: (geometry && '0103000020E61000000100000005000000BDE3141DC94140400ABABDA431CE4340BDE3141DC9414040D7868A71FE1A44408AB0E1E9958E4040D7868A71FE1A44408AB0E1E9958E40400ABABDA431CE4340BDE3141DC94140400ABABDA431CE4340'::geometry)
+         Heap Blocks: exact=9
+         Buffers: shared hit=12
+         ->  Bitmap Index Scan on fault_segments_geometry_gist (actual time=0.026..0.027 rows=9 loops=1)
+               Index Cond: (geometry && '0103000020E61000000100000005000000BDE3141DC94140400ABABDA431CE4340BDE3141DC9414040D7868A71FE1A44408AB0E1E9958E4040D7868A71FE1A44408AB0E1E9958E40400ABABDA431CE4340BDE3141DC94140400ABABDA431CE4340'::geometry)
+               Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=9
+ Planning Time: 0.226 ms
+ Execution Time: 0.092 ms
+
+== 3. Eski sorgu (karşılaştırma): geography KNN, GiST kullanamaz
+                                                   QUERY PLAN                                                    
+-----------------------------------------------------------------------------------------------------------------
+ Limit (actual time=218.251..218.252 rows=1 loops=1)
+   Buffers: shared hit=217 read=5756
+   ->  Sort (actual time=218.250..218.250 rows=1 loops=1)
+         Sort Key: (((geometry)::geography <-> '0101000020E6100000234A7B832F6840407120240B98F44340'::geography))
+         Sort Method: top-N heapsort  Memory: 25kB
+         Buffers: shared hit=217 read=5756
+         ->  Seq Scan on fault_segments f (actual time=8.760..216.293 rows=12965 loops=1)
+               Filter: (geometry IS NOT NULL)
+               Buffers: shared hit=217 read=5756
+ Planning Time: 0.093 ms
+ Execution Time: 218.283 ms
+
+== 4. 50 km kanonik depremler (kısmi GiST, ST_DWithin geography)
+                                                                                 QUERY PLAN                                                                                  
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=52.447..52.448 rows=1 loops=1)
+   Buffers: shared hit=1727 read=5138 written=2
+   ->  Bitmap Heap Scan on earthquake_events ev (actual time=4.880..52.077 rows=3416 loops=1)
+         Recheck Cond: ((location IS NOT NULL) AND "isCanonical")
+         Filter: st_dwithin(location, '0101000020E6100000234A7B832F6840407120240B98F44340'::geography, '50000'::double precision, true)
+         Rows Removed by Filter: 3921
+         Heap Blocks: exact=6579
+         Buffers: shared hit=1727 read=5138 written=2
+         ->  Bitmap Index Scan on earthquake_events_canonical_location_gist (actual time=3.825..3.826 rows=7337 loops=1)
+               Index Cond: ((location IS NOT NULL) AND (location && _st_expand('0101000020E6100000234A7B832F6840407120240B98F44340'::geography, '50000'::double precision)))
+               Buffers: shared hit=14 read=272
+ Planning:
+   Buffers: shared hit=190 read=3
+ Planning Time: 4.940 ms
+ Execution Time: 52.618 ms
+
+== 5. Yüzdelik sıra (btree (distributionId, value))
+                                                                                                          QUERY PLAN                                                                                                           
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=8.015..8.016 rows=1 loops=1)
+   Buffers: shared hit=207 read=3
+   ->  Nested Loop (actual time=0.624..6.440 rows=28975 loops=1)
+         Buffers: shared hit=207 read=3
+         ->  Index Scan using hazard_reference_distributions_active_key on hazard_reference_distributions d (actual time=0.009..0.011 rows=1 loops=1)
+               Index Cond: (parameter = 'PGA'::"HazardParameter")
+               Buffers: shared hit=1 read=1
+         ->  Index Only Scan using hazard_reference_samples_value_idx on hazard_reference_samples s (actual time=0.043..3.717 rows=28975 loops=1)
+               Index Cond: (("distributionId" = d.id) AND (value < round((hazard_tdth_value('32.81395'::double precision, '39.91089'::double precision, 'PGA'::"HazardParameter", 475, 'AFAD_TDTH_2018'::text))::numeric, 6)))
+               Heap Fetches: 0
+               Buffers: shared hit=184 read=2
+ Planning:
+   Buffers: shared hit=879 read=4
+ Planning Time: 2.629 ms
+ Execution Time: 8.034 ms
+
+== 6. Mahalle poligonu (GiST)
+                                                          QUERY PLAN                                                           
+-------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using neighborhood_boundaries_geometry_gist on neighborhood_boundaries b (actual time=0.085..0.106 rows=1 loops=1)
+   Index Cond: (geometry ~ '0101000020E6100000234A7B832F6840407120240B98F44340'::geometry)
+   Filter: st_covers(geometry, '0101000020E6100000234A7B832F6840407120240B98F44340'::geometry)
+   Buffers: shared hit=1 read=3
+ Planning:
+   Buffers: shared hit=100
+ Planning Time: 0.532 ms
+ Execution Time: 0.240 ms
+
+== 7. TDTH düğüm tutarlılığı: düğümde fonksiyon = saklanan değer
+ dugum | farkli | null_sayisi 
+-------+--------+-------------
+  2000 |      0 |         512
+

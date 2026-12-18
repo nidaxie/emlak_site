@@ -1230,7 +1230,7 @@ Detay galerisi `images[].adminUrl` yerine `images[].fileId` ile aynı private uc
 
 Cache temizliği `queryClient.clear()` kullanmaz. Moderasyon ve silme `admin-properties`, `admin-property-summary`, `admin-property`, kullanıcı, emlakçı, public ilan, favori, owner ve audit anahtarlarını yeniler.
 
-FAZ 3.5.2 kapanışı izole ortamda doğrulandı. Bireysel ve profesyonel block/unblock, public 404, admin private blob, gerekçeli soft-delete, sayfa 2, URL filtrelerinin ilk liste isteği ve başarısız mutation sonrası sahte başarı olmaması geçti. Geliştirme veritabanı değişmedi. Hazards lint, eksik deprem tabloları ve guardsuz hazards ucu açık borçtur.
+FAZ 3.5.2 kapanışı izole ortamda doğrulandı. Bireysel ve profesyonel block/unblock, public 404, admin private blob, gerekçeli soft-delete, sayfa 2, URL filtrelerinin ilk liste isteği ve başarısız mutation sonrası sahte başarı olmaması geçti. Geliştirme veritabanı değişmedi. Hazards lint, eksik deprem tabloları ve guardsuz hazards ucu açık borçtur. (FAZ 6 Paket 2 notu: hazards lint hatası ve kimlik doğrulamasız `GET /hazards/properties/:id` ucu kapatıldı; uç artık merkezî görünürlük kuralları ve doğrulanmış konumla çalışır. Ayrıntı: `docs/api-endpoints.md`, FAZ 6 Paket 2 bölümü.)
 
 # 13. FAZ 4B.1: Müteahhit, inşaat firması ve konut projeleri
 
@@ -1402,3 +1402,14 @@ Konum onayı `503 LOCATION_VALIDATION_UNAVAILABLE` döndürürse panel sunucunun
 ## 17.5 Hazır olma
 
 `GET /health/ready` → `ReadinessReport` (bkz. `frontend-types.ts`). Arayüz bunu kullanmaz; dağıtım ve izleme içindir.
+
+## FAZ 6 Paket 3: Sekmeli detay sayfaları ve deprem analizi arayüzü
+
+- **Sekmeler:** `components/analysis/detail-tabs.tsx` (`DetailTabs`, `useDetailTab`, `openDetailTab`), Radix Tabs üzerine kuruludur (`tablist`/`tab`/`tabpanel`, ok tuşları, Home/End). Etkin sekme `?sekme=` parametresinde tutulur; varsayılan sekmede parametre yazılmaz. Etkin olmayan sekmelerin içeriği DOM'a bağlanmaz, bu yüzden istek de atmaz.
+  - İlan (`/ilan/:id`): `ozellikler` (varsayılan), `konum`, `aciklama`, `deprem`, `guvenli-muhit`.
+  - Proje (`/konut-projesi/:id`): `proje` (varsayılan), `konut-tipleri`, `olanaklar`, `konum`, `deprem`, `guvenli-muhit`.
+- **Sağ kart etiketleri:** `analysis-summary-labels.tsx`. "Deprem tehlikesi" etiketi yalnız özet ucunu (`GET …/earthquake-analysis`) çağırır. Sonuç yalnız `COMPLETED`/`PARTIAL`, `fresh=true` ve skor+sınıf varsa gösterilir; diğer durumlar nötr metindir. Sınıf frontendde hesaplanmaz. "Güvenli Muhit" etiketi FAZ 7'ye kadar gri "Analiz henüz mevcut değil" gösterir. Etikete tıklamak ilgili sekmeyi açar, sekme alanına kaydırır ve sekme düğmesine odaklanır.
+- **Deprem sekmesi:** `earthquake-analysis-tab.tsx` paneli tembel yükler (`earthquake-analysis-panel` parçası; grafikler recharts). Sekme açılınca `…/details`, `…/history?radiusKm&years&minMagnitude` ve `…/map` çağrılır. Filtreler URL'de tutulur (`yaricap`, `donem`, `buyukluk`; varsayılan 50/10/3) ve yalnız `history` sorgusunu değiştirir. Metrik kartlar, grafikler ve harita aynı `history` yanıtından beslendiği için aynı kapsamı gösterir. Skor değişmez.
+- **Harita:** `EarthquakeAnalysisMap` (`leaflet-maps.tsx` parçası; Konum haritasıyla aynı karo, işaretçi ve `SizeWatcher`). `preferCanvas` kullanır; katman anahtarları faylar ve merkez üsleri içindir. Gizli sekmede başlatılmadığından boyut sorunu oluşmaz.
+- **Önbellek:** TanStack Query anahtarı `['earthquake-analysis', viewer, kind, id, lat,lon, …]`. Konum değişince eski analiz başka anahtarda kalır ve gösterilmez. `PENDING`/`RUNNING`/`STALE` iken 5 sn arayla en çok 24 kez yoklanır. 4xx ve 451 yanıtları yeniden denenmez.
+- **Admin:** `/admin/deprem-analizi` → `admin-earthquake-analysis.tsx` (FAZ 5'in bağlanmamış eski bileşeninin yerine). Bölümler: kaynak ve sürüm bilgisi (`/hazards/sources`), durum sayımları, filtrelenebilir analiz listesi, satır incelemesi (ortak panel) ve yeniden hesaplama (önce kuru çalıştırma; satır bazında `force`). `admin-earthquake-sync.tsx` dış veri yazdığı için bağlanmadı.
