@@ -34,6 +34,7 @@ export function LocationViewSection({
   area,
   markerLabel,
   testId,
+  className = 'mt-10',
 }: {
   latitude: string | null | undefined;
   longitude: string | null | undefined;
@@ -41,6 +42,8 @@ export function LocationViewSection({
   area: string;
   markerLabel: string;
   testId: string;
+  /** Sekme içinde üst boşluk gerekmez. */
+  className?: string;
 }) {
   const lat = latitude === null || latitude === undefined ? NaN : Number(latitude);
   const lng = longitude === null || longitude === undefined ? NaN : Number(longitude);
@@ -50,7 +53,7 @@ export function LocationViewSection({
   const links = hasPoint ? externalMapLinks(lat, lng) : null;
 
   return (
-    <section className="mt-10" aria-labelledby={`${testId}-title`} data-testid={testId}>
+    <section className={className} aria-labelledby={`${testId}-title`} data-testid={testId}>
       <h2 id={`${testId}-title`} className="font-display text-2xl font-bold">Konum</h2>
       <p className="mt-2 flex items-start gap-2 text-sm text-muted-foreground" data-testid={`${testId}-address`}>
         <MapPin size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />

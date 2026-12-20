@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useRoute } from 'wouter';
 import { LocationViewSection } from '@/components/location/location-view-section';
+import { DetailTabs, openDetailTab, useDetailTab } from '@/components/analysis/detail-tabs';
+import { AnalysisSummaryLabels } from '@/components/analysis/analysis-summary-labels';
+import { EarthquakeAnalysisTab, locationKeyOf } from '@/components/analysis/earthquake-analysis-tab';
+import { NeighborhoodAnalysisTab } from '@/components/analysis/neighborhood-analysis-tab';
 import { ArrowLeft, Building2, CheckCircle2, ChevronLeft, ChevronRight, Mail, MessageCircle, Phone, Share2, X } from 'lucide-react';
 import { ApiRequestError, fileUrl } from '@/lib/api-client';
 import { whatsappNumber } from '@/lib/whatsapp-number';
@@ -27,6 +31,8 @@ import { projectsListKey } from '@/components/public/public-projects-page';
 import type { ProjectUnitType, PublicProjectDetail } from '@/types/api';
 
 type Viewer = { images: Array<{ url: string | null; alt: string }>; index: number } | null;
+
+const PROJECT_TABS = ['proje', 'konut-tipleri', 'olanaklar', 'konum', 'deprem', 'guvenli-muhit'] as const;
 
 function listHref() {
   try {
@@ -94,6 +100,8 @@ function Detail({ project }: { project: PublicProjectDetail }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [viewer, setViewer] = useState<Viewer>(null);
   const share = useShareLink();
+  const [tab, setTab] = useDetailTab(PROJECT_TABS, 'proje');
+  const analysisSubject = { kind: 'project' as const, id: project.id, locationKey: locationKeyOf(project.latitude, project.longitude) };
   const name = project.name ?? 'Konut projesi';
   const src = fileUrl(images[index]?.url ?? project.coverImageUrl);
   const available = !!src && failed !== src;
@@ -151,40 +159,9 @@ function Detail({ project }: { project: PublicProjectDetail }) {
             </div>
           )}
 
-          <div className="mt-10" data-testid="section-project-about">
-            <SectionTitle eyebrow="Proje detayları" title="Proje hakkında" />
-            {project.shortDescription && <p className="font-semibold leading-7 text-[#203b34]">{project.shortDescription}</p>}
-            {project.description && <p className="mt-3 whitespace-pre-line leading-7 text-muted-foreground">{project.description}</p>}
-            {facts.length > 0 && (
-              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {facts.map(([key, value]) => <div key={key} className="rounded-xl bg-card p-4"><p className="text-xs text-muted-foreground">{key}</p><p className="mt-1 font-semibold">{value}</p></div>)}
-              </div>
-            )}
-          </div>
-
-          {project.unitTypes.length > 0 && (
-            <div className="mt-10" data-testid="section-project-units">
-              <SectionTitle title="Konut tipleri" />
-              <div className="grid gap-4">
-                {project.unitTypes.map((unit) => <UnitCard key={unit.id} unit={unit} onOpen={(plans, i) => setViewer({ images: plans, index: i })} />)}
-              </div>
-            </div>
-          )}
-
-          {project.amenities.length > 0 && (
-            <div className="mt-10" data-testid="section-project-amenities">
-              <SectionTitle title="Proje olanakları" />
-              <ul className="flex flex-wrap gap-2">
-                {project.amenities.map((amenity) => <li key={amenity} className="inline-flex items-center gap-1.5 rounded-full bg-[#e7f0ea] px-3 py-1.5 text-sm font-semibold text-primary"><CheckCircle2 size={15} /> {amenityLabel[amenity]}</li>)}
-              </ul>
-              <p className="mt-3 text-xs text-muted-foreground">Olanaklar proje sahibinin beyanıdır; YUVA tarafından yapılmış bir çevre veya risk analizi değildir.</p>
-            </div>
-          )}
-
-          <LocationViewSection testId="section-project-location" latitude={project.latitude} longitude={project.longitude} address={project.address} area={place || ''} markerLabel="Projenin konumu" />
         </section>
 
-        <aside className="min-w-0">
+        <aside className="min-w-0 lg:row-span-2">
           <div className="surface sticky top-28 p-6">
             <div className="flex items-center justify-between gap-3">
               <span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-bold text-primary">
@@ -198,9 +175,79 @@ function Detail({ project }: { project: PublicProjectDetail }) {
             <p className={`mt-5 font-display text-2xl font-extrabold ${price ? 'text-primary' : 'text-muted-foreground'}`} data-testid="text-project-detail-price">{price ?? 'Fiyat bilgisi belirtilmemiş'}</p>
             <h1 className="mt-3 break-words font-display text-2xl font-bold leading-snug" data-testid="text-project-name">{name}</h1>
             {place && <p className="mt-2 text-sm text-muted-foreground">{place}</p>}
+            <div className="mt-5">
+              <AnalysisSummaryLabels
+                subject={analysisSubject}
+                onOpenEarthquake={() => openDetailTab('project-detail', 'deprem', setTab)}
+                onOpenNeighborhood={() => openDetailTab('project-detail', 'guvenli-muhit', setTab)}
+              />
+            </div>
             <Publisher project={project} />
           </div>
         </aside>
+
+        <section className="min-w-0" aria-label="Proje detayları">
+          <DetailTabs
+            idPrefix="project-detail"
+            label="Proje detayları"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              {
+                value: 'proje',
+                label: 'Proje Hakkında',
+                content: (
+                  <div data-testid="section-project-about">
+                    <h2 className="font-display text-2xl font-bold">Proje hakkında</h2>
+                    {project.shortDescription && <p className="mt-3 font-semibold leading-7 text-[#203b34]">{project.shortDescription}</p>}
+                    {project.description && <p className="mt-3 whitespace-pre-line leading-7 text-muted-foreground">{project.description}</p>}
+                    {facts.length > 0 && (
+                      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {facts.map(([key, value]) => <div key={key} className="rounded-xl bg-card p-4"><p className="text-xs text-muted-foreground">{key}</p><p className="mt-1 font-semibold">{value}</p></div>)}
+                      </div>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                value: 'konut-tipleri',
+                label: 'Konut Tipleri',
+                content: (
+                  <div data-testid="section-project-units">
+                    <h2 className="sr-only">Konut tipleri</h2>
+                    {project.unitTypes.length > 0 ? (
+                      <div className="grid gap-4">
+                        {project.unitTypes.map((unit) => <UnitCard key={unit.id} unit={unit} onOpen={(plans, i) => setViewer({ images: plans, index: i })} />)}
+                      </div>
+                    ) : <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">Bu proje için konut tipi bilgisi paylaşılmamış.</p>}
+                  </div>
+                ),
+              },
+              {
+                value: 'olanaklar',
+                label: 'Proje Olanakları',
+                content: (
+                  <div data-testid="section-project-amenities">
+                    <h2 className="sr-only">Proje olanakları</h2>
+                    {project.amenities.length > 0 ? (
+                      <ul className="flex flex-wrap gap-2">
+                        {project.amenities.map((amenity) => <li key={amenity} className="inline-flex items-center gap-1.5 rounded-full bg-[#e7f0ea] px-3 py-1.5 text-sm font-semibold text-primary"><CheckCircle2 size={15} /> {amenityLabel[amenity]}</li>)}
+                      </ul>
+                    ) : <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">Proje sahibi olanak bilgisi paylaşmamış.</p>}
+                    <p className="mt-3 text-xs text-muted-foreground">Olanaklar proje sahibinin beyanıdır; YUVA tarafından yapılmış bir çevre veya risk analizi değildir. Çevredeki hizmetlere erişim Güvenli Muhit sekmesindedir.</p>
+                  </div>
+                ),
+              },
+              {
+                value: 'konum',
+                label: 'Konum',
+                content: <LocationViewSection className="" testId="section-project-location" latitude={project.latitude} longitude={project.longitude} address={project.address} area={place || ''} markerLabel="Projenin konumu" />,
+              },
+              { value: 'deprem', label: 'Deprem Analizi', content: <EarthquakeAnalysisTab subject={analysisSubject} subjectName="proje" /> },
+              { value: 'guvenli-muhit', label: 'Güvenli Muhit', content: <NeighborhoodAnalysisTab subject={analysisSubject} subjectName="proje" /> },
+            ]}
+          />
+        </section>
       </div>
 
       <Related project={project} />

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { Circle, CircleMarker, GeoJSON, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import type { GeoJsonObject } from 'geojson';
 import { MAX_ZOOM, TILE_ATTRIBUTION, tileUrl } from './map-config';
 
 // Leaflet lives in this lazy chunk only (editors and detail pages load it on
@@ -13,7 +14,7 @@ export type TileState = 'loading' | 'ok' | 'error';
 
 const PRIMARY = 'hsl(170 32% 29%)';
 
-function pinIcon(variant: 'main' | 'hint' | 'hint-active') {
+export function pinIcon(variant: 'main' | 'hint' | 'hint-active') {
   const fill = variant === 'main' ? PRIMARY : '#ffffff';
   const stroke = variant === 'main' ? '#ffffff' : PRIMARY;
   const size = variant === 'main' ? 40 : 30;
@@ -27,7 +28,7 @@ function pinIcon(variant: 'main' | 'hint' | 'hint-active') {
   });
 }
 
-function Tiles({ onState }: { onState?: (state: TileState) => void }) {
+export function Tiles({ onState }: { onState?: (state: TileState) => void }) {
   const counts = useRef({ ok: 0, error: 0 });
   return (
     <TileLayer
@@ -63,7 +64,7 @@ function FlyTo({ focus }: { focus: (MapView & { seq: number }) | null }) {
  * (display:none) at first; Leaflet then measures 0×0 and loads no tiles.
  * Re-measure whenever the container's size changes.
  */
-function SizeWatcher() {
+export function SizeWatcher() {
   const map = useMap();
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return;
@@ -194,6 +195,121 @@ export function LocationViewMap({
       <SizeWatcher />
       <Marker position={[point.latitude, point.longitude]} icon={main} keyboard={false} title={label} alt={label}>
         <Tooltip>{label}</Tooltip>
+      </Marker>
+    </MapContainer>
+  );
+}
+
+export type EarthquakeMapEvent = {
+  id: string;
+  latitude: number;
+  longitude: number;
+  magnitude: number | null;
+  magnitudeType: string | null;
+  depthKm: number | null;
+  occurredAt: string;
+  provider: string;
+  distanceKm: number;
+};
+
+const FAULT_COLOR = '#7a2e8f';
+const EVENT_COLOR = '#c2452f';
+const RADIUS_COLOR = PRIMARY;
+
+function eventRadius(magnitude: number | null) {
+  if (magnitude == null) return 3;
+  return Math.max(3, Math.min(14, 3 + (magnitude - 2) * 1.8));
+}
+
+/** Seçilen yarıçap değişince haritayı analiz alanına sığdırır. */
+export function FitRadius({ center, radiusKm }: { center: MapPoint; radiusKm: number }) {
+  const map = useMap();
+  useEffect(() => {
+    map.fitBounds(L.latLng(center.latitude, center.longitude).toBounds(radiusKm * 2000), { padding: [12, 12] });
+  }, [map, center.latitude, center.longitude, radiusKm]);
+  return null;
+}
+
+const one = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/**
+ * Deprem analizi haritası: kayıt konumu, analiz yarıçapı, en yakın diri
+ * fayların geometrileri ve seçilen kapsamdaki deprem merkez üsleri. Konum
+ * sekmesindeki haritayla aynı karo katmanı, işaretçi ve boyut izleyicisini
+ * kullanır; yalnız Deprem Analizi sekmesi açıldığında yüklenir.
+ */
+export function EarthquakeAnalysisMap({
+  center,
+  radiusKm,
+  faults,
+  events,
+  showFaults,
+  showEvents,
+  subjectLabel,
+  distanceLabel,
+  onTileState,
+}: {
+  center: MapPoint;
+  radiusKm: number;
+  faults: GeoJsonObject | null;
+  events: EarthquakeMapEvent[];
+  showFaults: boolean;
+  showEvents: boolean;
+  subjectLabel: string;
+  distanceLabel: string;
+  onTileState?: (state: TileState) => void;
+}) {
+  const main = useMemo(() => pinIcon('main'), []);
+  const faultKey = useMemo(() => (faults ? JSON.stringify(faults).length : 0), [faults]);
+  return (
+    <MapContainer
+      center={[center.latitude, center.longitude]}
+      zoom={10}
+      maxZoom={MAX_ZOOM}
+      zoomSnap={0.5}
+      scrollWheelZoom={false}
+      preferCanvas
+      className="h-full w-full"
+      aria-label={`${subjectLabel} çevresindeki diri faylar ve geçmiş depremler haritası`}
+    >
+      <Tiles onState={onTileState} />
+      <SizeWatcher />
+      <FitRadius center={center} radiusKm={radiusKm} />
+      <Circle
+        center={[center.latitude, center.longitude]}
+        radius={radiusKm * 1000}
+        pathOptions={{ color: RADIUS_COLOR, weight: 1.5, dashArray: '6 6', fillOpacity: 0.04 }}
+        interactive={false}
+      />
+      {showFaults && faults && (
+        <GeoJSON key={faultKey} data={faults} style={{ color: FAULT_COLOR, weight: 2.5, opacity: 0.9 }}
+          onEachFeature={(feature, layer) => {
+            const props = (feature.properties ?? {}) as { faultName?: string | null; segmentName?: string | null };
+            const text = [props.faultName, props.segmentName].filter(Boolean).join(' · ') || 'Diri fay';
+            layer.bindTooltip(text, { sticky: true });
+          }}
+        />
+      )}
+      {showEvents && events.map((event) => (
+        <CircleMarker
+          key={event.id}
+          center={[event.latitude, event.longitude]}
+          radius={eventRadius(event.magnitude)}
+          pathOptions={{ color: '#ffffff', weight: 1, fillColor: EVENT_COLOR, fillOpacity: 0.6 }}
+        >
+          <Popup>
+            <div className="text-xs leading-5">
+              <p className="font-bold">{event.magnitude == null ? 'Büyüklük bilinmiyor' : `M ${one.format(event.magnitude)}${event.magnitudeType ? ` (${event.magnitudeType})` : ''}`}</p>
+              <p>Tarih: {new Date(event.occurredAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })}</p>
+              <p>Derinlik: {event.depthKm == null ? 'Bilinmiyor' : `${one.format(event.depthKm)} km`}</p>
+              <p>{distanceLabel}: {one.format(event.distanceKm)} km</p>
+              <p>Kaynak: {event.provider}</p>
+            </div>
+          </Popup>
+        </CircleMarker>
+      ))}
+      <Marker position={[center.latitude, center.longitude]} icon={main} keyboard={false} title={subjectLabel} alt={subjectLabel} zIndexOffset={1000}>
+        <Tooltip>{subjectLabel}</Tooltip>
       </Marker>
     </MapContainer>
   );

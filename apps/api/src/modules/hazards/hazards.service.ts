@@ -1,37 +1,45 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import type { AuthUser } from '../../common/auth/auth-user';
+import { LocationSubjectService } from '../spatial/location-subject.service';
 
 @Injectable()
 export class HazardsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly subjects: LocationSubjectService,
+  ) {}
 
-  async getPropertyHazards(propertyId: string) {
-    const properties = await this.prisma.$queryRaw<
-      Array<{ id: string; latitude: number; longitude: number }>
-    >`
-      SELECT
-        id::text,
-        latitude::float8 AS latitude,
-        longitude::float8 AS longitude
-      FROM properties
-      WHERE id = ${propertyId}::uuid
-      LIMIT 1
-    `;
+  // Eski (FAZ 5) ayrıntılı deprem görünümü; admin deprem analizi ekranı
+  // kullanır. FAZ 6 Paket 2: ilan merkezî görünürlük kurallarıyla okunur
+  // (taslak, pasif, silinmiş, moderasyonla engellenmiş veya hesabı askıda
+  // ilanlar yalnız sahibine ve ADMIN'e görünür; diğerlerine 404) ve yalnız
+  // doğrulanmış konum kullanılır (doğrulanmamış koordinatla analiz yapılmaz).
+  async getPropertyHazards(propertyId: string, viewer?: AuthUser) {
+    const subject = await this.subjects.loadForViewer(
+      'property',
+      propertyId,
+      viewer,
+    );
 
-    const property = properties[0];
-
-    if (!property) {
-      throw new NotFoundException('İlan bulunamadı.');
-    }
-
-    if (property.latitude == null || property.longitude == null) {
+    if (
+      !subject.locationConfirmed ||
+      subject.latitude == null ||
+      subject.longitude == null
+    ) {
       return {
         status: 'INSUFFICIENT_DATA',
-        message: 'İlan için koordinat bilgisi bulunmuyor.',
+        message: 'İlan için doğrulanmış konum bulunmuyor.',
         nearestFault: null,
         nearbyEarthquakes: [],
       };
     }
+
+    const property = {
+      id: subject.id,
+      latitude: subject.latitude,
+      longitude: subject.longitude,
+    };
 
     const nearestFault = await this.prisma.$queryRaw<
       Array<{
@@ -100,7 +108,7 @@ export class HazardsService {
       type: 'FeatureCollection',
       features: nearbyFaults.map((fault) => ({
         type: 'Feature',
-        geometry: JSON.parse(fault.geometry),
+        geometry: JSON.parse(fault.geometry) as unknown,
         properties: {
           id: fault.id,
           name: fault.name,
@@ -136,6 +144,7 @@ export class HazardsService {
         ) / 1000.0 AS "distanceKm"
       FROM earthquake_events
       WHERE location IS NOT NULL
+        AND "isCanonical"
         AND ST_DWithin(
           location,
           ST_SetSRID(
@@ -174,6 +183,7 @@ export class HazardsService {
         FROM earthquake_events e
         CROSS JOIN property_point p
         WHERE e.location IS NOT NULL
+          AND e."isCanonical"
           AND ST_DWithin(e.location, p.point, 50000)
       ),
       banded AS (
@@ -226,6 +236,7 @@ export class HazardsService {
       FROM earthquake_events e
       CROSS JOIN property_point p
       WHERE e.location IS NOT NULL
+        AND e."isCanonical"
         AND ST_DWithin(e.location, p.point, 50000)
       GROUP BY EXTRACT(YEAR FROM e."occurredAt")
       ORDER BY year
@@ -259,6 +270,7 @@ export class HazardsService {
         FROM earthquake_events e
         CROSS JOIN property_point p
         WHERE e.location IS NOT NULL
+          AND e."isCanonical"
           AND ST_DWithin(e.location, p.point, 50000)
       ),
       clustered AS (
@@ -314,6 +326,7 @@ export class HazardsService {
         FROM earthquake_events e
         CROSS JOIN property_point p
         WHERE e.location IS NOT NULL
+          AND e."isCanonical"
           AND ST_DWithin(e.location, p.point, 50000)
       ),
       clustered AS (

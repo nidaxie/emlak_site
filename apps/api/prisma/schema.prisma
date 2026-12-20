@@ -376,6 +376,7 @@ enum AuditAction {
   PROJECT_MODERATION_BLOCKED
   PROJECT_MODERATION_ALLOWED
   PROJECT_DELETED_BY_ADMIN
+  NEIGHBORHOOD_ANALYSIS_RECOMPUTED
 }
 
 model StoredFile {
@@ -796,6 +797,10 @@ model NeighborhoodBoundary {
   lastVerifiedAt DateTime                                     @default(now())
   createdAt      DateTime                                     @default(now())
   updatedAt      DateTime                                     @updatedAt
+  // FAZ 7 Paket 1: kaynak öznitelikleri, kalite bayrakları, jeodezik alan.
+  sourceAttributes Json?
+  qualityFlags     String[] @default([])
+  areaM2           Float?
 
   neighborhood Neighborhood @relation(fields: [neighborhoodId], references: [id], onDelete: Cascade)
 
@@ -817,8 +822,18 @@ model NeighborhoodPoi {
   lastVerifiedAt DateTime?
   createdAt      DateTime                               @default(now())
   updatedAt      DateTime                               @updatedAt
+  // FAZ 7 Paket 1: ham alanlar değişmez; tekrar kayıt isCanonical=false +
+  // canonicalPoiId ile bağlanır (silinmez). geometry: alan geometrisi (park vb.).
+  normalizedName   String?
+  geometry         Unsupported("geometry(Geometry, 4326)")?
+  sourceAttributes Json?
+  qualityFlags     String[] @default([])
+  isCanonical      Boolean  @default(true)
+  canonicalPoiId   String?  @db.Uuid
 
   source       NeighborhoodDataSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  canonicalPoi NeighborhoodPoi?       @relation("PoiCanonical", fields: [canonicalPoiId], references: [id], onDelete: SetNull)
+  duplicates   NeighborhoodPoi[]      @relation("PoiCanonical")
   neighborhood Neighborhood?          @relation(fields: [neighborhoodId], references: [id], onDelete: SetNull)
   duplicateCandidatesAsA PoiDuplicateCandidate[] @relation("PoiDuplicateA")
   duplicateCandidatesAsB PoiDuplicateCandidate[] @relation("PoiDuplicateB")
@@ -827,7 +842,36 @@ model NeighborhoodPoi {
   @@index([category, isActive])
   @@index([neighborhoodId])
   @@index([latitude, longitude])
+  @@index([canonicalPoiId])
   @@map("neighborhood_pois")
+}
+
+// FAZ 7 Paket 1: sürümlü POI kategori eşleme sözlüğü (ham kategori → analiz
+// kategorisi). Yayımlanmış sürüm değiştirilmez; değişiklik = yeni sürüm.
+model PoiCategoryMappingVersion {
+  version     String   @id
+  isActive    Boolean  @default(false)
+  description String
+  createdAt   DateTime @default(now())
+
+  mappings PoiCategoryMapping[]
+
+  @@map("poi_category_mapping_versions")
+}
+
+model PoiCategoryMapping {
+  version          String
+  rawCategory      String
+  analysisCategory String
+  serviceType      String
+  includeInIndex   Boolean
+  osmTags          String
+  description      String
+
+  mappingVersion PoiCategoryMappingVersion @relation(fields: [version], references: [version], onDelete: Restrict)
+
+  @@id([version, rawCategory])
+  @@map("poi_category_mappings")
 }
 
 // Recovered from ed91fef (2026-12-15, Elif). Review queue only: candidate

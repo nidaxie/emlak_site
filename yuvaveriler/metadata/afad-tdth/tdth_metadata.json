@@ -1,0 +1,250 @@
+{
+  "source": "AFAD Türkiye Deprem Tehlike Haritası (TDTH) — parametre değerleri",
+  "sourceUrl": "https://tdth.afad.gov.tr/downloads/parametre.xlsx",
+  "portalUrl": "https://tdth.afad.gov.tr/",
+  "rawFile": "yuvaveriler/raw/afad_tdth/parametre.xlsx",
+  "rawSha256": "8a51ad4748c453fefa8095fdeda3ef2e45a2e39d96c9d656f8d30ed59c14d90c",
+  "rawBytes": 2932025,
+  "sheet": "TDTH PARAMETRE DEĞERLERİ",
+  "gridPoints": 14036,
+  "duplicateGridPoints": 0,
+  "valuesWritten": 224576,
+  "missingValues": 0,
+  "invalidValues": 0,
+  "nonMonotonicPointParameters": 0,
+  "gridStepDegrees": [
+    0.1
+  ],
+  "lonRange": [
+    24.55,
+    45.95
+  ],
+  "latRange": [
+    34.25,
+    42.95
+  ],
+  "distinctLongitudes": 215,
+  "distinctLatitudes": 88,
+  "fullRectangleCells": 18920,
+  "crs": "Coğrafi koordinat, ondalık derece (WGS84 / EPSG:4326 olarak işlendi)",
+  "levels": {
+    "DD-1": {
+      "returnPeriodYears": 2475,
+      "exceedancePct50y": 2
+    },
+    "DD-2": {
+      "returnPeriodYears": 475,
+      "exceedancePct50y": 10
+    },
+    "DD-3": {
+      "returnPeriodYears": 72,
+      "exceedancePct50y": 50
+    },
+    "DD-4": {
+      "returnPeriodYears": 43,
+      "exceedancePct50y": 68
+    }
+  },
+  "units": {
+    "PGA": "g",
+    "SS": "g",
+    "S1": "g",
+    "PGV": "cm/s"
+  },
+  "processedFile": "yuvaveriler/processed/afad_tdth/tdth_parameters_long.csv",
+  "processedSha256": "61e9fa65aae65298131ecfc40d84660965265364add17f18f40888dae957693a",
+  "parameterStats": {
+    "PGA_DD-1": {
+      "parameter": "PGA",
+      "ddLevel": "DD-1",
+      "returnPeriodYears": 2475,
+      "exceedancePct50y": 2,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.12966056,
+      "max": 1.3536576,
+      "mean": 0.5318055818673412,
+      "median": 0.49838038
+    },
+    "PGA_DD-2": {
+      "parameter": "PGA",
+      "ddLevel": "DD-2",
+      "returnPeriodYears": 475,
+      "exceedancePct50y": 10,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.060820686,
+      "max": 0.8106634,
+      "mean": 0.2763521255786549,
+      "median": 0.254732955
+    },
+    "PGA_DD-3": {
+      "parameter": "PGA",
+      "ddLevel": "DD-3",
+      "returnPeriodYears": 72,
+      "exceedancePct50y": 50,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.015941282,
+      "max": 0.35623562,
+      "mean": 0.10283049991528925,
+      "median": 0.0940577135
+    },
+    "PGA_DD-4": {
+      "parameter": "PGA",
+      "ddLevel": "DD-4",
+      "returnPeriodYears": 43,
+      "exceedancePct50y": 68,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.009749076,
+      "max": 0.2079257,
+      "mean": 0.07115797109618126,
+      "median": 0.06445841299999999
+    },
+    "SS_DD-1": {
+      "parameter": "SS",
+      "ddLevel": "DD-1",
+      "returnPeriodYears": 2475,
+      "exceedancePct50y": 2,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.29717882,
+      "max": 3.439135,
+      "mean": 1.2861152934646622,
+      "median": 1.1950851500000002
+    },
+    "SS_DD-2": {
+      "parameter": "SS",
+      "ddLevel": "DD-2",
+      "returnPeriodYears": 475,
+      "exceedancePct50y": 10,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.1343976,
+      "max": 2.0047219,
+      "mean": 0.6469536830934739,
+      "median": 0.59090743
+    },
+    "SS_DD-3": {
+      "parameter": "SS",
+      "ddLevel": "DD-3",
+      "returnPeriodYears": 72,
+      "exceedancePct50y": 50,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.034908243,
+      "max": 0.84501717,
+      "mean": 0.23345348446929326,
+      "median": 0.21295415499999998
+    },
+    "SS_DD-4": {
+      "parameter": "SS",
+      "ddLevel": "DD-4",
+      "returnPeriodYears": 43,
+      "exceedancePct50y": 68,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.021233464,
+      "max": 0.46763293,
+      "mean": 0.16099925950206612,
+      "median": 0.14727688
+    },
+    "S1_DD-1": {
+      "parameter": "S1",
+      "ddLevel": "DD-1",
+      "returnPeriodYears": 2475,
+      "exceedancePct50y": 2,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.095820924,
+      "max": 1.0091024,
+      "mean": 0.34837972354837565,
+      "median": 0.315909935
+    },
+    "S1_DD-2": {
+      "parameter": "S1",
+      "ddLevel": "DD-2",
+      "returnPeriodYears": 475,
+      "exceedancePct50y": 10,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.046533318,
+      "max": 0.5361846,
+      "mean": 0.17891739029210602,
+      "median": 0.162978655
+    },
+    "S1_DD-3": {
+      "parameter": "S1",
+      "ddLevel": "DD-3",
+      "returnPeriodYears": 72,
+      "exceedancePct50y": 50,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.01303555,
+      "max": 0.20534305,
+      "mean": 0.0674109302690225,
+      "median": 0.06297056000000001
+    },
+    "S1_DD-4": {
+      "parameter": "S1",
+      "ddLevel": "DD-4",
+      "returnPeriodYears": 43,
+      "exceedancePct50y": 68,
+      "unit": "g",
+      "count": 14036,
+      "min": 0.007388604,
+      "max": 0.10907787,
+      "mean": 0.046761791777643204,
+      "median": 0.0440902555
+    },
+    "PGV_DD-4": {
+      "parameter": "PGV",
+      "ddLevel": "DD-4",
+      "returnPeriodYears": 43,
+      "exceedancePct50y": 68,
+      "unit": "cm/s",
+      "count": 14036,
+      "min": 0.64929205244,
+      "max": 10.7237592485,
+      "mean": 4.113222406306674,
+      "median": 3.83538369727
+    },
+    "PGV_DD-3": {
+      "parameter": "PGV",
+      "ddLevel": "DD-3",
+      "returnPeriodYears": 72,
+      "exceedancePct50y": 50,
+      "unit": "cm/s",
+      "count": 14036,
+      "min": 1.12163626606,
+      "max": 21.1562446228,
+      "mean": 5.935598862267752,
+      "median": 5.43457539717
+    },
+    "PGV_DD-2": {
+      "parameter": "PGV",
+      "ddLevel": "DD-2",
+      "returnPeriodYears": 475,
+      "exceedancePct50y": 10,
+      "unit": "cm/s",
+      "count": 14036,
+      "min": 3.91242831566,
+      "max": 69.3062668208,
+      "mean": 16.120075505555114,
+      "median": 14.0222611222
+    },
+    "PGV_DD-1": {
+      "parameter": "PGV",
+      "ddLevel": "DD-1",
+      "returnPeriodYears": 2475,
+      "exceedancePct50y": 2,
+      "unit": "cm/s",
+      "count": 14036,
+      "min": 8.0729583589,
+      "max": 120.155937386,
+      "mean": 31.366376103910117,
+      "median": 27.477560970200003
+    }
+  }
+}

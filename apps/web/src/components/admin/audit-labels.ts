@@ -45,6 +45,7 @@ export const auditActions: AuditAction[] = [
   'PROJECT_MODERATION_BLOCKED',
   'PROJECT_MODERATION_ALLOWED',
   'PROJECT_DELETED_BY_ADMIN',
+  'NEIGHBORHOOD_ANALYSIS_RECOMPUTED',
 ];
 
 const actionCopy: Record<
@@ -145,6 +146,11 @@ const actionCopy: Record<
     label: 'Proje silindi',
     icon: Trash2,
     tone: adminPalette.danger,
+  },
+  NEIGHBORHOOD_ANALYSIS_RECOMPUTED: {
+    label: 'Güvenli Muhit analizi yeniden hesaplandı',
+    icon: ShieldCheck,
+    tone: adminPalette.positive,
   },
 };
 

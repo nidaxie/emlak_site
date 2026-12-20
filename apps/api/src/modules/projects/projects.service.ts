@@ -5,7 +5,9 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { LocationAnalysisEvents } from '../spatial/location-analysis.events';
 import {
   orderForMap,
   parseMapArea,
@@ -203,6 +205,8 @@ export class ProjectsService {
     private readonly audit: AuditService,
     private readonly properties: PropertiesService,
     private readonly location: LocationService,
+    // FAZ 6 Paket 2: yayın/konum onayı sonrası konumsal analiz isteği.
+    @Optional() private readonly analysisEvents?: LocationAnalysisEvents,
   ) {}
 
   // ---------------------------------------------------------------- owner --
@@ -500,6 +504,7 @@ export class ProjectsService {
     this.logger.log(
       `project location confirmed projectId=${id} userId=${user.id}`,
     );
+    this.analysisEvents?.request('project', id, 'LOCATION_CONFIRMED');
     return { ...(await this.presentOwned(id)), locationCheck: check };
   }
 
@@ -524,6 +529,7 @@ export class ProjectsService {
     });
 
     this.logger.log(`project published projectId=${id} userId=${userId}`);
+    this.analysisEvents?.request('project', id, 'PUBLISHED');
 
     return this.presentOwned(id);
   }
@@ -551,6 +557,9 @@ export class ProjectsService {
     this.logger.log(
       `project status projectId=${id} userId=${userId} status=${status}`,
     );
+    if (status === ProjectStatus.ACTIVE) {
+      this.analysisEvents?.request('project', id, 'STATUS_ACTIVATED');
+    }
 
     return this.presentOwned(id);
   }

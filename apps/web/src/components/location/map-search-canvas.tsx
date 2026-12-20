@@ -41,7 +41,7 @@ function priceIcon(label: string | null, active: boolean, count = 1) {
   });
 }
 
-function clusterIcon(count: number) {
+export function clusterIcon(count: number) {
   const size = count < 10 ? 38 : count < 100 ? 44 : 52;
   return L.divIcon({
     className: 'yuva-cluster-wrap',
@@ -58,18 +58,18 @@ const centerIcon = L.divIcon({
   iconAnchor: [9, 9],
 });
 
-type Group = { key: string; lat: number; lng: number; members: SearchMarker[] };
+type Group<T> = { key: string; lat: number; lng: number; members: T[] };
 
-function groupMarkers(map: L.Map, markers: SearchMarker[]): Group[] {
+export function groupMarkers<T extends { lat: number; lng: number }>(map: L.Map, markers: T[]): Group<T>[] {
   // 1) identical coordinates
-  const same = new Map<string, SearchMarker[]>();
+  const same = new Map<string, T[]>();
   for (const m of markers) {
     const k = `${m.lat.toFixed(6)},${m.lng.toFixed(6)}`;
     same.set(k, [...(same.get(k) ?? []), m]);
   }
   // 2) screen grid at the current zoom
   const zoom = map.getZoom();
-  const cells = new Map<string, Group>();
+  const cells = new Map<string, Group<T>>();
   for (const [k, members] of same) {
     const p = map.project([members[0].lat, members[0].lng], zoom);
     const cell = zoom >= MAX_ZOOM ? k : `${Math.floor(p.x / CLUSTER_PX)}:${Math.floor(p.y / CLUSTER_PX)}`;
@@ -172,7 +172,7 @@ function Commands({
 // Leaflet handles Enter on a marker only when it has a popup, and ours have
 // none: Enter and Space (as for any button) trigger the click here. The icon
 // element survives icon updates, so the listener is attached once per element.
-function keyActivates(e: L.LeafletEvent) {
+export function keyActivates(e: L.LeafletEvent) {
   const marker = e.target as L.Marker;
   const el = marker.getElement();
   if (!el || el.dataset.keyActivates) return;

@@ -396,6 +396,20 @@
 .filter-mobile-panel .filter-panel-actions { padding:.7rem 0 0; box-shadow:0 -8px 16px rgba(31,60,49,.07); }
 .filter-backdrop { overscroll-behavior:contain; }
 .detail-image { height:min(55vw,560px); min-height:340px; }
+.detail-tabs { scroll-margin-top:6.5rem; }
+.detail-tab-list { display:flex; gap:.35rem; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:thin; border-bottom:1px solid hsl(var(--border)); padding:.15rem .1rem 0; }
+.detail-tab-trigger { position:relative; flex:none; white-space:nowrap; min-height:2.9rem; padding:.55rem .9rem .75rem; border-radius:.65rem .65rem 0 0; font-size:.92rem; font-weight:600; color:hsl(var(--muted-foreground)); transition:color .15s, background-color .15s; }
+.detail-tab-trigger:hover { color:hsl(var(--foreground)); background:hsl(var(--muted)/.6); }
+.detail-tab-trigger:focus-visible { outline:2px solid hsl(var(--primary)); outline-offset:-2px; }
+.detail-tab-trigger[data-state="active"] { color:hsl(var(--primary)); }
+.detail-tab-trigger[data-state="active"]::after { content:""; position:absolute; inset:auto .6rem 0; height:3px; border-radius:3px 3px 0 0; background:hsl(var(--primary)); }
+.detail-tab-panel { padding-top:1.5rem; }
+.detail-tab-panel:focus-visible { outline:2px solid hsl(var(--primary)); outline-offset:4px; border-radius:.5rem; }
+.analysis-label { display:flex; width:100%; align-items:center; gap:.75rem; border:1px solid hsl(var(--border)); border-radius:.9rem; background:hsl(var(--card)); padding:.75rem .85rem; text-align:left; transition:border-color .15s, background-color .15s; }
+.analysis-label:hover { border-color:hsl(var(--primary)/.55); background:hsl(var(--muted)/.45); }
+.analysis-label:focus-visible { outline:2px solid hsl(var(--primary)); outline-offset:2px; }
+.hazard-scale { display:grid; grid-template-columns:repeat(5,1fr); gap:3px; }
+.hazard-scale > span { height:.55rem; border-radius:999px; }
 .gallery-arrow { display:grid; width:2.7rem; height:2.7rem; place-items:center; border-radius:50%; background:rgba(255,255,255,.94); box-shadow:0 3px 15px rgba(20,30,20,.16); }
 .data-table { width:100%; border-collapse:collapse; font-size:.88rem; text-align:left; }
 .data-table th { background:#f7f6f0; padding:1rem; color:#65716b; font-size:.7rem; letter-spacing:.1em; text-transform:uppercase; white-space:nowrap; }
@@ -584,3 +598,8 @@
 .yuva-radius-center { display: block; width: 18px; height: 18px; border-radius: 999px; background: hsl(170 32% 29%); border: 3px solid #fff; box-shadow: 0 0 0 2px hsl(170 32% 29% / .4); }
 /* Filter button + view toggle + sort do not fit one row on phones. */
 @media (max-width: 1023px) { .listing-toolbar { flex-wrap: wrap; } }
+.yuva-service-marker-wrap { background: none; border: 0; }
+.yuva-service-marker { position: relative; display: grid; place-items: center; border-radius: 999px; border: 2px solid #fff; color: #fff; font: 800 12px/1 system-ui, sans-serif; box-shadow: 0 1px 5px rgba(0,0,0,.35); cursor: pointer; }
+.yuva-service-marker.is-active { box-shadow: 0 0 0 3px #1f2933; }
+.yuva-service-count { position: absolute; top: -8px; right: -8px; min-width: 16px; padding: 2px 3px; border-radius: 999px; background: #1f2933; font-size: 10px; text-align: center; }
+.leaflet-marker-icon:focus-visible .yuva-service-marker { outline: 3px solid #f0cf9c; outline-offset: 2px; }

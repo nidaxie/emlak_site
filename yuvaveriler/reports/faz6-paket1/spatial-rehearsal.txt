@@ -1,0 +1,50 @@
+SET
+== 1. SRID, koordinat sırası ve Türkiye kapsamı
+         tablo          | srid |   n    | sira_uyusmayan 
+------------------------+------+--------+----------------
+ earthquake_events      | 4326 | 405704 |              0
+ fault_segments         | 4326 |  12965 |              0
+ hazard_location_values | 4326 | 224576 |              0
+
+== 2. İlan ve proje koordinatları: Türkiye içinde mi, TDTH ve fay verisiyle uyumlu mu?
+ tur | konum_durumu | n | turkiye_icinde | dd2_pga_var | dd2_pga_min | dd2_pga_max 
+-----+--------------+---+----------------+-------------+-------------+-------------
+
+== 3. Örnek konumlarda fay mesafesi: KNN (indeksli) ve tam tarama karşılaştırması
+        ad        |        knn_fay         | knn_km |     tam_tarama_fay     | tam_tarama_km | dd2_pga_g 
+------------------+------------------------+--------+------------------------+---------------+-----------
+ Konya Karatay    | SELÇUKLU FAYI          |  6.868 | SELÇUKLU FAYI          |         6.868 |     0.130
+ İstanbul Avcılar | KUZEY ANADOLU FAY ZONU | 11.365 | KUZEY ANADOLU FAY ZONU |        11.365 |     0.522
+ İzmir Bornova    | BAYRAKLI FAY ZONU      |  0.594 | BAYRAKLI FAY ZONU      |         0.594 |     0.448
+ Erzincan         | KUZEY ANADOLU FAY ZONU |  1.909 | KUZEY ANADOLU FAY ZONU |         1.909 |     0.601
+ Van              | BEYÜZÜMÜ FAYI          |  4.311 | BEYÜZÜMÜ FAYI          |         4.311 |     0.277
+ Hatay Antakya    | DOĞU ANADOLU FAY ZONU  |  0.759 | DOĞU ANADOLU FAY ZONU  |         0.759 |     0.447
+ Ankara Çankaya   | YAPRACIK FAYI          | 11.164 | YAPRACIK FAYI          |        11.164 |     0.150
+ Trabzon          | PAZARYOLU FAYI         | 98.261 | PAZARYOLU FAYI         |        98.261 |     0.199
+ Antalya          | KEMER FAYI             | 15.623 | KEMER FAYI             |        15.623 |     0.263
+ Sinop            | ERİKLİ FAYI            | 23.866 | ERİKLİ FAYI            |        23.866 |     0.151
+
+== 4. 10/25/50 km içindeki deprem sayıları: tüm kayıtlar ve tekil olaylar; tarih ve büyüklük filtreleri
+        ad        | km | tum_kayit | tekil_olay | tekil_2000_sonrasi | tekil_m4_ustu | en_buyuk 
+------------------+----+-----------+------------+--------------------+---------------+----------
+ İstanbul Avcılar | 10 |        32 |         32 |                 26 |             0 |     3.80
+ İstanbul Avcılar | 25 |       566 |        566 |                475 |             1 |     4.00
+ İstanbul Avcılar | 50 |      3293 |       3281 |               2987 |            33 |     6.20
+ İzmir Bornova    | 10 |       148 |        148 |                140 |             0 |     3.90
+ İzmir Bornova    | 25 |      1444 |       1424 |               1342 |             9 |     4.90
+ İzmir Bornova    | 50 |      8219 |       8074 |               7711 |            53 |     5.40
+ Kahramanmaraş    | 10 |        81 |         81 |                 81 |             1 |     4.00
+ Kahramanmaraş    | 25 |      2001 |       1979 |               1975 |            42 |     5.30
+ Kahramanmaraş    | 50 |      9927 |       9814 |               9784 |           171 |     7.70
+ Konya Karatay    | 10 |        51 |         49 |                 49 |             2 |     4.60
+ Konya Karatay    | 25 |       387 |        383 |                383 |             3 |     5.00
+ Konya Karatay    | 50 |      1261 |       1251 |               1248 |             6 |     5.10
+ Van              | 10 |       532 |        526 |                525 |             5 |     5.00
+ Van              | 25 |      4102 |       4036 |               4033 |            75 |     6.70
+ Van              | 50 |     16804 |      16584 |              16579 |           274 |     6.70
+
+== 5. Mesafe yöntemi kontrolü: derece farkı kilometre değildir
+ boylam_1_derece_km_37_9k | enlem_1_derece_km | geometry_derece 
+--------------------------+-------------------+-----------------
+                   87.951 |           111.004 |           1.000
+

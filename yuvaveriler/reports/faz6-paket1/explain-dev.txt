@@ -1,0 +1,88 @@
+SET
+== A. En yakın fay (KNN, GiST)
+                                                                          QUERY PLAN                                                                          
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=8.334..8.335 rows=1 loops=1)
+   Buffers: shared hit=126 read=65
+   ->  Sort (actual time=8.333..8.334 rows=1 loops=1)
+         Sort Key: ((st_distance((f.geometry)::geography, '0101000020E61000006B2BF697DD434040E4141DC9E5EF4240'::geography, true) / '1000'::double precision))
+         Sort Method: top-N heapsort  Memory: 25kB
+         Buffers: shared hit=126 read=65
+         ->  Subquery Scan on f (actual time=7.472..8.323 rows=25 loops=1)
+               Buffers: shared hit=126 read=65
+               ->  Limit (actual time=0.186..0.483 rows=25 loops=1)
+                     Buffers: shared hit=21 read=34
+                     ->  Index Scan using fault_segments_geometry_gist on fault_segments (actual time=0.185..0.479 rows=25 loops=1)
+                           Order By: (geometry <-> '0101000020E61000006B2BF697DD434040E4141DC9E5EF4240'::geometry)
+                           Buffers: shared hit=21 read=34
+ Planning:
+   Buffers: shared hit=140 read=43
+ Planning Time: 7.559 ms
+ Execution Time: 8.400 ms
+
+== B. 50 km içindeki tekil olaylar (kısmi GiST indeksi)
+                                                                   QUERY PLAN                                                                   
+------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=11.504..11.506 rows=1 loops=1)
+   Buffers: shared hit=768 read=1094
+   ->  Bitmap Heap Scan on earthquake_events e (actual time=2.280..11.348 rows=1251 loops=1)
+         Recheck Cond: "isCanonical"
+         Filter: st_dwithin(location, '0101000020E61000006B2BF697DD434040E4141DC9E5EF4240'::geography, '50000'::double precision, true)
+         Rows Removed by Filter: 398
+         Heap Blocks: exact=1606
+         Buffers: shared hit=768 read=1094
+         ->  Bitmap Index Scan on earthquake_events_canonical_location_gist (actual time=2.115..2.116 rows=1649 loops=1)
+               Index Cond: (location && _st_expand('0101000020E61000006B2BF697DD434040E4141DC9E5EF4240'::geography, '50000'::double precision))
+               Buffers: shared read=256
+ Planning:
+   Buffers: shared hit=174 read=31
+ Planning Time: 3.563 ms
+ Execution Time: 11.641 ms
+
+== C. 50 km + tarih + büyüklük filtresi
+                                                                                                    QUERY PLAN                                                                                                     
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=12.353..12.355 rows=1 loops=1)
+   Buffers: shared hit=329 read=936
+   ->  Bitmap Heap Scan on earthquake_events e (actual time=9.133..12.335 rows=193 loops=1)
+         Recheck Cond: ("isCanonical" AND (magnitude >= '3'::numeric))
+         Filter: (("occurredAt" >= '2010-01-01 00:00:00'::timestamp without time zone) AND st_dwithin(location, '0101000020E61000007FFB3A70CEB83C40DAACFA5C6D7D4440'::geography, '50000'::double precision, true))
+         Rows Removed by Filter: 501
+         Heap Blocks: exact=684
+         Buffers: shared hit=329 read=936
+         ->  BitmapAnd (actual time=9.030..9.031 rows=0 loops=1)
+               Buffers: shared hit=1 read=580
+               ->  Bitmap Index Scan on earthquake_events_canonical_location_gist (actual time=2.615..2.615 rows=5374 loops=1)
+                     Index Cond: (location && _st_expand('0101000020E61000007FFB3A70CEB83C40DAACFA5C6D7D4440'::geography, '50000'::double precision))
+                     Buffers: shared hit=1 read=279
+               ->  Bitmap Index Scan on earthquake_events_magnitude_idx (actual time=6.119..6.119 rows=54663 loops=1)
+                     Index Cond: (magnitude >= '3'::numeric)
+                     Buffers: shared read=301
+ Planning:
+   Buffers: shared hit=23
+ Planning Time: 2.929 ms
+ Execution Time: 12.384 ms
+
+== D. TDTH DD-2 PGA (çift doğrusal enterpolasyon)
+                    QUERY PLAN                    
+--------------------------------------------------
+ Result (actual time=1.431..1.431 rows=1 loops=1)
+   Buffers: shared hit=393 read=21
+ Planning:
+   Buffers: shared hit=379 read=15
+ Planning Time: 1.066 ms
+ Execution Time: 1.440 ms
+
+== E. Tüm ilanlar için DD-2 PGA + en yakın fay
+                                                         QUERY PLAN                                                         
+----------------------------------------------------------------------------------------------------------------------------
+ Seq Scan on properties p (actual time=0.599..2.798 rows=18 loops=1)
+   Filter: (location IS NOT NULL)
+   Rows Removed by Filter: 1
+   SubPlan 1
+     ->  Limit (actual time=0.066..0.066 rows=1 loops=18)
+           ->  Index Scan using fault_segments_geometry_gist on fault_segments f (actual time=0.064..0.064 rows=1 loops=18)
+                 Order By: (geometry <-> (p.location)::geometry)
+ Planning Time: 0.681 ms
+ Execution Time: 2.841 ms
+

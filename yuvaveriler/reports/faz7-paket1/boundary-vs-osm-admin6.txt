@@ -1,0 +1,24 @@
+   name   | km2  
+----------+------
+ Karatay  | 2787
+ Meram    | 1984
+ Selçuklu | 1893
+(3 rows)
+
+    name    | district | share_in_osm_adm6 |                             source                             
+------------+----------+-------------------+----------------------------------------------------------------
+ Zincirli   | Karatay  |            1.0000 | OpenStreetMap
+ Çengilti   | Karatay  |            1.0000 | OpenStreetMap
+ Çomaklar   | Meram    |            0.9998 | Konya Büyükşehir Belediyesi Açık Veri (Konya Mahalleleri 2024)
+ Ulumuhsine | Selçuklu |            0.9999 | Konya Büyükşehir Belediyesi Açık Veri (Konya Mahalleleri 2024)
+(4 rows)
+
+   name   | n  | min_share | lt90 |                             source                             
+----------+----+-----------+------+----------------------------------------------------------------
+ Karatay  | 63 |     1.000 |    0 | OpenStreetMap
+ Meram    | 29 |     1.000 |    0 | Konya Büyükşehir Belediyesi Açık Veri (Konya Mahalleleri 2024)
+ Meram    | 40 |     1.000 |    0 | OpenStreetMap
+ Selçuklu | 26 |     0.999 |    0 | Konya Büyükşehir Belediyesi Açık Veri (Konya Mahalleleri 2024)
+ Selçuklu | 46 |     1.000 |    0 | OpenStreetMap
+(5 rows)
+
