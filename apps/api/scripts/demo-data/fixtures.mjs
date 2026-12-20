@@ -189,7 +189,7 @@ export const DEMO_EMAILS = [...INDIVIDUALS, ...PROFESSIONALS].map((u) => u.email
 export const PROJECTS = [
   {
     key: 'arven-park', owner: 'arven', name: 'Arven Park Konutları', projectType: 'RESIDENTIAL_PROJECT',
-    place: ['Konya', 'Selçuklu', 'Yazır'], pin: [37.97122, 32.51846],
+    place: ['Konya', 'Selçuklu', 'Yazır'], pin: [37.959566, 32.504308],
     address: { addressKind: 'BUILDING', street: 'Demo Arven Park Caddesi', buildingNo: '2', siteName: 'Arven Park', postalCode: '42130' },
     constructionStatus: 'UNDER_CONSTRUCTION', startDate: '2025-09-01', deliveryDate: '2027-12-31', blockCount: 4,
     amenities: ['CLOSED_PARKING', 'SECURITY', 'PLAYGROUND', 'GREEN_AREA', 'ELEVATOR', 'SOCIAL_FACILITY', 'GYM'],
@@ -272,7 +272,7 @@ export const PROJECTS = [
   },
   {
     key: 'ege-bahce', owner: 'burak', name: 'Ege Bahçe Konutları', projectType: 'RESIDENTIAL_PROJECT',
-    place: ['İzmir', 'Urla', 'Zeytinalanı'], pin: [38.32962, 26.78512],
+    place: ['İzmir', 'Urla', 'Zeytinalanı'], pin: [38.368133, 26.840919],
     address: { addressKind: 'UNNUMBERED', street: 'Demo Zeytin Sokak', cadastralBlock: '1188', parcelNumber: '7', postalCode: '35445', addressNote: 'Proje alanı ada/parsel ile tanımlıdır; kapı numarası inşaat sonrası verilecektir (demo).' },
     constructionStatus: 'PLANNED', startDate: '2027-04-01', deliveryDate: '2029-03-31', blockCount: 4,
     amenities: ['OPEN_PARKING', 'CLOSED_PARKING', 'SWIMMING_POOL', 'GREEN_AREA', 'PLAYGROUND', 'WALKING_TRACK'],
@@ -315,7 +315,7 @@ export const LISTINGS = [
     title: 'Sancak’ta Güney Cepheli 2+1 Satılık Daire', price: 3450000, gross: 110, net: 92,
     rooms: 2, livingRooms: 1, buildingAge: 11, floor: 2, totalFloors: 5, heatingType: 'COMBI',
     hasBalcony: true, hasElevator: true, hasParking: false, isFurnished: false, inSite: false,
-    place: ['Konya', 'Selçuklu', 'Sancak'], pin: [37.95318, 32.48262],
+    place: ['Konya', 'Selçuklu', 'Sancak'], pin: [37.958076, 32.524032],
     address: building('Demo Menekşe Sokak', '7', '42250', { buildingName: 'Demo Güneş Apartmanı' }),
     created: '2026-07-16', scenes: ['aptExterior:sand', 'living:sage', 'bedroom:blue'],
     description:
@@ -338,7 +338,7 @@ export const LISTINGS = [
     title: 'Bosna Hersek’te Eşyalı 1+1 Kiralık Daire', price: 16500, gross: 65, net: 52,
     rooms: 1, livingRooms: 1, buildingAge: 4, floor: 3, totalFloors: 6, heatingType: 'COMBI',
     hasBalcony: true, hasElevator: true, hasParking: false, isFurnished: true, inSite: false,
-    place: ['Konya', 'Selçuklu', 'Bosna Hersek'], pin: [37.94392, 32.50388],
+    place: ['Konya', 'Selçuklu', 'Bosna Hersek'], pin: [38.009909, 32.528556],
     address: building('Demo Karanfil Sokak', '23', '42250', { buildingName: 'Demo Lavanta Apartmanı' }),
     created: '2026-08-21', scenes: ['aptExterior:cool', 'studio:mint', 'kitchen:oak'],
     description:
@@ -349,7 +349,7 @@ export const LISTINGS = [
     title: 'Selçuklu’da Aileye Uygun 3+1 Kiralık Daire', price: 24000, gross: 140, net: 120,
     rooms: 3, livingRooms: 1, buildingAge: 9, floor: 5, totalFloors: 7, heatingType: 'CENTRAL',
     hasBalcony: true, hasElevator: true, hasParking: true, isFurnished: false, inSite: true,
-    place: ['Konya', 'Selçuklu', 'Feritpaşa'], pin: [37.89231, 32.48684],
+    place: ['Konya', 'Selçuklu', 'Feritpaşa'], pin: [37.886006, 32.4912],
     address: building('Demo Akasya Sokak', '5', '42110', { siteName: 'Demo Feritpaşa Konakları', blockName: 'A', siteHasMultipleBlocks: true }),
     created: '2026-08-30', scenes: ['aptExterior:stone', 'living:grey', 'bedroom:sand'],
     description:
@@ -360,7 +360,7 @@ export const LISTINGS = [
     title: 'Karatay’da Yenilenmiş 2+1 Kiralık Daire', price: 18500, gross: 105, net: 88,
     rooms: 2, livingRooms: 1, buildingAge: 18, floor: 1, totalFloors: 4, heatingType: 'COMBI',
     hasBalcony: true, hasElevator: false, hasParking: false, isFurnished: false, inSite: false,
-    place: ['Konya', 'Karatay', 'Fetih'], pin: [37.88012, 32.51796],
+    place: ['Konya', 'Karatay', 'Fetih'], pin: [37.873757, 32.540075],
     address: building('Demo Gül Sokak', '16', '42030'),
     created: '2026-09-22', scenes: ['aptExterior:brick', 'living:white', 'kitchen:green'],
     description:
@@ -372,7 +372,7 @@ export const LISTINGS = [
     title: 'Meram’da Bahçeli 4+1 Müstakil Ev', price: 8750000, gross: 220, net: 185,
     rooms: 4, livingRooms: 1, buildingAge: 12, floor: 0, totalFloors: 2, heatingType: 'FLOOR_HEATING',
     hasBalcony: true, hasElevator: false, hasParking: true, isFurnished: false, inSite: false,
-    place: ['Konya', 'Meram', 'Köyceğiz'], pin: [37.84105, 32.43572],
+    place: ['Konya', 'Meram', 'Köyceğiz'], pin: [37.866529, 32.422396],
     address: building('Demo Ihlamur Sokak', '3', '42090'),
     created: '2026-10-02', scenes: ['house:cream', 'garden:lush', 'living:warm'],
     description:
@@ -383,7 +383,7 @@ export const LISTINGS = [
     title: 'Karatay’da Geniş Bahçeli 3+1 Müstakil Ev', price: 5900000, gross: 165, net: 140,
     rooms: 3, livingRooms: 1, buildingAge: 15, floor: 0, totalFloors: 1, heatingType: 'COMBI',
     hasBalcony: false, hasElevator: false, hasParking: true, isFurnished: false, inSite: false,
-    place: ['Konya', 'Karatay', 'Akabe'], pin: [37.89512, 32.53147],
+    place: ['Konya', 'Karatay', 'Akabe'], pin: [37.864297, 32.535717],
     address: building('Demo Kayısı Sokak', '27', '42020'),
     created: '2026-10-11', scenes: ['house:terracotta', 'garden:orchard', 'kitchen:cream'],
     description:
@@ -406,7 +406,7 @@ export const LISTINGS = [
     title: 'Meram’da Özel Havuzlu 5+1 Villa', price: 19500000, gross: 350, net: 300,
     rooms: 5, livingRooms: 1, buildingAge: 3, floor: 0, totalFloors: 3, heatingType: 'FLOOR_HEATING',
     hasBalcony: true, hasElevator: false, hasParking: true, isFurnished: false, inSite: false,
-    place: ['Konya', 'Meram', 'Harmancık'], pin: [37.86014, 32.39978],
+    place: ['Konya', 'Meram', 'Harmancık'], pin: [37.827524, 32.457764],
     address: building('Demo Servi Sokak', '1', '42010'),
     created: '2026-08-24', scenes: ['villa:white', 'pool:hills', 'living:luxe'],
     description:
@@ -428,7 +428,7 @@ export const LISTINGS = [
     title: 'İzmir’de Modern Tasarımlı 4+1 Villa', price: 15800000, gross: 260, net: 220,
     rooms: 4, livingRooms: 1, buildingAge: 2, floor: 0, totalFloors: 2, heatingType: 'OTHER',
     hasBalcony: true, hasElevator: false, hasParking: true, isFurnished: false, inSite: false,
-    place: ['İzmir', 'Urla', 'Kalabak'], pin: [38.34185, 26.75176],
+    place: ['İzmir', 'Urla', 'Kalabak'], pin: [38.352543, 26.820158],
     address: building('Demo Defne Sokak', '4', '35441'),
     created: '2026-11-02', scenes: ['villa:aegean', 'pool:olive', 'kitchen:luxe'],
     description:
@@ -438,7 +438,7 @@ export const LISTINGS = [
   {
     key: 'karatay-arsa', owner: 'mert', listingType: 'SALE', propertyType: 'LAND',
     title: 'Karatay’da Yatırımlık Satılık Arsa', price: 3850000, gross: 600,
-    place: ['Konya', 'Karatay', 'Akabe'], pin: [37.90233, 32.54371],
+    place: ['Konya', 'Karatay', 'Akabe'], pin: [37.86655, 32.535717],
     address: { addressKind: 'PARCEL', cadastralBlock: '22301', parcelNumber: '14', postalCode: '42020' },
     created: '2026-11-12', scenes: ['land:wheat', 'landAerial:a', 'landSign:a'],
     description:
@@ -447,7 +447,7 @@ export const LISTINGS = [
   {
     key: 'meram-arsa', owner: 'selin', listingType: 'SALE', propertyType: 'LAND',
     title: 'Meram’da Geniş Satılık Arsa', price: 6200000, gross: 850,
-    place: ['Konya', 'Meram', 'Ali Ulvi Kurucu'], pin: [37.82192, 32.43105],
+    place: ['Konya', 'Meram', 'Ali Ulvi Kurucu'], pin: [37.740257, 32.559517],
     address: { addressKind: 'PARCEL', cadastralBlock: '18842', parcelNumber: '6', postalCode: '42200' },
     created: '2026-11-19', scenes: ['land:meadow', 'landAerial:b', 'landSign:b'],
     description:

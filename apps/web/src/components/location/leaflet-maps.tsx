@@ -14,7 +14,7 @@ export type TileState = 'loading' | 'ok' | 'error';
 
 const PRIMARY = 'hsl(170 32% 29%)';
 
-function pinIcon(variant: 'main' | 'hint' | 'hint-active') {
+export function pinIcon(variant: 'main' | 'hint' | 'hint-active') {
   const fill = variant === 'main' ? PRIMARY : '#ffffff';
   const stroke = variant === 'main' ? '#ffffff' : PRIMARY;
   const size = variant === 'main' ? 40 : 30;
@@ -28,7 +28,7 @@ function pinIcon(variant: 'main' | 'hint' | 'hint-active') {
   });
 }
 
-function Tiles({ onState }: { onState?: (state: TileState) => void }) {
+export function Tiles({ onState }: { onState?: (state: TileState) => void }) {
   const counts = useRef({ ok: 0, error: 0 });
   return (
     <TileLayer
@@ -64,7 +64,7 @@ function FlyTo({ focus }: { focus: (MapView & { seq: number }) | null }) {
  * (display:none) at first; Leaflet then measures 0×0 and loads no tiles.
  * Re-measure whenever the container's size changes.
  */
-function SizeWatcher() {
+export function SizeWatcher() {
   const map = useMap();
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return;
@@ -222,7 +222,7 @@ function eventRadius(magnitude: number | null) {
 }
 
 /** Seçilen yarıçap değişince haritayı analiz alanına sığdırır. */
-function FitRadius({ center, radiusKm }: { center: MapPoint; radiusKm: number }) {
+export function FitRadius({ center, radiusKm }: { center: MapPoint; radiusKm: number }) {
   const map = useMap();
   useEffect(() => {
     map.fitBounds(L.latLng(center.latitude, center.longitude).toBounds(radiusKm * 2000), { padding: [12, 12] });

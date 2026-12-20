@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { Coordinates, parseCoordinates } from '../geocoding/coordinates';
 import {
@@ -38,6 +39,28 @@ export type NeighborhoodMatch = {
    */
   agreement: 'MATCH' | 'MISMATCH' | 'NO_BOUNDARY' | 'NO_CATALOG';
   catalogHasBoundary: boolean;
+};
+
+export type CoveringNeighborhood = {
+  id: string;
+  name: string;
+  districtName: string;
+  cityName: string;
+  /** Noktanın bu poligonun kenar çizgisine uzaklığı (m). */
+  boundaryDistanceM: number;
+};
+
+export type NeighborhoodContext = {
+  /** Noktayı içeren tüm poligonlar (en küçük alanlı önce). */
+  covering: CoveringNeighborhood[];
+  /** Adres kataloğundaki mahalle; poligonu varsa noktaya uzaklığı (içindeyse 0). */
+  catalog: {
+    id: string;
+    name: string;
+    districtName: string;
+    cityName: string;
+    distanceM: number | null;
+  } | null;
 };
 
 @Injectable()
@@ -113,5 +136,39 @@ export class SpatialQueryService {
       agreement,
       catalogHasBoundary: catalogHas,
     };
+  }
+
+  /**
+   * neighborhoodMatch'in ayrıntılı hâli: örtüşen poligonlar ve sınır çizgisine
+   * uzaklık. Uyuşmazlığın çizim belirsizliği mi yoksa gerçek farklılık mı
+   * olduğuna çağıran karar verir.
+   */
+  async neighborhoodContext(
+    point: Coordinates,
+    catalogNeighborhoodId: string | null,
+  ): Promise<NeighborhoodContext> {
+    const p = Prisma.sql`ST_SetSRID(ST_MakePoint(${point.longitude}::float8, ${point.latitude}::float8), 4326)`;
+    const [covering, catalog] = await Promise.all([
+      this.prisma.$queryRaw<CoveringNeighborhood[]>`
+        SELECT n.id::text AS id, n.name, d.name AS "districtName", c.name AS "cityName",
+          ST_Distance(ST_Boundary(b.geometry)::geography, ${p}::geography) AS "boundaryDistanceM"
+        FROM neighborhood_boundaries b
+        JOIN neighborhoods n ON n.id = b."neighborhoodId"
+        JOIN districts d ON d.id = n."districtId"
+        JOIN cities c ON c.id = d."cityId"
+        WHERE ST_Covers(b.geometry, ${p})
+        ORDER BY ST_Area(b.geometry), n.id
+      `,
+      this.prisma.$queryRaw<Array<NonNullable<NeighborhoodContext['catalog']>>>`
+        SELECT n.id::text AS id, n.name, d.name AS "districtName", c.name AS "cityName",
+          ST_Distance(b.geometry::geography, ${p}::geography) AS "distanceM"
+        FROM neighborhoods n
+        JOIN districts d ON d.id = n."districtId"
+        JOIN cities c ON c.id = d."cityId"
+        LEFT JOIN neighborhood_boundaries b ON b."neighborhoodId" = n.id
+        WHERE n.id = ${catalogNeighborhoodId}::uuid
+      `,
+    ]);
+    return { covering, catalog: catalog.at(0) ?? null };
   }
 }

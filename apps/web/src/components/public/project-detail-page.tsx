@@ -4,7 +4,7 @@ import { LocationViewSection } from '@/components/location/location-view-section
 import { DetailTabs, openDetailTab, useDetailTab } from '@/components/analysis/detail-tabs';
 import { AnalysisSummaryLabels } from '@/components/analysis/analysis-summary-labels';
 import { EarthquakeAnalysisTab, locationKeyOf } from '@/components/analysis/earthquake-analysis-tab';
-import { NeighborhoodAnalysisPanel } from '@/components/analysis/neighborhood-analysis-panel';
+import { NeighborhoodAnalysisTab } from '@/components/analysis/neighborhood-analysis-tab';
 import { ArrowLeft, Building2, CheckCircle2, ChevronLeft, ChevronRight, Mail, MessageCircle, Phone, Share2, X } from 'lucide-react';
 import { ApiRequestError, fileUrl } from '@/lib/api-client';
 import { whatsappNumber } from '@/lib/whatsapp-number';
@@ -234,7 +234,7 @@ function Detail({ project }: { project: PublicProjectDetail }) {
                         {project.amenities.map((amenity) => <li key={amenity} className="inline-flex items-center gap-1.5 rounded-full bg-[#e7f0ea] px-3 py-1.5 text-sm font-semibold text-primary"><CheckCircle2 size={15} /> {amenityLabel[amenity]}</li>)}
                       </ul>
                     ) : <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">Proje sahibi olanak bilgisi paylaşmamış.</p>}
-                    <p className="mt-3 text-xs text-muted-foreground">Olanaklar proje sahibinin beyanıdır; YUVA tarafından yapılmış bir çevre veya risk analizi değildir. YUVA'nın bağımsız değerlendirmesi Güvenli Muhit sekmesinde yer alacaktır.</p>
+                    <p className="mt-3 text-xs text-muted-foreground">Olanaklar proje sahibinin beyanıdır; YUVA tarafından yapılmış bir çevre veya risk analizi değildir. Çevredeki hizmetlere erişim Güvenli Muhit sekmesindedir.</p>
                   </div>
                 ),
               },
@@ -244,7 +244,7 @@ function Detail({ project }: { project: PublicProjectDetail }) {
                 content: <LocationViewSection className="" testId="section-project-location" latitude={project.latitude} longitude={project.longitude} address={project.address} area={place || ''} markerLabel="Projenin konumu" />,
               },
               { value: 'deprem', label: 'Deprem Analizi', content: <EarthquakeAnalysisTab subject={analysisSubject} subjectName="proje" /> },
-              { value: 'guvenli-muhit', label: 'Güvenli Muhit', content: <NeighborhoodAnalysisPanel kind="project" /> },
+              { value: 'guvenli-muhit', label: 'Güvenli Muhit', content: <NeighborhoodAnalysisTab subject={analysisSubject} subjectName="proje" /> },
             ]}
           />
         </section>

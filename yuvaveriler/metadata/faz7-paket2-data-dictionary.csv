@@ -1,0 +1,112 @@
+sutun,grup,birim,aciklama
+neighborhoodId,mahalle,metin,Katalog mahalle kimliği
+district,mahalle,metin,İlçe
+name,mahalle,metin,Mahalle
+rural,mahalle,mantıksal,Belediye listesinde kırsal mahalle
+areaKm2,mahalle,km²,İdari poligon alanı (jeodezik)
+settlementKm2,mahalle,km²,OSM yerleşim poligonlarının mahalle içindeki alanı
+coreUrban,mahalle,mantıksal,Yerleşimin en az %50’si ana kentsel yığılmada
+coreShare,mahalle,0–1,Örnek noktaların ana yığılmadaki payı
+settlementRepresentation,mahalle,0–1,Mahalledeki hizmetlerin yerleşim poligonuna ≤100 m olan payı
+samplingBasis,mahalle,kod,SETTLEMENT veya AREA_FALLBACK
+samplePoints,mahalle,adet,Örnek nokta sayısı
+sampleStepM,mahalle,m,Kullanılan ızgara adımı
+HEALTH_EMERGENCY_poiCount,HEALTH_EMERGENCY,adet,Mahalle poligonundaki hizmet sayısı
+HEALTH_EMERGENCY_serviceTypes,HEALTH_EMERGENCY,adet,Bulunan farklı hizmet türü
+HEALTH_EMERGENCY_densityPerKm2,HEALTH_EMERGENCY,adet/km²,Hizmet yoğunluğu
+TRANSPORT_poiCount,TRANSPORT,adet,Mahalle poligonundaki hizmet sayısı
+TRANSPORT_serviceTypes,TRANSPORT,adet,Bulunan farklı hizmet türü
+TRANSPORT_densityPerKm2,TRANSPORT,adet/km²,Hizmet yoğunluğu
+EDUCATION_SOCIAL_poiCount,EDUCATION_SOCIAL,adet,Mahalle poligonundaki hizmet sayısı
+EDUCATION_SOCIAL_serviceTypes,EDUCATION_SOCIAL,adet,Bulunan farklı hizmet türü
+EDUCATION_SOCIAL_densityPerKm2,EDUCATION_SOCIAL,adet/km²,Hizmet yoğunluğu
+GREEN_ENVIRONMENT_poiCount,GREEN_ENVIRONMENT,adet,Mahalle poligonundaki hizmet sayısı
+GREEN_ENVIRONMENT_serviceTypes,GREEN_ENVIRONMENT,adet,Bulunan farklı hizmet türü
+GREEN_ENVIRONMENT_densityPerKm2,GREEN_ENVIRONMENT,adet/km²,Hizmet yoğunluğu
+DAILY_NEEDS_poiCount,DAILY_NEEDS,adet,Mahalle poligonundaki hizmet sayısı
+DAILY_NEEDS_serviceTypes,DAILY_NEEDS,adet,Bulunan farklı hizmet türü
+DAILY_NEEDS_densityPerKm2,DAILY_NEEDS,adet/km²,Hizmet yoğunluğu
+hospital_count,hospital,adet,Mahalle poligonundaki tesis sayısı
+hospital_meanM,hospital,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+hospital_medianM,hospital,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+hospital_withinPct,hospital,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+hospital_farPct,hospital,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+hospital_neighborServedPct,hospital,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+family_health_center_count,family_health_center,adet,Mahalle poligonundaki tesis sayısı
+family_health_center_meanM,family_health_center,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+family_health_center_medianM,family_health_center,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+family_health_center_withinPct,family_health_center,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+family_health_center_farPct,family_health_center,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+family_health_center_neighborServedPct,family_health_center,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+pharmacy_count,pharmacy,adet,Mahalle poligonundaki tesis sayısı
+pharmacy_meanM,pharmacy,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+pharmacy_medianM,pharmacy,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+pharmacy_withinPct,pharmacy,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+pharmacy_farPct,pharmacy,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+pharmacy_neighborServedPct,pharmacy,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+emergency_station_count,emergency_station,adet,Mahalle poligonundaki tesis sayısı
+emergency_station_meanM,emergency_station,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+emergency_station_medianM,emergency_station,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+emergency_station_withinPct,emergency_station,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+emergency_station_farPct,emergency_station,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+emergency_station_neighborServedPct,emergency_station,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+transit_stop_count,transit_stop,adet,Mahalle poligonundaki tesis sayısı
+transit_stop_meanM,transit_stop,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+transit_stop_medianM,transit_stop,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+transit_stop_withinPct,transit_stop,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+transit_stop_farPct,transit_stop,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+transit_stop_neighborServedPct,transit_stop,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+frequent_transit_stop_count,frequent_transit_stop,adet,Mahalle poligonundaki tesis sayısı
+frequent_transit_stop_meanM,frequent_transit_stop,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+frequent_transit_stop_medianM,frequent_transit_stop,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+frequent_transit_stop_withinPct,frequent_transit_stop,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+frequent_transit_stop_farPct,frequent_transit_stop,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+frequent_transit_stop_neighborServedPct,frequent_transit_stop,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+primary_school_count,primary_school,adet,Mahalle poligonundaki tesis sayısı
+primary_school_meanM,primary_school,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+primary_school_medianM,primary_school,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+primary_school_withinPct,primary_school,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+primary_school_farPct,primary_school,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+primary_school_neighborServedPct,primary_school,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+middle_school_count,middle_school,adet,Mahalle poligonundaki tesis sayısı
+middle_school_meanM,middle_school,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+middle_school_medianM,middle_school,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+middle_school_withinPct,middle_school,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+middle_school_farPct,middle_school,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+middle_school_neighborServedPct,middle_school,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+high_school_count,high_school,adet,Mahalle poligonundaki tesis sayısı
+high_school_meanM,high_school,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+high_school_medianM,high_school,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+high_school_withinPct,high_school,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+high_school_farPct,high_school,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+high_school_neighborServedPct,high_school,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+park_count,park,adet,Mahalle poligonundaki tesis sayısı
+park_meanM,park,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+park_medianM,park,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+park_withinPct,park,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+park_farPct,park,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+park_neighborServedPct,park,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+playground_count,playground,adet,Mahalle poligonundaki tesis sayısı
+playground_meanM,playground,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+playground_medianM,playground,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+playground_withinPct,playground,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+playground_farPct,playground,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+playground_neighborServedPct,playground,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+grocery_count,grocery,adet,Mahalle poligonundaki tesis sayısı
+grocery_meanM,grocery,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+grocery_medianM,grocery,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+grocery_withinPct,grocery,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+grocery_farPct,grocery,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+grocery_neighborServedPct,grocery,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+street_market_count,street_market,adet,Mahalle poligonundaki tesis sayısı
+street_market_meanM,street_market,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+street_market_medianM,street_market,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+street_market_withinPct,street_market,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+street_market_farPct,street_market,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+street_market_neighborServedPct,street_market,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"
+banking_count,banking,adet,Mahalle poligonundaki tesis sayısı
+banking_meanM,banking,m,Noktalardan en yakın tesise ortalama kuş uçuşu mesafe
+banking_medianM,banking,m,Noktalardan en yakın tesise ortanca kuş uçuşu mesafe
+banking_withinPct,banking,%,En yakın tesisi eşik içinde olan nokta payı (ham hizmet puanı)
+banking_farPct,banking,%,En yakın tesisi eşiğin iki katından uzakta olan nokta payı
+banking_neighborServedPct,banking,%,"Eşik içindeki noktalardan, en yakın tesisi mahalle sınırı dışında olanların payı; kapsanan nokta yoksa boş"

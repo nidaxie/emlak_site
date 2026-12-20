@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
 import { Activity, ChevronRight, ShieldCheck } from 'lucide-react';
 import { useEarthquakeSummary, type AnalysisSubject } from '@/hooks/use-earthquake-analysis';
+import { useNeighborhoodAnalysis } from '@/hooks/use-neighborhood-analysis';
+import { formatIndex, neighborhoodView } from './neighborhood-presentation';
 import { TONE_CLASSES, earthquakeView, formatScore, type AnalysisTone } from './earthquake-presentation';
 
 /**
  * Sağ bilgi kartındaki kompakt analiz etiketi. Renk yalnız eşlikçi
  * işarettir; durum her zaman metinle de yazılır. Tıklanınca ilgili sekme
- * açılır. Güvenli Muhit (FAZ 7) aynı bileşeni gerçek sonuçla kullanacaktır.
+ * açılır. Deprem ve Güvenli Muhit etiketleri aynı bileşeni kullanır.
  */
 export function AnalysisSummaryLabel({
   icon,
@@ -70,20 +72,18 @@ export function EarthquakeSummaryLabel({ subject, onOpen }: { subject: AnalysisS
 }
 
 /**
- * Güvenli Muhit etiketi. FAZ 7 tamamlanana kadar gerçek bir sonuç yoktur;
- * puan veya sınıf UYDURULMAZ, nötr durum gösterilir.
+ * Güvenli Muhit etiketi: sekmeyle aynı sorgudan üretilir. Sayısal puan
+ * yalnız güncel ve tam endekste yazılır; diğer durumlar nötr metindir.
  */
-export function NeighborhoodSummaryLabel({ onOpen }: { onOpen: () => void }) {
-  return (
-    <AnalysisSummaryLabel
-      icon={<ShieldCheck size={18} />}
-      title="Güvenli Muhit"
-      status="Analiz henüz mevcut değil"
-      tone="neutral"
-      onOpen={onOpen}
-      testId="label-neighborhood-analysis"
-    />
-  );
+export function NeighborhoodSummaryLabel({ subject, onOpen }: { subject: AnalysisSubject; onOpen: () => void }) {
+  const query = useNeighborhoodAnalysis(subject);
+  const view = neighborhoodView(query.data, query.error, query.isLoading);
+  const common = { icon: <ShieldCheck size={18} />, title: 'Güvenli Muhit', onOpen, testId: 'label-neighborhood-analysis' };
+  if (view.kind === 'loading') return <AnalysisSummaryLabel {...common} status="Analiz yükleniyor…" tone="pending" busy />;
+  if (view.kind === 'result') {
+    return <AnalysisSummaryLabel {...common} status={`${formatIndex(view.score)}/100 · ${view.label}`} detail="Mahallenin hizmetlere erişimi" tone={view.tone} />;
+  }
+  return <AnalysisSummaryLabel {...common} status={view.title} detail="Ayrıntılar" tone={view.kind === 'partial' ? 'neutral' : view.tone} />;
 }
 
 export function AnalysisSummaryLabels({
@@ -98,7 +98,7 @@ export function AnalysisSummaryLabels({
   return (
     <div className="grid gap-2" role="group" aria-label="Konum analizleri özeti" data-testid="analysis-summary-labels">
       <EarthquakeSummaryLabel subject={subject} onOpen={onOpenEarthquake} />
-      <NeighborhoodSummaryLabel onOpen={onOpenNeighborhood} />
+      <NeighborhoodSummaryLabel subject={subject} onOpen={onOpenNeighborhood} />
     </div>
   );
 }

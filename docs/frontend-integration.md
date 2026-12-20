@@ -1413,3 +1413,55 @@ Konum onayı `503 LOCATION_VALIDATION_UNAVAILABLE` döndürürse panel sunucunun
 - **Harita:** `EarthquakeAnalysisMap` (`leaflet-maps.tsx` parçası; Konum haritasıyla aynı karo, işaretçi ve `SizeWatcher`). `preferCanvas` kullanır; katman anahtarları faylar ve merkez üsleri içindir. Gizli sekmede başlatılmadığından boyut sorunu oluşmaz.
 - **Önbellek:** TanStack Query anahtarı `['earthquake-analysis', viewer, kind, id, lat,lon, …]`. Konum değişince eski analiz başka anahtarda kalır ve gösterilmez. `PENDING`/`RUNNING`/`STALE` iken 5 sn arayla en çok 24 kez yoklanır. 4xx ve 451 yanıtları yeniden denenmez.
 - **Admin:** `/admin/deprem-analizi` → `admin-earthquake-analysis.tsx` (FAZ 5'in bağlanmamış eski bileşeninin yerine). Bölümler: kaynak ve sürüm bilgisi (`/hazards/sources`), durum sayımları, filtrelenebilir analiz listesi, satır incelemesi (ortak panel) ve yeniden hesaplama (önce kuru çalıştırma; satır bazında `force`). `admin-earthquake-sync.tsx` dış veri yazdığı için bağlanmadı.
+
+## FAZ 7 Paket 3: Güvenli Muhit API sözleşmesi (Paket 4 için)
+
+Uçlar ve durum tablosu: `docs/api-endpoints.md` → "FAZ 7 Paket 3". Tipler: `docs/frontend-types.ts`. Bu pakette ekran yapılmadı.
+
+**İki ayrı sonuç, iki ayrı gösterim:**
+
+1. `neighborhoodAnalysis`: mahallenin kayıtlı endeksi. Aynı mahalledeki tüm ilanlarda aynıdır.
+2. `locationAccessibility`: ilanın kendi koordinatına göre en yakın hizmetler ve 500/1000/2000 m sayıları. Aynı mahallede iki ilanda farklıdır. Tek bir puana çevrilmez; `thresholdsMet` (ör. 13/14) gösterilebilir.
+
+**Kurallar**
+
+- `score === null` iken 0, kırmızı renk veya "düşük" yazmayın. `statusLabel` ve `missingReasons[].label` metinlerini gösterin.
+- Sınıf ve etiketleri API'den alın, frontendde hesaplamayın. `score`, `classification` ile birlikte ve yalnız `fresh === true` iken gösterilir.
+- `NEIGHBORHOOD_MISMATCH`: iki mahalle adını da (`neighborhood.name` ve `neighborhood.address.name`) belirtin, endeks göstermeyin, yakın hizmetleri gösterin.
+- `withinThreshold === null`: "kapsamı doğrulanmadı". "Uzak" demeyin.
+- Mesafeler kuş uçuşudur; "yürüme mesafesi" veya dakika yazmayın.
+- `disclaimer` ve `metadata.attributions` panelde görünür olmalı.
+- `profile` deneyseldir: yalnız admin ekranında veya "deneysel" etiketiyle kullanın; puan, sıralama veya güvenlik sınıfı gibi sunmayın.
+- `demographics` ve `environmentalRisks` için grafik yapmayın; `reason` metnini "veri mevcut değil" kartında gösterin.
+- `451`: "yayın izni bulunmuyor" durumu; yeniden denemeyin.
+
+**İstek düzeni**
+
+- Fiyat kartı etiketi ve sekme aynı ucu (`GET …/properties/:id`) kullanabilir (~19 KB). Önerilen anahtar: `['neighborhood-analysis', viewer, kind, id, lat, lon]`.
+- Harita ve filtreler `…/services` ucunu çağırır; filtre değişince endeks değişmez. Metrik, liste ve harita aynı yanıttan beslenmelidir.
+- Yakın hizmet kartından haritaya geçerken `scoringType` kullanın (kart ve harita aynı sayıyı verir).
+- `total > returned` ise "ilk N kayıt" uyarısı gösterin.
+- `status: COMPUTING` iken `…/status` ucunu yoklayın; `STALE` mahalle endeksi yoklamayla düzelmez, admin yeniden hesaplaması gerekir.
+
+**Paket 4 ekranları ve uçları**
+
+| Ekran | Uç |
+|---|---|
+| İlan "Güvenli Muhit" sekmesi | `GET …/properties/:id` |
+| Proje "Güvenli Muhit" sekmesi | `GET …/projects/:id` |
+| Fiyat kartındaki etiket | Aynı uç: `status`, `score`, `classification` |
+| Beş kategori kartı | `neighborhoodAnalysis.categories` |
+| İki eksik kategori kartı | `demographics`, `environmentalRisks` |
+| Yakın hizmetler haritası | `GET …/services` |
+| Filtreler ve grafikler | `…/services` `counts`, `radiusSummaries`, `categories[].services` |
+| Admin haritası (204 poligon) | `GET …/boundaries` (tek istek, önbelleğe alın) |
+| Admin liste, detay, kapsam | `GET …/admin/neighborhoods`, `…/:id`, `…/admin/summary` |
+| Admin yeniden hesaplama | `POST …/admin/recompute` (`dryRun` → onay → başlat), `GET …/admin/recompute` ile izleme |
+## FAZ 7 Paket 4: Güvenli Muhit arayüzü
+
+- `useNeighborhoodAnalysis` (etiket ve sekme ortak sorgu), `useNearbyServices` (yalnız sekme açıkken): `hooks/use-neighborhood-analysis.ts`.
+- Durumdan metne tek çeviri yeri: `components/analysis/neighborhood-presentation.ts` → `neighborhoodView()`.
+- Sekme `NeighborhoodAnalysisTab`, harita `NeighborhoodServicesMap`; ikisi de tembel yüklenir. Kategori görünümü (`CategoryScores`) kamu ve yönetimde ortaktır.
+- URL: `?sekme=guvenli-muhit&muhit-yaricap=500|2000&muhit-kategori=<KEY>`; varsayılan 1 km ve tüm kategoriler URL'ye yazılmaz.
+- Yönetim: `/admin/guvenli-muhit`. Yeniden hesaplama `dryRun` → onay → ilerleme; iş bitince ilgili sorgular yenilenir.
+- Kurulum ve işletim: `docs/GUVENLI-MUHIT-KURULUM-VE-ISLETIM.md`.

@@ -1,64 +1,295 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GeoJSON, MapContainer, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import type { FeatureCollection } from 'geojson';
-import {
-  Activity, AlertTriangle, Building2, GraduationCap, HeartPulse, Info,
-  Layers3, Leaf, MapPin, ShieldCheck, ShoppingBasket, TrainFront, Users,
-} from 'lucide-react';
+import { Building2, Info, MapPin, ShieldCheck } from 'lucide-react';
+import { CategoryScores } from '@/components/analysis/neighborhood-categories';
+import { ACCESS_COLOR, ACCESS_ORDER, ACCESS_TONE, CATEGORY_ORDER, NO_SCORE_COLOR, formatDistance, formatIndex, formatIndexExact } from '@/components/analysis/neighborhood-presentation';
+import { TONE_CLASSES, formatCount, formatDate, formatDateTime } from '@/components/analysis/earthquake-presentation';
 import { MAX_ZOOM, TILE_ATTRIBUTION, tileUrl, tilesConfigured } from '@/components/location/map-config';
-import {
-  neighborhoodIntelligenceService,
-  type NeighborhoodBoundaryFeature,
-  type PilotNeighborhood,
-} from '@/services/neighborhood-intelligence';
+import { neighborhoodKeys } from '@/hooks/use-neighborhood-analysis';
+import { neighborhoodIntelligenceService as api } from '@/services/neighborhood-intelligence';
+import type { NeighborhoodAccessClass, NeighborhoodAdminListQuery, NeighborhoodAdminSummary, NeighborhoodBoundariesResponse } from '@/types/api';
+import { FilterLabel, RecomputeSection, SingleRecompute, adminNeighborhoodKeys as keys, cardClass as card, controlClass as control, errorText, retry } from './admin-neighborhood-recompute';
 import 'leaflet/dist/leaflet.css';
 
-// Recovered Güvenli Muhit panel (ed91fef, 2026-12-15). The old demo scores are
-// intentionally not shown: scores come only from stored neighborhood_analyses
-// rows, and a neighborhood without one is drawn in the neutral colour.
+// Güvenli Muhit yönetimi. Puanlar yalnız kayıtlı analizlerden gelir; puanı
+// olmayan mahalle nötr renkte çizilir ve tabloda 0 değil "—" yazılır.
 
-const PILOT_DISTRICTS = ['Karatay', 'Meram', 'Selçuklu'] as const;
-type DistrictFilter = 'all' | (typeof PILOT_DISTRICTS)[number];
+type Feature = NeighborhoodBoundariesResponse['features'][number];
+type Filters = {
+  districtId: string;
+  q: string;
+  status: NonNullable<NeighborhoodAdminListQuery['status']> | '';
+  accessClass: NeighborhoodAccessClass | '';
+  missingReason: NonNullable<NeighborhoodAdminListQuery['missingReason']> | '';
+  minScore: string;
+  maxScore: string;
+};
+const NO_FILTERS: Filters = { districtId: '', q: '', status: '', accessClass: '', missingReason: '', minScore: '', maxScore: '' };
+type SortKey = NonNullable<NeighborhoodAdminListQuery['sort']>;
+type Sort = { key: SortKey; order: 'asc' | 'desc' };
+const PAGE_SIZE = 20;
 
-// Seven analysis categories of the original panel. Calculation is FAZ 6 work.
-const CATEGORIES = [
-  { name: 'Sağlık ve acil hizmetler', icon: HeartPulse, color: '#16a36a' },
-  { name: 'Ulaşım ve erişilebilirlik', icon: TrainFront, color: '#4786c7' },
-  { name: 'Eğitim ve sosyal altyapı', icon: GraduationCap, color: '#9270c8' },
-  { name: 'Yeşil alanlar ve çevre', icon: Leaf, color: '#65a66b' },
-  { name: 'Günlük ihtiyaçlara erişim', icon: ShoppingBasket, color: '#d49a45' },
-  { name: 'Demografik yapı', icon: Users, color: '#6489a8' },
-  { name: 'Çevresel riskler', icon: Activity, color: '#c47c64' },
-] as const;
+const STATUS_OPTIONS: Array<[Filters['status'], string]> = [
+  ['', 'Tüm durumlar'],
+  ['COMPLETED', 'Tam endeks'],
+  ['PARTIAL_DATA', 'Kısmi veri'],
+  ['INSUFFICIENT_DATA', 'Yetersiz veri'],
+  ['STALE', 'Güncellenmesi gereken'],
+  ['DATA_UNAVAILABLE', 'Analiz yok'],
+];
+const REASON_OPTIONS: Array<[Filters['missingReason'], string]> = [
+  ['', 'Tümü'],
+  ['SERVICE_COVERAGE_NOT_VERIFIED', 'Market kapsamı doğrulanmadı'],
+  ['SETTLEMENT_DATA_INSUFFICIENT', 'Yerleşim verisi yetersiz'],
+];
+const MISSING_LABEL: Record<string, string> = { DEMOGRAPHICS: 'Demografik yapı', ENVIRONMENTAL_RISKS: 'Çevresel riskler' };
 
-// Colour contract of the original panel; NEUTRAL = no real score.
-const SCORE_BANDS = [
-  { min: 80, color: '#26966a', label: 'Yüksek', range: '80–100' },
-  { min: 60, color: '#d5a33d', label: 'Orta', range: '60–79' },
-  { min: 0, color: '#d45f57', label: 'Düşük', range: '0–59' },
-] as const;
-const NEUTRAL = { color: '#9aa5a0', label: 'Puan yok' } as const;
+export function AdminSafeNeighborhood() {
+  const qc = useQueryClient();
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<Sort>({ key: 'district', order: 'asc' });
+  const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const detailRef = useRef<HTMLElement | null>(null);
 
-function validScore(value: number | null | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
+  const update = (patch: Partial<Filters>) => {
+    setFilters((current) => ({ ...current, ...patch }));
+    setPage(1);
+  };
+  useEffect(() => {
+    const q = search.trim();
+    if (q === filters.q) return;
+    const timer = window.setTimeout(() => {
+      setFilters((current) => ({ ...current, q }));
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search, filters.q]);
+
+  const minScore = filters.minScore === '' ? undefined : Number(filters.minScore);
+  const maxScore = filters.maxScore === '' ? undefined : Number(filters.maxScore);
+  const scoreInvalid =
+    [minScore, maxScore].some((v) => v !== undefined && !(v >= 0 && v <= 100)) ||
+    (minScore !== undefined && maxScore !== undefined && minScore > maxScore);
+  const listQuery: NeighborhoodAdminListQuery = {
+    districtId: filters.districtId || undefined,
+    q: filters.q || undefined,
+    status: filters.status || undefined,
+    accessClass: filters.accessClass || undefined,
+    missingReason: filters.missingReason || undefined,
+    minScore,
+    maxScore,
+    sort: sort.key,
+    order: sort.order,
+    page,
+    limit: PAGE_SIZE,
+  };
+  const summary = useQuery({ queryKey: keys.summary, queryFn: api.adminSummary, retry });
+  const boundaries = useQuery({ queryKey: keys.boundaries, queryFn: api.getBoundaries, staleTime: 30 * 60_000, retry });
+  const list = useQuery({ queryKey: keys.list(listQuery), queryFn: () => api.adminList(listQuery), enabled: !scoreInvalid, placeholderData: keepPreviousData, retry });
+
+  const data = summary.data;
+  // Harita, tabloyla aynı süzgecin tam kümesini gösterir (sayfadan bağımsız).
+  const matchingKey = list.data?.matchingIds.join() ?? '';
+  const features = useMemo(() => {
+    const ids = new Set(matchingKey.split(','));
+    return (boundaries.data?.features ?? []).filter((feature) => ids.has(feature.properties.id));
+  }, [boundaries.data, matchingKey]);
+  const select = useCallback((id: string) => setSelectedId(id), []);
+  const selectFromTable = (id: string) => {
+    setSelectedId(id);
+    window.requestAnimationFrame(() => detailRef.current?.focus());
+  };
+  const changeSort = (next: Sort) => {
+    setSort(next);
+    setPage(1);
+  };
+  const refresh = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: keys.all });
+    void qc.invalidateQueries({ queryKey: neighborhoodKeys.all });
+  }, [qc]);
+
+  const counts = data?.neighborhoods;
+  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.limit)) : 1;
+  const stats = [
+    { label: 'Pilot mahalle', value: counts?.total, detail: data ? `${data.districts.length} ilçe · ${formatCount(data.neighborhoods.withBoundary)} mahallenin sınırı kayıtlı` : '' },
+    { label: 'Tam endeks', value: counts?.fullIndex, detail: data?.index.mean == null ? '' : `Ortalama ${formatIndex(data.index.mean)} · en düşük ${formatIndex(data.index.min ?? 0)} · en yüksek ${formatIndex(data.index.max ?? 0)}` },
+    { label: 'Kısmi veri', value: counts && counts.partialData + counts.insufficientData, detail: 'Genel puan verilmez; düşük puan değildir' },
+    { label: 'Güncellenmesi gereken', value: counts && counts.stale + counts.notAnalysed, detail: data ? `Son hesaplama ${formatDateTime(data.lastCalculatedAt)}` : '' },
+  ];
+
+  return (
+    <div className="space-y-6 pb-10 [&>*]:min-w-0" data-testid="admin-safe-neighborhood">
+      <div>
+        <div className="mb-2 flex items-center gap-2 text-sm font-medium text-emerald-700"><ShieldCheck className="h-4 w-4" aria-hidden="true" /> YUVA · MAHALLE YAŞAM ANALİZİ</div>
+        <h1 className="text-3xl font-bold tracking-tight">Güvenli Muhit</h1>
+        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+          Pilot mahallelerin temel hizmetlere konumsal erişimi, veri kapsamı ve kayıtlı analizleri. Endeks suç, bina veya yaşam güvenliği ölçümü değildir; deprem skorunu içermez.
+        </p>
+        {data && <p className="mt-2 text-xs text-muted-foreground" data-testid="text-nbh-versions">Yöntem {data.metadata.algorithmVersion} · Veri {data.metadata.dataVersion}</p>}
+      </div>
+
+      {!!summary.error && <p role="alert" className="rounded-xl border border-destructive/40 p-4 text-sm text-destructive">{errorText(summary.error)}</p>}
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Analiz özeti">
+        {stats.map((item, index) => (
+          <div key={item.label} className={`${card} p-4`} data-testid={`stat-nbh-${index}`}>
+            <p className="text-sm text-muted-foreground">{item.label}</p>
+            <p className="mt-2 text-2xl font-bold tabular-nums">{item.value === undefined ? '—' : formatCount(item.value)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{item.detail}</p>
+          </div>
+        ))}
+      </section>
+
+      <section className={`${card} p-4`} aria-label="Mahalle filtreleri">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+          <FilterLabel text="İlçe">
+            <select value={filters.districtId} onChange={(e) => update({ districtId: e.target.value })} className={control} data-testid="safe-neighborhood-district">
+              <option value="">Tüm pilot ilçeler</option>
+              {data?.districts.map((d) => <option key={d.districtId} value={d.districtId}>{d.districtName}</option>)}
+            </select>
+          </FilterLabel>
+          <FilterLabel text="Mahalle ara">
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Mahalle adı" className={control} data-testid="safe-neighborhood-search" />
+          </FilterLabel>
+          <FilterLabel text="Analiz durumu">
+            <select value={filters.status} onChange={(e) => update({ status: e.target.value as Filters['status'] })} className={control} data-testid="safe-neighborhood-status">
+              {STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </FilterLabel>
+          <FilterLabel text="Erişim sınıfı">
+            <select value={filters.accessClass} onChange={(e) => update({ accessClass: e.target.value as Filters['accessClass'] })} className={control} data-testid="safe-neighborhood-class">
+              <option value="">Tüm sınıflar</option>
+              {data?.classes.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+            </select>
+          </FilterLabel>
+          <FilterLabel text="Eksik veri nedeni">
+            <select value={filters.missingReason} onChange={(e) => update({ missingReason: e.target.value as Filters['missingReason'] })} className={control} data-testid="safe-neighborhood-reason">
+              {REASON_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </FilterLabel>
+          <fieldset className="min-w-0 text-xs font-semibold text-muted-foreground">
+            <legend>Puan aralığı</legend>
+            <div className="flex gap-2">
+              <input type="number" min={0} max={100} value={filters.minScore} onChange={(e) => update({ minScore: e.target.value })} placeholder="En az" aria-label="En az puan" aria-invalid={scoreInvalid} className={control} data-testid="safe-neighborhood-min" />
+              <input type="number" min={0} max={100} value={filters.maxScore} onChange={(e) => update({ maxScore: e.target.value })} placeholder="En çok" aria-label="En çok puan" aria-invalid={scoreInvalid} className={control} data-testid="safe-neighborhood-max" />
+            </div>
+          </fieldset>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p aria-live="polite" className="text-muted-foreground" data-testid="text-nbh-match-count">
+            {scoreInvalid ? 'Puanlar 0–100 arasında olmalı; en az değer en çok değerden büyük olamaz.' : list.data ? `${formatCount(list.data.total)} mahalle gösteriliyor` : list.error ? '' : 'Yükleniyor…'}
+          </p>
+          {(search || Object.values(filters).some(Boolean)) && (
+            <button type="button" onClick={() => { setSearch(''); update(NO_FILTERS); }} className="min-h-10 rounded-lg border px-3 font-semibold" data-testid="safe-neighborhood-clear">Filtreleri temizle</button>
+          )}
+        </div>
+      </section>
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(340px,1fr)] [&>*]:min-w-0">
+        <section className={`${card} self-start overflow-hidden`} aria-labelledby="nbh-map-title">
+          <div className="border-b p-4">
+            <h2 id="nbh-map-title" className="font-semibold">Mahalle haritası</h2>
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="safe-neighborhood-legend">
+              {ACCESS_ORDER.map((code) => {
+                const info = data?.classes.find((c) => c.code === code);
+                return info && <LegendItem key={code} color={ACCESS_COLOR[code]} text={`${info.label} (${info.min}+): ${formatCount(info.count)}`} />;
+              })}
+              {counts && <LegendItem color={NO_SCORE_COLOR} text={`Genel puan yok: ${formatCount(counts.total - counts.fullIndex)}`} />}
+            </div>
+          </div>
+          <div className="h-[360px] w-full sm:h-[520px]" data-testid="safe-neighborhood-map" data-feature-count={features.length}>
+            <NeighborhoodMap features={features} mapKey={`${boundaries.dataUpdatedAt}:${matchingKey}`} selectedId={selectedId} onSelect={select} />
+          </div>
+          <p className="flex items-start gap-2 border-t bg-muted/30 p-3 text-xs text-muted-foreground" data-testid="safe-neighborhood-map-note">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {boundaries.isLoading ? 'Mahalle sınırları yükleniyor…' : boundaries.error ? errorText(boundaries.error) : `${formatCount(features.length)} mahalle sınırı çiziliyor. Klavyeyle seçim için tabloyu kullanın.`}
+              {!tilesConfigured && ' Harita altlığı yapılandırılmadığı için yalnız sınırlar çiziliyor.'}
+              {data && ` ${data.metadata.attributions.join(' · ')}`}
+            </span>
+          </p>
+        </section>
+        <section ref={detailRef} tabIndex={-1} className={`${card} scroll-mt-24 self-start p-5 outline-none focus-visible:ring-2 focus-visible:ring-primary`} aria-label="Seçili mahalle" data-testid="safe-neighborhood-detail">
+          {selectedId ? <NeighborhoodDetail id={selectedId} /> : (
+            <div className="py-8 text-center text-sm text-muted-foreground"><MapPin className="mx-auto mb-2 h-6 w-6" aria-hidden="true" />Ayrıntı için haritadan veya tablodan bir mahalle seçin.</div>
+          )}
+        </section>
+      </div>
+
+      <section className={`${card} p-5`} aria-labelledby="nbh-list-title">
+        <h2 id="nbh-list-title" className="font-semibold">Mahalleler</h2>
+        {!!list.error && <p role="alert" className="mt-3 text-sm text-destructive">{errorText(list.error)}</p>}
+        <div className={`mt-3 overflow-x-auto ${list.isPlaceholderData ? 'opacity-60' : ''}`} tabIndex={0} role="region" aria-label="Mahalle tablosu">
+          <table className="data-table" data-testid="table-nbh">
+            <thead>
+              <tr>
+                <SortHeader label="Mahalle" field="name" sort={sort} onSort={changeSort} />
+                <SortHeader label="İlçe" field="district" sort={sort} onSort={changeSort} />
+                <SortHeader label="Puan ve sınıf" field="score" sort={sort} onSort={changeSort} />
+                <th scope="col">Durum</th>
+                <th scope="col">Eksik veri nedeni</th>
+                <SortHeader label="Son hesaplama" field="calculatedAt" sort={sort} onSort={changeSort} />
+              </tr>
+            </thead>
+            <tbody>
+              {list.isLoading && <tr><td colSpan={6}><div className="skeleton h-10" /></td></tr>}
+              {list.data?.items.length === 0 && <tr><td colSpan={6} className="text-center text-muted-foreground">Bu filtrede mahalle yok.</td></tr>}
+              {list.data?.items.map((item) => (
+                <tr key={item.id} className={item.id === selectedId ? 'bg-secondary/60' : ''}>
+                  <td>
+                    <button type="button" onClick={() => selectFromTable(item.id)} aria-pressed={item.id === selectedId} className="min-h-8 font-semibold text-primary underline-offset-2 hover:underline" data-testid={`button-nbh-${item.id}`}>{item.name}</button>
+                  </td>
+                  <td>{item.districtName}</td>
+                  <td>
+                    {item.score === null || !item.classification
+                      ? <span className="text-muted-foreground"><span aria-hidden="true">—</span><span className="sr-only">Genel puan yok</span></span>
+                      : <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${TONE_CLASSES[ACCESS_TONE[item.classification.code]].badge}`}>{formatIndex(item.score)} · {item.classification.label}</span>}
+                  </td>
+                  <td>{item.statusLabel}</td>
+                  <td className="max-w-[22rem] !whitespace-normal text-xs text-muted-foreground">{item.missingReasons.map((r) => REASON_OPTIONS.find(([code]) => code === r.code)?.[1] ?? r.label).join(' · ') || '—'}</td>
+                  <td>{formatDateTime(item.calculatedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {list.data && pages > 1 && (
+          <div className="mt-3 flex items-center justify-end gap-2 text-sm">
+            <button type="button" className="page-btn" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Önceki sayfa">‹</button>
+            <span data-testid="text-nbh-page">{page} / {pages}</span>
+            <button type="button" className="page-btn" disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label="Sonraki sayfa">›</button>
+          </div>
+        )}
+      </section>
+
+      {data && <CoverageSection data={data} />}
+      <RecomputeSection onFinished={refresh} />
+    </div>
+  );
 }
 
-function scoreBand(value: number | null | undefined) {
-  if (!validScore(value)) return NEUTRAL;
-  return SCORE_BANDS.find((band) => value >= band.min) ?? NEUTRAL;
+function LegendItem({ color, text }: { color: string; text: string }) {
+  return <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" /> {text}</span>;
 }
 
-function formatDate(value: string | null | undefined) {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('tr-TR');
+function SortHeader({ label, field, sort, onSort }: { label: string; field: SortKey; sort: Sort; onSort: (next: Sort) => void }) {
+  const active = sort.key === field;
+  const next = active ? (sort.order === 'asc' ? 'desc' : 'asc') : field === 'score' ? 'desc' : 'asc';
+  return (
+    <th scope="col" aria-sort={active ? (sort.order === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className="uppercase hover:text-foreground" style={{ letterSpacing: 'inherit' }} onClick={() => onSort({ key: field, order: next })} data-testid={`sort-nbh-${field}`}>
+        {label}<span aria-hidden="true">{active ? (sort.order === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span>
+      </button>
+    </th>
+  );
 }
 
-// Refits when the filtered feature list changes (district filter or new data);
-// selecting a neighborhood keeps the current view.
-function FitToFeatures({ features }: { features: NeighborhoodBoundaryFeature[] }) {
+// Süzülen mahalleler değişince harita onlara sığar; seçim görünümü korur.
+function FitToFeatures({ features }: { features: Feature[] }) {
   const map = useMap();
   useEffect(() => {
     if (features.length === 0) return;
@@ -68,280 +299,145 @@ function FitToFeatures({ features }: { features: NeighborhoodBoundaryFeature[] }
   return null;
 }
 
-export function AdminSafeNeighborhood() {
-  const [district, setDistrict] = useState<DistrictFilter>('all');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  const query = useQuery({
-    queryKey: ['neighborhood-intelligence', 'boundaries'],
-    queryFn: neighborhoodIntelligenceService.getBoundaries,
-    staleTime: 1000 * 60 * 30,
-    retry: 1,
-  });
-  const data = query.data;
-
-  const neighborhoods = useMemo(
-    () => (data?.neighborhoods ?? []).filter((item) => district === 'all' || item.districtName === district),
-    [data, district],
-  );
-  const features = useMemo(
-    () => (data?.features ?? []).filter((item) => district === 'all' || item.properties.districtName === district),
-    [data, district],
-  );
-  const selected: PilotNeighborhood | undefined = data?.neighborhoods.find((item) => item.id === selectedId);
-  const selectedFeature = data?.features.find((item) => item.properties.id === selectedId);
-
-  // Clear a selection that the district filter hides.
-  useEffect(() => {
-    if (selected && district !== 'all' && selected.districtName !== district) setSelectedId(null);
-  }, [district, selected]);
-
-  // Restyle in place on selection: remounting the layer would close the popup
-  // of the polygon that was just clicked.
+function NeighborhoodMap({ features, mapKey, selectedId, onSelect }: { features: Feature[]; mapKey: string; selectedId: string | null; onSelect: (id: string) => void }) {
   const layerRef = useRef<L.GeoJSON | null>(null);
+  // Seçimde katman yeniden kurulmaz, yalnız biçimi değişir (balon açık kalır).
   const featureStyle = useCallback((feature?: unknown) => {
-    const props = (feature as NeighborhoodBoundaryFeature | undefined)?.properties;
+    const props = (feature as Feature | undefined)?.properties;
     const isSelected = props?.id === selectedId;
-    return {
-      color: isSelected ? '#142b35' : '#4b5d56',
-      weight: isSelected ? 3 : 1,
-      fillColor: scoreBand(props?.overallScore).color,
-      fillOpacity: isSelected ? 0.55 : 0.3,
-    };
+    const color = props?.accessClass && props.overallScore !== null ? ACCESS_COLOR[props.accessClass] : NO_SCORE_COLOR;
+    return { color: isSelected ? '#142b35' : '#4b5d56', weight: isSelected ? 3 : 1, fillColor: color, fillOpacity: isSelected ? 0.75 : 0.5 };
   }, [selectedId]);
   useEffect(() => {
     layerRef.current?.setStyle(featureStyle);
   }, [featureStyle]);
-
-  const coverage = data?.coverage;
-  const analysedCount = coverage?.analysedCount ?? 0;
-  const score = selected?.analysis?.overallScore;
-  const band = scoreBand(score);
-
   return (
-    <div className="space-y-6 pb-10">
-      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-        <div>
-          <div className="mb-2 flex items-center gap-2 text-sm font-medium text-emerald-700">
-            <ShieldCheck className="h-4 w-4" /> YUVA · MAHALLE YAŞAM ANALİZİ
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight">Güvenli Muhit</h1>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            Konya pilotundaki mahallelerin sınırlarını, veri kapsamını ve kayıtlı analiz sonuçlarını tek ekranda inceleyin.
-          </p>
+    <MapContainer center={[37.87, 32.49]} zoom={11} maxZoom={MAX_ZOOM} className="h-full w-full" aria-label="Pilot mahallelerin erişim sınıfı haritası">
+      {tilesConfigured && <TileLayer url={tileUrl()} attribution={TILE_ATTRIBUTION} maxZoom={MAX_ZOOM} />}
+      {features.length > 0 && (
+        <GeoJSON
+          ref={layerRef}
+          key={mapKey}
+          data={{ type: 'FeatureCollection', features } as FeatureCollection}
+          style={featureStyle}
+          onEachFeature={(feature, layer) => {
+            const props = (feature as unknown as Feature).properties;
+            // Adlar dış veriden gelir: HTML değil, metin olarak yazılır.
+            const popup = document.createElement('div');
+            const title = document.createElement('strong');
+            title.textContent = props.neighborhoodName;
+            const meta = document.createElement('div');
+            meta.textContent = `${props.districtName} · ${props.overallScore === null ? 'genel puan yok' : `${formatIndex(props.overallScore)} / 100`}`;
+            popup.append(title, meta);
+            layer.bindPopup(popup);
+            layer.on({ click: () => onSelect(props.id) });
+          }}
+        />
+      )}
+      <FitToFeatures features={features} />
+    </MapContainer>
+  );
+}
+
+function NeighborhoodDetail({ id }: { id: string }) {
+  const query = useQuery({ queryKey: keys.detail(id), queryFn: () => api.adminDetail(id), retry });
+  if (query.isLoading) return <div className="skeleton h-72" aria-busy="true" aria-label="Mahalle ayrıntısı yükleniyor" />;
+  if (!query.data) return <p role="alert" className="text-sm text-destructive">{errorText(query.error)}</p>;
+  const { neighborhood, neighborhoodAnalysis: a, sampling, locationAnalyses, areaKm2, settlementKm2 } = query.data;
+  const km2 = (value: number | null) => (value === null ? '—' : `${formatIndexExact(value)} km²`);
+  return (
+    <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="break-words text-xl font-bold" data-testid="text-nbh-detail-name">{neighborhood.name}</h2>
+          <p className="text-sm text-muted-foreground">{neighborhood.district.name}, {neighborhood.city.name}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            data-testid="safe-neighborhood-score-status"
-            className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${analysedCount > 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-amber-300 bg-amber-50 text-amber-800'}`}
-          >
-            {analysedCount > 0 ? `KAYITLI ANALİZ · ${analysedCount} MAHALLE` : 'GERÇEK PUAN HENÜZ HESAPLANMADI'}
-          </span>
-          <select
-            value={district}
-            onChange={(event) => setDistrict(event.target.value as DistrictFilter)}
-            className="rounded-lg border bg-background px-3 py-2 text-sm"
-            aria-label="İlçe seç"
-            data-testid="safe-neighborhood-district"
-          >
-            <option value="all">Tüm pilot ilçeler</option>
-            {PILOT_DISTRICTS.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-          <select
-            value={selectedId ?? ''}
-            onChange={(event) => setSelectedId(event.target.value || null)}
-            className="max-w-[16rem] rounded-lg border bg-background px-3 py-2 text-sm"
-            aria-label="Mahalle seç"
-            data-testid="safe-neighborhood-select"
-            disabled={neighborhoods.length === 0}
-          >
-            <option value="">Mahalle seçin</option>
-            {neighborhoods.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}{district === 'all' ? ` · ${item.districtName}` : ''}{item.hasBoundary ? '' : ' (sınır yok)'}
-              </option>
-            ))}
-          </select>
+        <div className="shrink-0 text-right">
+          <p className="text-2xl font-bold tabular-nums" data-testid="text-nbh-detail-score">{a.score === null ? '—' : formatIndexExact(a.score)}{a.score !== null && <span className="text-sm text-muted-foreground"> / 100</span>}</p>
+          <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${TONE_CLASSES[a.classification ? ACCESS_TONE[a.classification.code] : 'neutral'].badge}`} data-testid="text-nbh-detail-status">{a.classification?.label ?? a.statusLabel}</span>
         </div>
       </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { label: 'Pilot mahalle', value: coverage ? String(coverage.totalNeighborhoods) : '—', detail: `${coverage?.city ?? 'Konya'} · 3 merkez ilçe`, icon: MapPin },
-          { label: 'Sınırı olan mahalle', value: coverage ? `${coverage.boundaryCount}/${coverage.totalNeighborhoods}` : '—', detail: coverage ? `${coverage.missingBoundaryCount} mahallede sınır eksik` : 'Yükleniyor', icon: Layers3 },
-          { label: 'Analiz kategorisi', value: String(CATEGORIES.length), detail: 'Kategori puanları henüz hesaplanmıyor', icon: Activity },
-          { label: 'Kayıtlı analiz', value: coverage ? String(analysedCount) : '—', detail: 'Eksik analiz düşük puan sayılmaz', icon: ShieldCheck },
-        ].map((item) => (
-          <div key={item.label} className="rounded-xl border bg-card p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">{item.label}</span>
-              <item.icon className="h-5 w-5 text-emerald-700" />
-            </div>
-            <div className="mt-3 text-2xl font-bold tabular-nums">{item.value}</div>
-            <div className="mt-1 text-xs text-muted-foreground">{item.detail}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,0.85fr)]">
-        <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
-            <div>
-              <h2 className="font-semibold">Mahalle haritası</h2>
-              <p className="mt-1 text-xs text-muted-foreground">Konya · Karatay, Meram ve Selçuklu</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground" data-testid="safe-neighborhood-legend">
-              {SCORE_BANDS.map((item) => (
-                <span key={item.label} className="flex items-center gap-1">
-                  <i className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} /> {item.label} ({item.range})
-                </span>
-              ))}
-              <span className="flex items-center gap-1">
-                <i className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: NEUTRAL.color }} /> {NEUTRAL.label}
-              </span>
-            </div>
-          </div>
-          <div className="h-[360px] w-full sm:h-[440px]" data-testid="safe-neighborhood-map">
-            <MapContainer center={[37.87, 32.49]} zoom={11} maxZoom={MAX_ZOOM} scrollWheelZoom className="h-full w-full">
-              {tilesConfigured && <TileLayer url={tileUrl()} attribution={TILE_ATTRIBUTION} maxZoom={MAX_ZOOM} />}
-              {features.length > 0 && (
-                <GeoJSON
-                  ref={layerRef}
-                  key={`${district}-${query.dataUpdatedAt}`}
-                  data={{ type: 'FeatureCollection', features } as FeatureCollection}
-                  style={featureStyle}
-                  onEachFeature={(feature, layer) => {
-                    const props = (feature as NeighborhoodBoundaryFeature).properties;
-                    // Names come from external data: set as text, never as HTML.
-                    const popup = document.createElement('div');
-                    const title = document.createElement('strong');
-                    title.textContent = `${props.neighborhoodName} Mahallesi`;
-                    const meta = document.createElement('div');
-                    meta.textContent = `${props.districtName} · Konya · ${validScore(props.overallScore) ? `${props.overallScore}/100` : 'puan yok'}`;
-                    popup.append(title, meta);
-                    layer.bindPopup(popup);
-                    layer.on({ click: () => setSelectedId(props.id) });
-                  }}
-                />
-              )}
-              <FitToFeatures features={features} />
-            </MapContainer>
-          </div>
-          <div className="flex items-start gap-2 border-t bg-muted/30 p-3 text-xs text-muted-foreground" data-testid="safe-neighborhood-map-note">
-            <Info className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>
-              {query.isLoading
-                ? 'Mahalle sınırları yükleniyor...'
-                : query.isError
-                  ? 'Mahalle sınırları yüklenemedi. Yönetici oturumunu ve API bağlantısını kontrol edin.'
-                  : features.length === 0
-                    ? 'Bu seçimde gösterilecek mahalle sınırı yok. Sınır verisi veritabanına henüz aktarılmamış olabilir.'
-                    : `${features.length} mahalle sınırı kayıtlı kaynak verisinden gösteriliyor; ${neighborhoods.length - features.length} mahallenin sınırı eksik.`}
-              {!tilesConfigured && ' Harita altlığı yapılandırılmadığı için yalnızca sınırlar çiziliyor.'}
-            </span>
-          </div>
-        </section>
-
-        <section className="space-y-4">
-          <div className="rounded-xl border bg-card p-5 shadow-sm" data-testid="safe-neighborhood-detail">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm text-muted-foreground">Seçili mahalle</p>
-                <h2 className="mt-1 break-words text-xl font-bold">{selected?.name ?? 'Mahalle seçilmedi'}</h2>
-                <p className="text-sm text-muted-foreground">
-                  {selected ? `${selected.districtName} · Konya` : 'Haritadan veya listeden bir mahalle seçin.'}
-                </p>
-              </div>
-              <div
-                className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-full border-[6px] text-center"
-                style={{ borderColor: band.color }}
-                aria-label={validScore(score) ? `Genel puan ${score}` : 'Genel puan yok'}
-              >
-                <strong className="text-xl leading-none">{validScore(score) ? Math.round(score) : '—'}</strong>
-                <span className="mt-1 text-[10px] text-muted-foreground">{validScore(score) ? '/ 100' : 'puan yok'}</span>
-              </div>
-            </div>
-
-            <div className="mt-4 border-t pt-3">
-              <h3 className="text-sm font-semibold">Genel değerlendirme</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {!selected
-                  ? '—'
-                  : validScore(score)
-                    ? `${band.label} (${score}/100) · yöntem ${selected.analysis?.methodologyVersion ?? '—'} · ${formatDate(selected.analysis?.calculatedAt)}`
-                    : 'Bu mahalle için gerçek güvenli muhit puanı henüz hesaplanmadı. Veri eksikliği düşük puan anlamına gelmez.'}
-              </p>
-            </div>
-
-            <dl className="mt-3 space-y-2 border-t pt-3 text-xs">
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Sınır geometrisi</dt>
-                <dd className="text-right font-medium">
-                  {!selected ? '—' : selected.hasBoundary ? `Var · ${selectedFeature?.properties.source ?? '—'} (${selectedFeature?.properties.license ?? '—'})` : 'Yok'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Sınır doğrulama tarihi</dt>
-                <dd className="font-medium">{selected?.hasBoundary ? formatDate(selectedFeature?.properties.lastVerifiedAt) : '—'}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Veri kapsamı</dt>
-                <dd className="font-medium">{validScore(selected?.analysis?.dataCoverage) ? `%${selected?.analysis?.dataCoverage}` : 'Ölçülmedi'}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Güvenilirlik</dt>
-                <dd className="font-medium">Belirlenmedi</dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="rounded-xl border bg-card p-5 shadow-sm" data-testid="safe-neighborhood-categories">
-            <h3 className="mb-3 font-semibold">Kategori değerlendirmeleri</h3>
-            <ul className="space-y-2">
-              {CATEGORIES.map((category) => (
-                <li key={category.name} className="flex items-center justify-between gap-2 rounded-lg p-2 text-xs hover:bg-muted/60">
-                  <span className="flex items-center gap-2 font-medium">
-                    <category.icon className="h-4 w-4 shrink-0" style={{ color: category.color }} />
-                    {category.name}
-                  </span>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Hesaplanmadı</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Kategori puanları doğrulanmış kaynak verileri ve analiz motoru tamamlandığında gösterilecek.
-            </p>
-          </div>
-        </section>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="rounded-xl border bg-card p-5 shadow-sm" data-testid="safe-neighborhood-coverage">
-          <div className="flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-emerald-700" />
-            <h3 className="font-semibold">Pilot kapsamı</h3>
-          </div>
-          <div className="mt-4 grid grid-cols-3 gap-3">
-            {(coverage?.districts ?? PILOT_DISTRICTS.map((districtName) => ({ districtName, total: null as number | null, withBoundary: null as number | null }))).map((item) => (
-              <div key={item.districtName} className="rounded-lg bg-muted/50 p-3 text-center">
-                <div className="text-xl font-bold tabular-nums">{item.total ?? '—'}</div>
-                <div className="mt-1 text-xs text-muted-foreground">{item.districtName}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">sınır: {item.withBoundary ?? '—'}</div>
-              </div>
-            ))}
-          </div>
-        </section>
-        <section className="rounded-xl border bg-card p-5 shadow-sm">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-amber-600" />
-            <h3 className="font-semibold">Veri ve yöntem notu</h3>
-          </div>
-          <p className="mt-3 text-sm leading-6 text-muted-foreground">
-            Mahalle sayıları ve sınırlar veritabanındaki kayıtlardan okunur. Puanlar yalnızca kayıtlı analiz sonuçlarından gelir;
-            puanı olmayan mahalleler nötr renkte gösterilir. Sınır sayısı analiz puanı veya veri kalitesi göstergesi değildir.
-          </p>
-        </section>
-      </div>
+      {!a.fresh && a.calculatedAt && <p className="mt-3 rounded-lg bg-[#fbf1d3] p-3 text-xs text-[#6b4e00]">Bu kayıt güncel değil. Değerler önceki veri sürümüne ait ve kamuya gösterilmiyor.</p>}
+      {a.dataCoverage && a.dataCoverage.missingReasons.length > 0 && (
+        <ul className="mt-3 grid list-disc gap-1 rounded-lg bg-muted/60 p-3 pl-7 text-xs text-muted-foreground" data-testid="list-nbh-detail-reasons">{a.dataCoverage.missingReasons.map((r) => <li key={r.code}>{r.label}</li>)}</ul>
+      )}
+      <div className="mt-3 border-t pt-1"><CategoryScores categories={a.categories} demographics={query.data.demographics} environmentalRisks={query.data.environmentalRisks} /></div>
+      <dl className="mt-1 grid gap-2 border-t pt-3 text-xs">
+        <DetailRow label="Kullanılan hizmet türü" value={a.dataCoverage ? `${a.dataCoverage.usedServiceTypes} / ${a.dataCoverage.totalServiceTypes}` : '—'} />
+        <DetailRow label="Örnekleme" value={sampling ? `${sampling.basis === 'SETTLEMENT' ? 'Yerleşim alanı' : 'Mahalle alanı (yedek)'} · ${formatCount(sampling.pointCount)} nokta · ${formatDistance(sampling.usedStepM)} aralık` : '—'} />
+        <DetailRow label="Yerleşim alanı" value={km2(settlementKm2)} />
+        <DetailRow label="Mahalle alanı" value={km2(areaKm2)} />
+        <DetailRow label="Sınır kaynağı" value={neighborhood.boundary.available ? [neighborhood.boundary.source, neighborhood.boundary.license].filter(Boolean).join(' · ') : 'Sınır yok'} />
+        <DetailRow label="Bu mahalledeki analizler" value={`${formatCount(locationAnalyses.properties)} ilan · ${formatCount(locationAnalyses.projects)} proje`} />
+        <DetailRow label="Yöntem sürümü" value={a.algorithmVersion ?? '—'} />
+        <DetailRow label="Veri sürümü" value={a.dataVersion ?? '—'} />
+        <DetailRow label="Son hesaplama" value={formatDateTime(a.calculatedAt)} />
+        <DetailRow label="K-Means grubu (deneysel)" value={a.profile ? `${a.profile.label} · silhouette ${formatIndexExact(a.profile.silhouette)}` : 'Yok (yalnız tam endekste)'} />
+      </dl>
+      <p className="mt-2 text-xs text-muted-foreground">K-Means grubu puanı etkilemez; kalite veya güvenlik sınıfı değildir.</p>
+      <SingleRecompute key={id} id={id} />
     </div>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-medium [overflow-wrap:anywhere]">{value}</dd></div>;
+}
+
+function CoverageSection({ data }: { data: NeighborhoodAdminSummary }) {
+  const n = data.neighborhoods;
+  const sum = (current: boolean) => data.locationAnalyses.counts.filter((c) => c.current === current).reduce((total, c) => total + c.count, 0);
+  const cell = (value: number | null) => (value === null ? '—' : formatIndex(value));
+  return (
+    <section className={`${card} p-5`} aria-labelledby="nbh-coverage-title" data-testid="safe-neighborhood-coverage">
+      <div className="flex items-center gap-2"><Building2 className="h-5 w-5 text-emerald-700" aria-hidden="true" /><h2 id="nbh-coverage-title" className="font-semibold">Veri kapsamı</h2></div>
+      <p className="mt-2 text-sm leading-6 text-muted-foreground" data-testid="text-nbh-coverage">
+        {formatCount(n.total)} mahallenin {formatCount(n.fullIndex)} tanesinde bütün hizmet türleri doğrulandı ve genel puan var. {formatCount(n.partialData)} mahallede veri kısmi olduğu için genel puan verilmedi. Bir mahallede birden çok neden bulunabilir.
+      </p>
+      <div className="mt-4 grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+        <div>
+          <h3 className="text-sm font-semibold">İlçelere göre tam ve kısmi veri</h3>
+          <ul className="mt-2 grid gap-3 text-sm" data-testid="list-nbh-districts">
+            {data.districts.map((d) => (
+              <li key={d.districtId}>
+                <div className="flex flex-wrap justify-between gap-x-3"><span className="font-medium">{d.districtName}</span><span className="text-xs text-muted-foreground">{formatCount(d.fullIndex)} tam · {formatCount(d.partialData + d.insufficientData)} kısmi · {formatCount(d.total)} toplam</span></div>
+                <span className="mt-1 flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden="true"><span className="bg-primary" style={{ width: `${(d.fullIndex / Math.max(1, d.total)) * 100}%` }} /><span className="flex-1" style={{ background: NO_SCORE_COLOR }} /></span>
+              </li>
+            ))}
+          </ul>
+          <h3 className="mt-5 text-sm font-semibold">Eksik veriler</h3>
+          <ul className="mt-2 grid gap-2 text-sm" data-testid="list-nbh-reasons">
+            {data.missingReasons.map((r) => <li key={r.code} className="flex justify-between gap-3"><span className="text-muted-foreground">{r.label}</span><span className="shrink-0 font-semibold">{formatCount(r.count)} mahalle</span></li>)}
+            {data.missingSources.map((s) => <li key={s.category} className="flex justify-between gap-3" data-testid={`missing-source-${s.category}`}><span className="text-muted-foreground"><b className="text-foreground">{MISSING_LABEL[s.category] ?? s.category}:</b> {s.reason}</span><span className="shrink-0 font-semibold">Veri yok</span></li>)}
+          </ul>
+        </div>
+        <div>
+          <h3 className="text-sm font-semibold">Kategori puanları (yalnız tam endeksli mahalleler)</h3>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead><tr className="text-xs text-muted-foreground"><th scope="col" className="py-1 pr-2 font-semibold">Kategori</th><th scope="col" className="py-1 pr-2 font-semibold">En düşük</th><th scope="col" className="py-1 pr-2 font-semibold">Ortalama</th><th scope="col" className="py-1 font-semibold">En yüksek</th></tr></thead>
+              <tbody>
+                {CATEGORY_ORDER.map((key) => {
+                  const c = data.categories.find((item) => item.key === key);
+                  return c && <tr key={key} className="border-t"><th scope="row" className="py-1.5 pr-2 font-medium">{c.label}</th><td className="py-1.5 pr-2">{cell(c.fullIndexOnly.min)}</td><td className="py-1.5 pr-2 font-semibold">{cell(c.fullIndexOnly.mean)}</td><td className="py-1.5">{cell(c.fullIndexOnly.max)}</td></tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
+          <h3 className="mt-5 text-sm font-semibold">K-Means grupları (deneysel)</h3>
+          <ul className="mt-2 grid gap-1 text-sm" data-testid="list-nbh-profiles">
+            {data.profiles.map((p) => <li key={`${p.modelVersion}-${p.clusterId}`} className="flex justify-between gap-3"><span className="text-muted-foreground">{p.label ?? `Grup ${p.clusterId}`}</span><span className="shrink-0 font-semibold">{formatCount(p.count)} mahalle</span></li>)}
+          </ul>
+          {data.profiles.length === 0 && <p className="mt-1 text-sm text-muted-foreground">Kayıtlı grup yok. Yeniden hesaplama yeni model eğitmez.</p>}
+          {data.profiles[0] && <p className="mt-1 text-xs text-muted-foreground">{data.profiles[0].modelVersion}{data.profiles[0].modelSilhouette === null ? '' : ` · ortalama silhouette ${formatIndexExact(data.profiles[0].modelSilhouette)}`}. Puanı etkilemez ve kamuya açık sayfalarda gösterilmez.</p>}
+          <h3 className="mt-5 text-sm font-semibold">İlan ve proje analizleri</h3>
+          <p className="mt-1 text-sm text-muted-foreground" data-testid="text-nbh-locations">{formatCount(sum(true))} güncel, {formatCount(sum(false))} güncellenmesi gereken kayıt.</p>
+        </div>
+      </div>
+      <details className="mt-4 border-t pt-3 text-xs text-muted-foreground">
+        <summary className="cursor-pointer font-semibold text-primary">Veri kaynakları ve lisanslar</summary>
+        <ul className="mt-2 grid list-disc gap-1 pl-5">{data.metadata.sources.map((s) => <li key={s.key}>{s.name} · {s.provider} · {s.license ?? 'lisans bilgisi yok'} · {formatDate(s.retrievedAt)}</li>)}</ul>
+      </details>
+    </section>
   );
 }

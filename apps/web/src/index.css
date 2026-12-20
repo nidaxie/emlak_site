@@ -598,3 +598,8 @@
 .yuva-radius-center { display: block; width: 18px; height: 18px; border-radius: 999px; background: hsl(170 32% 29%); border: 3px solid #fff; box-shadow: 0 0 0 2px hsl(170 32% 29% / .4); }
 /* Filter button + view toggle + sort do not fit one row on phones. */
 @media (max-width: 1023px) { .listing-toolbar { flex-wrap: wrap; } }
+.yuva-service-marker-wrap { background: none; border: 0; }
+.yuva-service-marker { position: relative; display: grid; place-items: center; border-radius: 999px; border: 2px solid #fff; color: #fff; font: 800 12px/1 system-ui, sans-serif; box-shadow: 0 1px 5px rgba(0,0,0,.35); cursor: pointer; }
+.yuva-service-marker.is-active { box-shadow: 0 0 0 3px #1f2933; }
+.yuva-service-count { position: absolute; top: -8px; right: -8px; min-width: 16px; padding: 2px 3px; border-radius: 999px; background: #1f2933; font-size: 10px; text-align: center; }
+.leaflet-marker-icon:focus-visible .yuva-service-marker { outline: 3px solid #f0cf9c; outline-offset: 2px; }

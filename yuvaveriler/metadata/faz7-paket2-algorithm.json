@@ -1,0 +1,300 @@
+{
+ "algorithmVersion": "yuva-nbh-access-v1",
+ "dataVersion": "konya-pilot-2026-12-19-361ee74d",
+ "primaryGrid": "settlement-250",
+ "rules": {
+  "MIN_POINTS": 20,
+  "MIN_SETTLEMENT_M2": 10000,
+  "MIN_REPRESENTATION": 0.5,
+  "MIN_CORE_SHARE": 0.5
+ },
+ "services": [
+  {
+   "type": "hospital",
+   "category": "HEALTH_EMERGENCY",
+   "thresholdM": 3000,
+   "basis": "YUVA",
+   "coverage": "ALL"
+  },
+  {
+   "type": "family_health_center",
+   "category": "HEALTH_EMERGENCY",
+   "thresholdM": 500,
+   "basis": "OFFICIAL",
+   "coverage": "ALL"
+  },
+  {
+   "type": "pharmacy",
+   "category": "HEALTH_EMERGENCY",
+   "thresholdM": 750,
+   "basis": "YUVA",
+   "coverage": "ALL"
+  },
+  {
+   "type": "emergency_station",
+   "category": "HEALTH_EMERGENCY",
+   "thresholdM": 3000,
+   "basis": "YUVA",
+   "coverage": "ALL"
+  },
+  {
+   "type": "transit_stop",
+   "category": "TRANSPORT",
+   "thresholdM": 500,
+   "basis": "LITERATURE",
+   "coverage": "ALL"
+  },
+  {
+   "type": "frequent_transit_stop",
+   "category": "TRANSPORT",
+   "thresholdM": 500,
+   "basis": "LITERATURE",
+   "coverage": "ALL"
+  },
+  {
+   "type": "primary_school",
+   "category": "EDUCATION_SOCIAL",
+   "thresholdM": 500,
+   "basis": "OFFICIAL",
+   "coverage": "ALL"
+  },
+  {
+   "type": "middle_school",
+   "category": "EDUCATION_SOCIAL",
+   "thresholdM": 1000,
+   "basis": "OFFICIAL",
+   "coverage": "ALL"
+  },
+  {
+   "type": "high_school",
+   "category": "EDUCATION_SOCIAL",
+   "thresholdM": 2500,
+   "basis": "OFFICIAL",
+   "coverage": "ALL"
+  },
+  {
+   "type": "park",
+   "category": "GREEN_ENVIRONMENT",
+   "thresholdM": 500,
+   "basis": "OFFICIAL",
+   "coverage": "ALL"
+  },
+  {
+   "type": "playground",
+   "category": "GREEN_ENVIRONMENT",
+   "thresholdM": 500,
+   "basis": "OFFICIAL",
+   "coverage": "ALL"
+  },
+  {
+   "type": "grocery",
+   "category": "DAILY_NEEDS",
+   "thresholdM": 1000,
+   "basis": "LITERATURE",
+   "coverage": "CORE_URBAN"
+  },
+  {
+   "type": "street_market",
+   "category": "DAILY_NEEDS",
+   "thresholdM": 1000,
+   "basis": "YUVA",
+   "coverage": "ALL"
+  },
+  {
+   "type": "banking",
+   "category": "DAILY_NEEDS",
+   "thresholdM": 1000,
+   "basis": "YUVA",
+   "coverage": "ALL"
+  }
+ ],
+ "weights": {
+  "HEALTH_EMERGENCY": 0.2,
+  "TRANSPORT": 0.2,
+  "EDUCATION_SOCIAL": 0.2,
+  "GREEN_ENVIRONMENT": 0.2,
+  "DAILY_NEEDS": 0.2
+ },
+ "classes": [
+  {
+   "key": "VERY_LIMITED",
+   "label": "Çok sınırlı erişim",
+   "min": 0
+  },
+  {
+   "key": "LIMITED",
+   "label": "Sınırlı erişim",
+   "min": 20
+  },
+  {
+   "key": "MODERATE",
+   "label": "Orta düzey erişim",
+   "min": 40
+  },
+  {
+   "key": "GOOD",
+   "label": "İyi erişim",
+   "min": 60
+  },
+  {
+   "key": "VERY_GOOD",
+   "label": "Çok iyi erişim",
+   "min": 80
+  }
+ ],
+ "inputs": {
+  "settlementFile": {
+   "path": "yuvaveriler/raw/osm_overpass_konya/landuse-residential.json",
+   "bytes": 1306499,
+   "sha256": "198bd7b224818653b67eef7ba8aa033b120a795dcf2445c4d77cde34c6e2cabd",
+   "snapshot": "2026-12-19T01:37:42Z"
+  },
+  "servicesMd5": "361ee74dbd2809b89c8666f240707ce5",
+  "serviceRows": 10015
+ },
+ "kmeans": {
+  "version": "yuva-nbh-kmeans-v1",
+  "algorithm": "k-means (Lloyd, k-means++, n_init=50)",
+  "seed": 20261219,
+  "k": 2,
+  "featureOrder": [
+   "HEALTH_EMERGENCY",
+   "TRANSPORT",
+   "EDUCATION_SOCIAL",
+   "GREEN_ENVIRONMENT",
+   "DAILY_NEEDS"
+  ],
+  "scaler": {
+   "kind": "robust",
+   "center": [
+    82.11620450000001,
+    97.667343,
+    84.7211805,
+    93.1944445,
+    78.977273
+   ],
+   "scale": [
+    26.534087,
+    24.409704250000004,
+    21.528035000000003,
+    22.85247475,
+    39.490112249999996
+   ]
+  },
+  "input": {
+   "source": "YUVA analyze-neighborhood-access.mjs",
+   "retrieved_at": "2026-12-19T02:09:35.069Z",
+   "synthetic": false,
+   "algorithmVersion": "yuva-nbh-access-v1",
+   "dataVersion": "konya-pilot-2026-12-19-361ee74d",
+   "rows": 96,
+   "csvSha256": "3aec02b7cde4e525e0f956095ffb1ad514c7e0991161bd04a957c59e06688f79"
+  },
+  "metrics": {
+   "k": 2,
+   "silhouette": 0.5806970552383458,
+   "negativeSilhouettes": 1,
+   "daviesBouldin": 0.7119368642317856,
+   "calinskiHarabasz": 149.89347324299888,
+   "inertia": 113.50959796669854,
+   "sizes": [
+    72,
+    24
+   ],
+   "seedAriMean": 1.0,
+   "seedAriMin": 1.0,
+   "singleStartAriMean": 1.0,
+   "subsampleAriMean": 0.9842637781962331,
+   "subsampleAriMin": 0.8332571950662403,
+   "kmedoidsAri": 0.8719620886048433,
+   "nullSilhouetteMedian": 0.40229378606364147,
+   "nullSilhouetteP95": 0.4660757779980864,
+   "features": "category_scores",
+   "scaler": "robust",
+   "eligible": true
+  },
+  "pca": {
+   "explained": [
+    0.7916093779501429,
+    0.09058091115957442,
+    0.04897860172383577,
+    0.0372661952231609,
+    0.031564913943286005
+   ],
+   "components": [
+    [
+     0.5727628012449484,
+     0.30809654475670145,
+     0.49228864224764296,
+     0.44805327703212666,
+     0.36595005980839296
+    ],
+    [
+     -0.3261632373879743,
+     -0.3735941173771001,
+     -0.10365519997530602,
+     0.8578622768906825,
+     -0.08586554282035574
+    ]
+   ]
+  },
+  "note": "Küme kimliği sıralı bir güvenlik veya kalite sınıfı değildir.",
+  "clusters": [
+   {
+    "id": 0,
+    "size": 72,
+    "scaledCenter": [
+     0.09038077972014688,
+     -0.1454626897460715,
+     0.14707269562172703,
+     -0.005354322851960757,
+     0.12890765987461425
+    ],
+    "centerScores": [
+     84.51437597222223,
+     94.1166417638889,
+     87.88736663888889,
+     93.07208497222223,
+     84.06785095833334
+    ],
+    "medianScores": [
+     86.28472199999999,
+     100.0,
+     88.348416,
+     96.6483515,
+     88.630491
+    ]
+   },
+   {
+    "id": 1,
+    "size": 24,
+    "scaledCenter": [
+     -1.7080881989646002,
+     -1.1198599579509447,
+     -1.4250020283628608,
+     -1.4251884579809022,
+     -1.047728455958829
+    ],
+    "centerScores": [
+     36.793643625,
+     70.331892625,
+     54.04368695833334,
+     60.62536125,
+     37.60235866666667
+    ],
+    "medianScores": [
+     38.453624000000005,
+     71.34909,
+     53.949417499999996,
+     63.994288,
+     35.9171165
+    ]
+   }
+  ]
+ },
+ "outputsSha256": {
+  "feature-matrix.csv": "b1aea023f1039aa5b0c25f194ccc329885a16394b6bb4978fb4b9711e90b6f2e",
+  "neighborhood-scores.csv": "8ecedd29850853b9fcec2d1a01381d91fa262c8218ef2cd59984359b2f64fce2",
+  "kmeans-input.csv": "3aec02b7cde4e525e0f956095ffb1ad514c7e0991161bd04a957c59e06688f79"
+ }
+}

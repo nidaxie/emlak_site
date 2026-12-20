@@ -91,7 +91,8 @@ export type AuditAction =
   | 'DEVELOPER_PROFILE_DEACTIVATED'
   | 'PROJECT_MODERATION_BLOCKED'
   | 'PROJECT_MODERATION_ALLOWED'
-  | 'PROJECT_DELETED_BY_ADMIN';
+  | 'PROJECT_DELETED_BY_ADMIN'
+  | 'NEIGHBORHOOD_ANALYSIS_RECOMPUTED';
 
 export type PropertySort = 'newest' | 'oldest' | 'price_asc' | 'price_desc';
 
@@ -2187,4 +2188,532 @@ export interface EarthquakeRecomputeResult {
   byStatus: Record<string, number>;
   failures: Array<{ kind: string; id: string; error: string }>;
   elapsedMs: number;
+}
+
+// ---------------------------------------------------------------------------
+// FAZ 7 / Paket 3: Guvenli Muhit (neighborhood-intelligence)
+// Endeks, hizmetlere kus ucusu erisimi olcer. Suc, bina veya yasam guvenligi
+// olcumu degildir ve deprem skorunu icermez. null puan 0 DEGILDIR.
+// ---------------------------------------------------------------------------
+export type NeighborhoodAnalysisStatus =
+  | 'COMPLETED'
+  | 'PARTIAL_DATA'
+  | 'INSUFFICIENT_DATA'
+  | 'DATA_UNAVAILABLE'
+  | 'STALE'
+  | 'COMPUTING'
+  | 'FAILED'
+  | 'NEIGHBORHOOD_MISMATCH'
+  | 'BOUNDARY_AMBIGUOUS'
+  | 'NO_GEOMETRY'
+  | 'LOCATION_NOT_CONFIRMED'
+  | 'OUTSIDE_PILOT_AREA';
+export type NeighborhoodMatchStatus =
+  | 'MATCH'
+  | 'GEOMETRIC_ONLY'
+  | 'MISMATCH'
+  | 'BOUNDARY_AMBIGUOUS'
+  | 'NO_GEOMETRY'
+  | 'OUTSIDE_PILOT_AREA'
+  | 'LOCATION_NOT_CONFIRMED';
+export type NeighborhoodAccessClass = 'VERY_LIMITED' | 'LIMITED' | 'MODERATE' | 'GOOD' | 'VERY_GOOD';
+export type NeighborhoodCategoryKey =
+  | 'HEALTH_EMERGENCY'
+  | 'TRANSPORT'
+  | 'EDUCATION_SOCIAL'
+  | 'GREEN_ENVIRONMENT'
+  | 'DAILY_NEEDS';
+/** Endekste puanlanan 14 tur (?scoringType=). */
+export type NeighborhoodScoringType =
+  | 'hospital'
+  | 'family_health_center'
+  | 'pharmacy'
+  | 'emergency_station'
+  | 'transit_stop'
+  | 'frequent_transit_stop'
+  | 'primary_school'
+  | 'middle_school'
+  | 'high_school'
+  | 'park'
+  | 'playground'
+  | 'grocery'
+  | 'street_market'
+  | 'banking';
+export type NeighborhoodMissingReasonCode =
+  | 'SERVICE_COVERAGE_NOT_VERIFIED'
+  | 'SETTLEMENT_DATA_INSUFFICIENT'
+  | 'SERVICE_DATA_UNAVAILABLE';
+export type NeighborhoodRadius = 500 | 1000 | 2000;
+
+export interface NeighborhoodMissingReason {
+  code: NeighborhoodMissingReasonCode;
+  label: string;
+}
+export interface NeighborhoodServiceScore {
+  type: NeighborhoodScoringType;
+  label: string;
+  /** 0-100; null = veri dogrulanmadi (missingReason dolu). */
+  score: number | null;
+  thresholdM: number;
+  thresholdBasis: 'OFFICIAL' | 'LITERATURE' | 'YUVA';
+  countInside: number | null;
+  medianDistanceM: number | null;
+  meanDistanceM: number | null;
+  farPct: number | null;
+  servedByNeighborPct: number | null;
+  missingReason: NeighborhoodMissingReasonCode | null;
+}
+export interface NeighborhoodCategoryScore {
+  key: NeighborhoodCategoryKey;
+  label: string;
+  weight: number;
+  score: number | null;
+  /** Endeksle ayni sinif araliklari. */
+  classification: { code: NeighborhoodAccessClass; label: string } | null;
+  status: 'AVAILABLE' | 'MISSING_DATA';
+  diversity: { present: number; total: number };
+  services: NeighborhoodServiceScore[];
+}
+/** Deneysel K-Means grubu; puani etkilemez, kalite/guvenlik sinifi degildir. */
+export interface NeighborhoodProfile {
+  experimental: true;
+  affectsScore: false;
+  modelVersion: string;
+  clusterId: number;
+  label: string;
+  silhouette: number;
+  note: string;
+}
+/** Mahallenin kayitli endeksi. Ayni mahalledeki tum ilanlarda aynidir. */
+export interface NeighborhoodIndexAnalysis {
+  status: NeighborhoodAnalysisStatus;
+  statusLabel: string;
+  fresh: boolean;
+  score: number | null;
+  classification: { code: NeighborhoodAccessClass; label: string } | null;
+  /** Yalniz kismi veride: eksik tur 0 ve 100 alsaydi endeksin araligi. Puan degildir. */
+  bounds: { min: number; max: number } | null;
+  categories: NeighborhoodCategoryScore[];
+  dataCoverage: {
+    percent: number | null;
+    usedServiceTypes: number;
+    totalServiceTypes: number;
+    missingServiceTypes: string[];
+    missingReasons: NeighborhoodMissingReason[];
+    comparable: boolean;
+    samplingBasis: 'SETTLEMENT' | 'AREA_FALLBACK';
+    gridM: number;
+    samplePoints: number;
+    settlementRepresentation: number | null;
+    coreUrban: boolean;
+  } | null;
+  profile: NeighborhoodProfile | null;
+  algorithmVersion: string | null;
+  dataVersion: string | null;
+  calculatedAt: string | null;
+}
+export interface NeighborhoodUnavailableCategory {
+  status: 'DATA_UNAVAILABLE';
+  reason: string;
+}
+export interface NeighborhoodSourceInfo {
+  key: string;
+  name: string;
+  provider: string;
+  license: string | null;
+  url: string | null;
+  retrievedAt: string | null;
+}
+export interface NeighborhoodMetadata {
+  algorithmVersion: string;
+  locationAlgorithmVersion: string;
+  dataVersion: string;
+  sources: NeighborhoodSourceInfo[];
+  /** Harita ve panelde gosterilmesi zorunlu atiflar. */
+  attributions: string[];
+}
+
+/** GET /neighborhood-intelligence/neighborhoods/:id */
+export interface NeighborhoodPublicResponse {
+  status: NeighborhoodAnalysisStatus;
+  statusLabel: string;
+  neighborhood: NeighborhoodIdentity;
+  neighborhoodAnalysis: NeighborhoodIndexAnalysis;
+  demographics: NeighborhoodUnavailableCategory;
+  environmentalRisks: NeighborhoodUnavailableCategory;
+  disclaimer: string;
+  metadata: NeighborhoodMetadata;
+}
+export interface NeighborhoodIdentity {
+  id: string;
+  name: string;
+  district: { id: string; name: string };
+  city: { id: string; name: string };
+  pilotRegion: boolean;
+  boundary: {
+    available: boolean;
+    source: string | null;
+    license: string | null;
+    lastVerifiedAt: string | null;
+    qualityFlags: string[];
+  };
+}
+
+/** Ilan/proje koordinatina en yakin puanlanan hizmet. */
+export interface NeighborhoodNearestService {
+  serviceType: string;
+  label: string;
+  category: string;
+  thresholdM: number;
+  thresholdBasis: 'OFFICIAL' | 'LITERATURE' | 'YUVA' | null;
+  /** null: bu turun kapsami dogrulanmadi, "uzak" denemez. */
+  withinThreshold: boolean | null;
+  coverageVerified: boolean;
+  nearest: {
+    id: string;
+    name: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    distanceM: number | null;
+    inOtherNeighborhood: boolean | null;
+    sourceKey: string | null;
+    sourceName: string | null;
+    lastVerifiedAt: string | null;
+  } | null;
+  /** Anahtarlar: "500" | "1000" | "2000". */
+  countsByRadius: Record<string, number>;
+  outsideNeighborhoodByRadius: Record<string, number | null>;
+}
+export interface NeighborhoodLocationAccess {
+  status: 'COMPLETED' | 'PARTIAL_DATA';
+  distanceMethod: 'STRAIGHT_LINE_GEODESIC';
+  thresholdsMet: { met: number; evaluated: number };
+  categories: Array<{
+    key: NeighborhoodCategoryKey;
+    label: string;
+    scoredTypesWithin1Km: number;
+    scoredTypesTotal: number;
+  }>;
+  nearestServices: NeighborhoodNearestService[];
+  /** Puana girmeyen turlerin en yakinlari (firin, kafe, kutuphane...). */
+  otherServices: Array<{
+    id: string;
+    name: string | null;
+    category: string;
+    serviceType: string;
+    label: string;
+    latitude: number;
+    longitude: number;
+    distanceM: number;
+    sourceKey: string;
+  }>;
+  radiusSummaries: Array<{
+    radiusM: number;
+    total: number;
+    byCategory: Partial<Record<NeighborhoodCategoryKey, number>>;
+    /** Kategori basina farkli hizmet turu sayisi. */
+    serviceTypes: Partial<Record<NeighborhoodCategoryKey, number>>;
+    outsideNeighborhood: number | null;
+  }>;
+}
+
+/** GET /neighborhood-intelligence/properties/:propertyId ve /projects/:projectId */
+export interface LocationNeighborhoodResponse {
+  subject: { kind: 'property' | 'project'; id: string };
+  status: NeighborhoodAnalysisStatus;
+  statusLabel: string;
+  scope: { pilotRegion: boolean | null; supported: boolean };
+  neighborhood: {
+    /** Koordinatin geometrik olarak dustugu mahalle. */
+    id: string | null;
+    name: string | null;
+    district: string | null;
+    boundaryDistanceM: number | null;
+    /** Adreste secilen mahalle. */
+    address: { id: string; name: string; districtName: string; distanceM: number | null } | null;
+    matchStatus: NeighborhoodMatchStatus | null;
+    toleranceM: number;
+  };
+  neighborhoodAnalysis: NeighborhoodIndexAnalysis;
+  locationAccessibility: NeighborhoodLocationAccess | null;
+  demographics: NeighborhoodUnavailableCategory;
+  environmentalRisks: NeighborhoodUnavailableCategory;
+  disclaimer: string;
+  metadata: NeighborhoodMetadata & {
+    calculatedAt: string | null;
+    fresh: boolean;
+    staleSince: string | null;
+    /** Yalniz kayit sahibi ve ADMIN. */
+    attempts?: number;
+    error?: string | null;
+  };
+}
+
+/** GET .../properties/:id/status ve .../projects/:id/status (hesaplama baslatmaz) */
+export interface LocationNeighborhoodStatusResponse {
+  subject: { kind: 'property' | 'project'; id: string };
+  status: NeighborhoodAnalysisStatus;
+  statusLabel: string;
+  fresh: boolean;
+  calculatedAt: string | null;
+  staleSince: string | null;
+  algorithmVersion: string | null;
+  dataVersion: string | null;
+  currentAlgorithmVersion: string;
+  currentDataVersion: string;
+  attempts?: number;
+  error?: string | null;
+}
+
+/** GET .../properties/:id/services ve .../projects/:id/services */
+export interface NearbyServicesQuery {
+  radiusM?: NeighborhoodRadius;
+  category?: NeighborhoodCategoryKey;
+  serviceType?: string;
+  scoringType?: NeighborhoodScoringType;
+  sort?: 'distance' | 'name';
+  limit?: number;
+}
+export interface NearbyServiceItem {
+  id: string;
+  name: string | null;
+  category: string;
+  serviceType: string;
+  /** serviceType'in Turkce adi. */
+  label: string;
+  scoringTypes: string[];
+  latitude: number;
+  longitude: number;
+  distanceM: number;
+  sourceKey: string;
+  lastVerifiedAt: string | null;
+}
+export interface NearbyServicesResponse {
+  subject: { kind: 'property' | 'project'; id: string };
+  scope: {
+    radiusM: number;
+    category: string | null;
+    serviceType: string | null;
+    scoringType: string | null;
+    sort: 'distance' | 'name';
+    limit: number;
+  };
+  status: NeighborhoodAnalysisStatus;
+  statusLabel: string;
+  matchStatus?: NeighborhoodMatchStatus;
+  distanceMethod: 'STRAIGHT_LINE_GEODESIC';
+  center: { latitude: number; longitude: number } | null;
+  /** Filtreye uyan tum kayitlar; items limit ile kisitlidir. */
+  total: number;
+  returned: number;
+  truncated: boolean;
+  counts: {
+    byCategory: Partial<Record<NeighborhoodCategoryKey, number>>;
+    byServiceType: Record<string, number>;
+    /** Bir tesis birden cok tura girebilir (sik seferli durak gibi). */
+    byScoringType: Record<string, number>;
+  };
+  items: NearbyServiceItem[];
+  metadata: NeighborhoodMetadata;
+}
+
+export interface NeighborhoodCoverageCounts {
+  total: number;
+  withBoundary: number;
+  fullIndex: number;
+  partialData: number;
+  insufficientData: number;
+  stale: number;
+  notAnalysed: number;
+}
+export interface NeighborhoodDistribution {
+  count: number;
+  min: number | null;
+  mean: number | null;
+  median: number | null;
+  max: number | null;
+}
+/** GET /neighborhood-intelligence/admin/summary */
+export interface NeighborhoodAdminSummary {
+  neighborhoods: NeighborhoodCoverageCounts;
+  districts: Array<NeighborhoodCoverageCounts & { districtId: string; districtName: string }>;
+  index: NeighborhoodDistribution;
+  classes: Array<{ code: NeighborhoodAccessClass; label: string; min: number; count: number }>;
+  categories: Array<{
+    key: NeighborhoodCategoryKey;
+    label: string;
+    allNeighborhoods: NeighborhoodDistribution;
+    fullIndexOnly: NeighborhoodDistribution;
+  }>;
+  missingReasons: Array<NeighborhoodMissingReason & { count: number }>;
+  profiles: Array<{ experimental: true; modelVersion: string; clusterId: number; label: string | null; modelSilhouette: number | null; count: number }>;
+  missingSources: Array<{ category: string; status: 'DATA_UNAVAILABLE'; reason: string }>;
+  firstCalculatedAt: string | null;
+  lastCalculatedAt: string | null;
+  dataComponents: Array<{ component: string; checksum: string; itemCount: number; changedAt: string }>;
+  locationAnalyses: {
+    counts: Array<{ status: string; current: boolean; count: number }>;
+    matches: Array<{ kind: string; matchStatus: string | null; count: number }>;
+  };
+  metadata: NeighborhoodMetadata;
+}
+/** GET /neighborhood-intelligence/admin/neighborhoods */
+export interface NeighborhoodAdminListQuery {
+  districtId?: string;
+  q?: string;
+  status?: 'COMPLETED' | 'PARTIAL_DATA' | 'INSUFFICIENT_DATA' | 'STALE' | 'DATA_UNAVAILABLE';
+  accessClass?: NeighborhoodAccessClass;
+  missingReason?: 'SERVICE_COVERAGE_NOT_VERIFIED' | 'SETTLEMENT_DATA_INSUFFICIENT';
+  minScore?: number;
+  maxScore?: number;
+  clusterId?: number;
+  sort?: 'name' | 'district' | 'score' | 'coverage' | 'calculatedAt';
+  order?: 'asc' | 'desc';
+  page?: number;
+  limit?: number;
+}
+export interface NeighborhoodAdminListItem {
+  id: string;
+  name: string;
+  districtId: string;
+  districtName: string;
+  status: NeighborhoodAnalysisStatus;
+  statusLabel: string;
+  fresh: boolean;
+  score: number | null;
+  classification: { code: NeighborhoodAccessClass; label: string } | null;
+  categoryScores: Record<NeighborhoodCategoryKey, number | null> | null;
+  dataCoverage: number | null;
+  missingReasons: NeighborhoodMissingReason[];
+  profile: { clusterId: number; label: string } | null;
+  algorithmVersion: string | null;
+  dataVersion: string | null;
+  calculatedAt: string | null;
+}
+export interface NeighborhoodAdminList {
+  items: NeighborhoodAdminListItem[];
+  page: number;
+  limit: number;
+  total: number;
+  /** Filtreye uyan butun mahalleler (sayfadan bagimsiz; harita icin). */
+  matchingIds: string[];
+  algorithmVersion: string;
+  dataVersion: string;
+}
+/** GET /neighborhood-intelligence/admin/neighborhoods/:id (bayat kaydin degerleri de doner) */
+export interface NeighborhoodAdminDetail {
+  neighborhood: NeighborhoodIdentity;
+  /** GeoJSON MultiPolygon, EPSG:4326 */
+  geometry: { type: string; coordinates: unknown } | null;
+  neighborhoodAnalysis: NeighborhoodIndexAnalysis;
+  areaKm2: number | null;
+  settlementKm2: number | null;
+  sampling: {
+    basis: 'SETTLEMENT' | 'AREA_FALLBACK';
+    gridM: number;
+    usedStepM: number;
+    pointCount: number;
+    coreUrban: boolean;
+    settlementRepresentation: number | null;
+    settlementAreaM2: number | null;
+    settlementSource: string | null;
+    settlementLicense: string | null;
+    settlementSnapshot: string | null;
+    createdAt: string;
+  } | null;
+  locationAnalyses: { properties: number; projects: number };
+  demographics: NeighborhoodUnavailableCategory;
+  environmentalRisks: NeighborhoodUnavailableCategory;
+  metadata: NeighborhoodMetadata;
+}
+/** GET /neighborhood-intelligence/boundaries (ADMIN) */
+export interface NeighborhoodBoundariesResponse {
+  type: 'FeatureCollection';
+  features: Array<{
+    type: 'Feature';
+    geometry: { type: string; coordinates: unknown };
+    properties: {
+      id: string;
+      neighborhoodName: string;
+      districtName: string;
+      districtId: string;
+      cityId: string;
+      source: string | null;
+      license: string | null;
+      lastVerifiedAt: string | null;
+      overallScore: number | null;
+      status: NeighborhoodAnalysisStatus;
+      accessClass: NeighborhoodAccessClass | null;
+    };
+  }>;
+  neighborhoods: Array<{
+    id: string;
+    name: string;
+    sourceId: number | null;
+    cityId: string;
+    districtId: string;
+    districtName: string;
+    hasBoundary: boolean;
+    analysis: {
+      overallScore: number | null;
+      dataCoverage: number | null;
+      methodologyVersion: string;
+      calculatedAt: string;
+      status: NeighborhoodAnalysisStatus;
+      statusLabel: string;
+      classification: { code: NeighborhoodAccessClass; label: string } | null;
+      profile: { clusterId: number; label: string } | null;
+    } | null;
+  }>;
+  coverage: {
+    city: string;
+    totalNeighborhoods: number;
+    boundaryCount: number;
+    missingBoundaryCount: number;
+    analysedCount: number;
+    districts: Array<{ districtId: string; districtName: string; total: number; withBoundary: number; analysed: number }>;
+  };
+}
+/** POST /neighborhood-intelligence/admin/recompute */
+export interface NeighborhoodRecomputeRequest {
+  scope?: 'NEIGHBORHOODS' | 'LOCATIONS' | 'ALL';
+  neighborhoodIds?: string[];
+  kind?: 'property' | 'project';
+  subjectIds?: string[];
+  force?: boolean;
+  dryRun?: boolean;
+}
+export interface NeighborhoodRecomputeJob {
+  id: string;
+  status: 'RUNNING' | 'COMPLETED' | 'COMPLETED_WITH_ERRORS' | 'CANCELLED';
+  scope: 'NEIGHBORHOODS' | 'LOCATIONS' | 'ALL';
+  force: boolean;
+  startedAt: string;
+  finishedAt: string | null;
+  neighborhoods: { total: number; succeeded: number; failed: number };
+  locations: { total: number; succeeded: number; failed: number };
+  failures: Array<{ kind: string; ids: string[]; error: string }>;
+}
+export interface NeighborhoodRecomputeResponse {
+  mode: 'DRY_RUN' | 'STARTED';
+  plan: {
+    scope: 'NEIGHBORHOODS' | 'LOCATIONS' | 'ALL';
+    force: boolean;
+    neighborhoods: { count: number; targets: Array<{ id: string; name: string; districtName: string; reason: string }> };
+    locations: {
+      count: number;
+      targets: Array<{ kind: 'property' | 'project'; id: string; name: string; reason: string }>;
+      skipped: {
+        examined: number;
+        skippedNotPublic: number;
+        skippedLocationNotConfirmed: number;
+        alreadyFresh: number;
+      } | null;
+    };
+  };
+  job: NeighborhoodRecomputeJob | null;
+}
+/** GET /neighborhood-intelligence/admin/recompute (son is; API yeniden baslarsa null) */
+export interface NeighborhoodRecomputeStatusResponse {
+  job: NeighborhoodRecomputeJob | null;
 }

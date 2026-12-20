@@ -1,0 +1,16 @@
+SET max_parallel_workers_per_gather=0;
+CREATE TEMP TABLE pn AS SELECT id, category, split_part("externalId",'/',1) t, location geog,
+  CASE WHEN name ~ '^[a-z_]+ \([anwr][0-9]+\)$' THEN NULL ELSE poi_normalize_name(name) END nn
+FROM neighborhood_pois p
+WHERE NOT ("externalId" LIKE 'area/%' AND split_part("externalId",'/',2)::bigint % 2 = 0
+  AND EXISTS (SELECT 1 FROM neighborhood_pois w WHERE w."externalId" = 'way/'||(split_part(p."externalId",'/',2)::bigint/2)));
+CREATE TEMP TABLE fq AS SELECT category, nn, count(*) n FROM pn WHERE nn IS NOT NULL GROUP BY 1,2;
+ALTER TABLE pn ADD COLUMN uniq boolean; UPDATE pn SET uniq = fq.n < 10 FROM fq WHERE fq.category=pn.category AND fq.nn=pn.nn;
+CREATE INDEX ON pn USING gist (geog); ANALYZE pn;
+SELECT count(*) records, count(nn) named, count(*) FILTER (WHERE uniq) uniq FROM pn;
+CREATE TEMP TABLE pairs AS
+SELECT a.nn=b.nn same_name, (a.t='node') <> (b.t='node') node_vs_area, ST_Distance(a.geog,b.geog) d, a.uniq AND b.uniq uniq
+FROM pn a JOIN pn b ON a.id<b.id AND a.category=b.category AND ST_DWithin(a.geog,b.geog,500) WHERE a.nn IS NOT NULL AND b.nn IS NOT NULL;
+SELECT CASE WHEN d<10 THEN 'a 0-10' WHEN d<25 THEN 'b 10-25' WHEN d<50 THEN 'c 25-50' WHEN d<100 THEN 'd 50-100' WHEN d<200 THEN 'e 100-200' ELSE 'f 200-500' END bin,
+ node_vs_area, uniq, count(*) pairs, count(*) FILTER (WHERE same_name) same, round(100.0*count(*) FILTER (WHERE same_name)/count(*),2) pct
+FROM pairs GROUP BY 1,2,3 ORDER BY 2,3,1;

@@ -456,3 +456,101 @@ Ayrıntılı yöntem: `YUVA-FAZ6-PAKET2-DEPREM-ANALIZ-MOTORU-RAPORU.md`. Tipler:
 **Lisans:** AFAD TDTH ve MTA Diri Fay Haritası verilerinin yayın/dağıtım izni netleşmemiştir. Bu uçlar ve türetilmiş çıktılar yalnız yerel geliştirme kapsamındadır; production'a açılmamalıdır.
 
 **Yayın koruması (FAZ 6 P3):** `NODE_ENV=production` iken `EARTHQUAKE_DATA_PUBLICATION_APPROVED=true` tanımlı değilse tüm `/hazards` deprem uçları `451 { code: 'EARTHQUAKE_DATA_NOT_LICENSED' }` döner; arayüz bunu "Deprem verilerinin yayın izni bulunmuyor" durumu olarak gösterir. Geliştirme ve yerel Docker (NODE_ENV=development) etkilenmez. Bayrak yalnız AFAD/MTA izinleri yazılı olarak alındıktan sonra açılmalıdır.
+
+## FAZ 7 Paket 3: Güvenli Muhit (Neighborhood Intelligence)
+
+Yöntem: `YUVA-FAZ7-PAKET2-…-RAPORU.md`; entegrasyon: `YUVA-FAZ7-PAKET3-GUVENLI-MUHIT-BACKEND-ENTEGRASYON-RAPORU.md`. Tipler: `docs/frontend-types.ts` (FAZ 7 / Paket 3 bölümü; gerçek geliştirme yanıtlarıyla derlenerek doğrulandı).
+
+**Endeks, hizmetlere kuş uçuşu erişimi ölçer. Suç, bina veya yaşam güvenliği ölçümü değildir; deprem skorunu içermez.** `null` puan 0 demek değildir: veri doğrulanmamıştır.
+
+### Kamuya açık uçlar
+
+`Opsiyonel`: kayıt kamuya açıksa herkes görür. Değilse yalnız sahibi ve ADMIN görür, diğerlerine `404` döner.
+
+| Method | Path | Auth | Request | Response | Purpose |
+| ------ | ---- | ---- | ------- | -------- | ------- |
+| GET | `/neighborhood-intelligence/properties/:propertyId` | Opsiyonel | — | `LocationNeighborhoodResponse` | Mahalle endeksi + ilan koordinatının kendi erişimi. Kayıt yoksa veya bayatsa okurken hesaplar |
+| GET | `/neighborhood-intelligence/properties/:propertyId/status` | Opsiyonel | — | `LocationNeighborhoodStatusResponse` | Durum ve sürüm; hesaplama başlatmaz |
+| GET | `/neighborhood-intelligence/properties/:propertyId/services` | Opsiyonel | `?radiusM=500\|1000\|2000` (1000) `&category&serviceType&scoringType&sort=distance\|name&limit≤500` (200) | `NearbyServicesResponse` | Harita noktaları, sayaçlar, filtre. Kayıtlı sonucu değiştirmez |
+| GET | `/neighborhood-intelligence/projects/:projectId` (+ `/status`, `/services`) | Opsiyonel | aynı | aynı | Konut projesi için aynı sözleşme |
+| GET | `/neighborhood-intelligence/neighborhoods/:id` | Yok | — | `NeighborhoodPublicResponse` | Pilot mahallenin kayıtlı endeksi; pilot dışı `404`. Poligon içermez |
+
+- `serviceType` genel türdür (`school`, `grocery`, `bus_stop`…; `counts.byServiceType` anahtarları). `scoringType` endekste puanlanan 14 türdür (`primary_school`, `grocery`…; `counts.byScoringType` anahtarları). Yakın hizmet kartındaki sayı ile harita aynı sayıyı göstersin diye karttan haritaya geçerken `scoringType` kullanın: `serviceType=grocery` kasap ve manavı da sayar, `scoringType=grocery` yalnız market ve bakkalı.
+- `total` filtreye uyan tüm kayıtlardır; `items` `limit` ile kısıtlıdır (`truncated`).
+- Geçersiz veya bilinmeyen parametre `400`.
+
+Tam sonuç örneği (kısaltılmış, gerçek geliştirme verisi):
+
+```json
+{
+  "subject": { "kind": "property", "id": "db770dad-…" },
+  "status": "COMPLETED", "statusLabel": "Tamamlandı",
+  "scope": { "pilotRegion": true, "supported": true },
+  "neighborhood": { "id": "ecdd5599-…", "name": "Yazır", "district": "Selçuklu", "boundaryDistanceM": 412.8,
+    "address": { "id": "ecdd5599-…", "name": "Yazır", "districtName": "Selçuklu", "distanceM": 0 },
+    "matchStatus": "MATCH", "toleranceM": 25 },
+  "neighborhoodAnalysis": { "status": "COMPLETED", "fresh": true, "score": 77.86,
+    "classification": { "code": "GOOD", "label": "İyi erişim" }, "bounds": null,
+    "categories": [ { "key": "HEALTH_EMERGENCY", "label": "Sağlık ve acil durum", "weight": 0.2, "score": 81.72, "status": "AVAILABLE",
+      "diversity": { "present": 3, "total": 4 },
+      "services": [ { "type": "family_health_center", "label": "Aile sağlığı merkezi", "score": 31.09, "thresholdM": 500, "thresholdBasis": "OFFICIAL",
+        "countInside": 3, "medianDistanceM": 695.6, "meanDistanceM": 743.8, "farPct": 25.21, "servedByNeighborPct": 5.41, "missingReason": null } ] } ],
+    "dataCoverage": { "percent": 100, "usedServiceTypes": 14, "totalServiceTypes": 14, "missingServiceTypes": [], "missingReasons": [], "comparable": true },
+    "profile": { "experimental": true, "affectsScore": false, "clusterId": 0, "label": "Kent içi: dengeli yüksek erişim" } },
+  "locationAccessibility": { "status": "COMPLETED", "distanceMethod": "STRAIGHT_LINE_GEODESIC", "thresholdsMet": { "met": 13, "evaluated": 14 },
+    "nearestServices": [ { "serviceType": "banking", "label": "Banka ve ATM", "thresholdM": 1000, "withinThreshold": true, "coverageVerified": true,
+      "nearest": { "id": "52bf01fa-…", "name": "Türkiye İş Bankası Bankamatik", "latitude": 37.9599891, "longitude": 32.5085457, "distanceM": 779.8,
+        "inOtherNeighborhood": false, "sourceKey": "KONYA_KBB_HIZMET_KAYITLARI", "lastVerifiedAt": "2024-07-26T07:50:09.000Z" },
+      "countsByRadius": { "500": 0, "1000": 1, "2000": 8 }, "outsideNeighborhoodByRadius": { "500": 0, "1000": 0, "2000": 0 } } ],
+    "radiusSummaries": [ { "radiusM": 500, "total": 34, "byCategory": { "TRANSPORT": 11, "GREEN_ENVIRONMENT": 17 }, "outsideNeighborhood": 3 } ] },
+  "demographics": { "status": "DATA_UNAVAILABLE", "reason": "…" },
+  "environmentalRisks": { "status": "DATA_UNAVAILABLE", "reason": "…" },
+  "metadata": { "algorithmVersion": "yuva-nbh-access-v1", "locationAlgorithmVersion": "yuva-loc-access-v1", "dataVersion": "nbv-49adeab9a3ab2514",
+    "attributions": ["© OpenStreetMap katkıcıları (ODbL 1.0)", "…"], "fresh": true }
+}
+```
+
+Kısmi sonuç (Bosna Hersek): `status: "PARTIAL_DATA"`, `neighborhoodAnalysis.score: null`, `DAILY_NEEDS.score: null` ve `status: "MISSING_DATA"`, `dataCoverage.missingReasons: [SERVICE_COVERAGE_NOT_VERIFIED, SETTLEMENT_DATA_INSUFFICIENT]`. Diğer dört kategori ve `locationAccessibility` doludur.
+
+Pilot dışı (Antalya): `200`, `status: "OUTSIDE_PILOT_AREA"`, `scope: { "pilotRegion": false, "supported": false }`, `neighborhood.id: null`, `locationAccessibility: null`.
+
+**Durumlar (`status`):**
+
+| Kod | Anlam | Endeks | Yakın hizmetler |
+|---|---|---|---|
+| `COMPLETED` | Tam sonuç | var | var |
+| `PARTIAL_DATA` | Mahallenin verisi eksik; endeks üretilmedi | `null` | var |
+| `INSUFFICIENT_DATA`, `DATA_UNAVAILABLE` | Mahalle puanlanamadı veya kaydı yok | `null` | var |
+| `STALE` | Veri veya algoritma değişti, mahalle endeksi yenilenmeyi bekliyor | `null` | var (güncel) |
+| `NEIGHBORHOOD_MISMATCH` | Adresteki mahalle ile koordinatın mahallesi farklı (sınırdan > 25 m) | `null` | var |
+| `BOUNDARY_AMBIGUOUS` | Farklı, ama konum adresteki mahalleye ≤ 25 m | `null` | var |
+| `NO_GEOMETRY` | Adres pilot bölgede, koordinat hiçbir poligonda değil | `null` | yok |
+| `OUTSIDE_PILOT_AREA` | Karatay, Meram, Selçuklu dışında | `null` | yok |
+| `LOCATION_NOT_CONFIRMED` | Konum onaylanmamış | `null` | yok |
+| `COMPUTING`, `FAILED` | Hesaplanıyor / başarısız (sonraki okuma yeniden dener) | `null` | yok |
+
+### Yönetim uçları (Bearer, ADMIN)
+
+| Method | Path | Request | Response | Purpose |
+| ------ | ---- | ------- | -------- | ------- |
+| GET | `/neighborhood-intelligence/admin/summary` | — | `NeighborhoodAdminSummary` | Kapsam, ilçe kırılımı, endeks ve kategori dağılımı, sınıflar, eksik nedenleri, profiller, veri bileşenleri, ilan/proje analiz sayıları |
+| GET | `/neighborhood-intelligence/admin/neighborhoods` | `?districtId&q&status&accessClass&minScore&maxScore&clusterId&sort=name\|district\|score\|coverage\|calculatedAt&order&page&limit≤100` | `NeighborhoodAdminList` | Mahalle listesi |
+| GET | `/neighborhood-intelligence/admin/neighborhoods/:id` | — | `NeighborhoodAdminDetail` | Poligon, örnekleme girdisi, tüm puanlar. Bayat kaydın eski değerleri de döner (`fresh: false`) |
+| GET | `/neighborhood-intelligence/boundaries` | — | `NeighborhoodBoundariesResponse` | 204 poligon + `status`, `overallScore`, `accessClass` (yanıt ~1,5 MB) |
+| GET | `/neighborhood-intelligence/admin/recompute` | — | `{ job }` | Son işin ilerlemesi; süreç belleğindedir, API yeniden başlarsa `null` |
+| POST | `/neighborhood-intelligence/admin/recompute` | `{ scope?: NEIGHBORHOODS\|LOCATIONS\|ALL, neighborhoodIds?, kind?, subjectIds?, force?, dryRun? }` | `NeighborhoodRecomputeResponse`, 200 | `dryRun: true` yalnız etkilenecekleri listeler. Aksi hâlde arka planda çalışır; denetim kaydı yazar. Süren iş varsa `409` |
+
+Önceki `GET /neighborhood-intelligence`, `poi/categories`, `poi/stats`, `demographics/categories` ve `analysis/status` uçları aynı yoldadır. `analysis/status` yanıtı artık etkin durumu ve sürümleri verir; `dataAvailable` alanı kaldırıldı.
+
+**Yaşam döngüsü:** yayınlama, ACTIVE'e alma ve konum onayı analizi arka planda başlatır. Konum değişince yalnız o ilan/projenin analizi bayatlar, mahalle endeksi yeniden hesaplanmaz. Veri sürümü değişince ilan/proje analizi sonraki okumada yenilenir; mahalle endeksi admin yeniden hesaplamasını bekler.
+
+**Toplu işlem:** `npm run build`, sonra `node scripts/backfill-neighborhood-analyses.cjs` (varsayılan kuru çalıştırma; `--apply`, `--force`, `--scope=neighborhoods|locations|all`).
+
+**Lisans ve yayın koruması:** OpenStreetMap (ODbL 1.0) ve Konya BB açık verisi (CC BY 4.0). `metadata.attributions` gösterilmek zorundadır. `NODE_ENV=production` iken `NEIGHBORHOOD_DATA_PUBLICATION_APPROVED=true` değilse kamuya açık uçlar `451 { code: 'NEIGHBORHOOD_DATA_NOT_LICENSED' }` döner. Deprem bayrağından bağımsızdır.
+### FAZ 7 Paket 4 eklemeleri (yalnız ek alan)
+
+- `neighborhoodAnalysis.categories[].classification`: kategorinin sınıfı; puan yoksa `null`.
+- `neighborhoodAnalysis.dataCoverage.gridM`: örnekleme aralığı (m).
+- `…/services` `items[].label`: hizmet türünün Türkçe adı.
+- `GET …/admin/neighborhoods`: `missingReason=SERVICE_COVERAGE_NOT_VERIFIED|SETTLEMENT_DATA_INSUFFICIENT` filtresi; yanıtta `matchingIds` (sayfadan bağımsız, haritayı süzmek için).
+- `GET …/admin/summary`: `profiles[].modelSilhouette`.

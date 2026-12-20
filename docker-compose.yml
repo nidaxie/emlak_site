@@ -54,6 +54,8 @@ services:
       AUTH_RATE_TTL_MS: ${AUTH_RATE_TTL_MS:-60000}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
       STORAGE_LOCAL_ROOT: /app/storage
+      # FAZ 7 Paket 3: production answers 451 for neighborhood data unless true.
+      NEIGHBORHOOD_DATA_PUBLICATION_APPROVED: ${NEIGHBORHOOD_DATA_PUBLICATION_APPROVED:-false}
       # Backend geocoding (Paket 1). Optional: without a key geocoding answers
       # GEOCODING_UNAVAILABLE and manual pins still work. Never the tile key.
       GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}

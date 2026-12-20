@@ -16,7 +16,7 @@ import { LocationViewSection } from '@/components/location/location-view-section
 import { DetailTabs, openDetailTab, useDetailTab } from '@/components/analysis/detail-tabs';
 import { AnalysisSummaryLabels } from '@/components/analysis/analysis-summary-labels';
 import { EarthquakeAnalysisTab, locationKeyOf } from '@/components/analysis/earthquake-analysis-tab';
-import { NeighborhoodAnalysisPanel } from '@/components/analysis/neighborhood-analysis-panel';
+import { NeighborhoodAnalysisTab } from '@/components/analysis/neighborhood-analysis-tab';
 import { UserDashboard } from '@/components/user/user-dashboard';
 import { UserListings } from '@/components/user/user-listings';
 import type { AgentDocumentType, CreateAgentApplicationRequest, CreatePropertyRequest, PropertyCard, PropertyImage, PublicPropertyListQuery, RegisterRequest, UpdatePropertyRequest } from '@/types/api';
@@ -541,7 +541,7 @@ function PropertyDetailPage() {
           {value:'konum',label:'Konum',content:<LocationViewSection className="" testId="section-property-location" latitude={p.latitude} longitude={p.longitude} address={p.address} area={`${p.neighborhood}, ${p.district}, ${p.city}`} markerLabel="İlanın konumu"/>},
           {value:'aciklama',label:'Açıklama',content:<div data-testid="section-property-description"><h2 className="sr-only">Açıklama</h2><p className="whitespace-pre-line leading-7 text-muted-foreground [overflow-wrap:anywhere]">{p.description}</p></div>},
           {value:'deprem',label:'Deprem Analizi',content:<EarthquakeAnalysisTab subject={analysisSubject} subjectName="ilan"/>},
-          {value:'guvenli-muhit',label:'Güvenli Muhit',content:<NeighborhoodAnalysisPanel kind="property"/>},
+          {value:'guvenli-muhit',label:'Güvenli Muhit',content:<NeighborhoodAnalysisTab subject={analysisSubject} subjectName="ilan"/>},
         ]}/>
       </section>
     </div></div></PublicLayout>;

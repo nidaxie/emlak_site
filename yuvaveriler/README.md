@@ -27,7 +27,9 @@ yuvaveriler/
 │   │   └── matching/          safe-matches / spatial-matches-v1 CSV (11.815'er satır)
 │   ├── poi/                   yuva_neighborhood_pois.csv (197.255)
 │   ├── osm/                   kayapasa-source.osm.pbf (193 bayt, yalnız başlık)
-│   └── demographics/          BOŞ — arşivde demografi verisi yok
+│   ├── demographics/          BOŞ — arşivde demografi verisi yok
+│   ├── konya_acikveri/        FAZ 7: Konya BB açık veri (CC BY 4.0) — mahalle sınırları, tesisler
+│   └── osm_overpass_konya/    FAZ 7: Konya pilot Overpass çıkarımı (ODbL, 2026-12-18T20:36Z)
 ├── backups/                   yuva_full_backup_20261217.dump (Git dışı, KİŞİSEL VERİ İÇERİR)
 ├── processed/                 türetilmiş çıktılar için (Git dışı, README hariç)
 ├── metadata/elif-archive/     arşivdeki README, SHA256SUMS.txt, data_manifest.csv (Git'te)
@@ -127,3 +129,44 @@ Sıra (her adım tekrar çalıştırılabilir; ayrıntı:
 6. `node apps/api/prisma/hazard-eda.mjs --out=…` ve `python -I yuvaveriler/scripts/render_eda_charts.py .` — EDA ve grafikler
 
 Kaynak bilgisi ve checksum'lar: `metadata/afad-tdth/source.json`.
+
+## FAZ 7 / Paket 1 — Güvenli Muhit veri hazırlama (19.12.2026)
+
+Ayrıntı: `../YUVA-FAZ7-PAKET1-GUVENLI-MUHIT-VERI-HAZIRLAMA-VE-ON-ISLEME-RAPORU.md`.
+
+- Yeni ham kaynaklar (Git dışı): `raw/konya_acikveri/` (Konya Büyükşehir Belediyesi
+  Açık Veri Portalı, CC BY 4.0 — CKAN `license_id` kanıtı `_ckan-package_search-20261218.json`)
+  ve `raw/osm_overpass_konya/` (© OpenStreetMap contributors, ODbL).
+- Dosya listesi, kaynak sayfası, lisans, boyut, SHA-256 ve kayıt sayısı:
+  `metadata/faz7-paket1-sources.json` (Git'te). Yeniden üretmek için:
+  `python -I yuvaveriler/scripts/build_faz7_manifest.py`.
+- Aktarım: `apps/api/prisma/preprocess-neighborhood-data.mjs` (varsayılan dry-run;
+  `--apply --confirm-target=emlak`). Raporlar `reports/faz7-paket1/` (JSON'lar Git dışı).
+- Kullanılmayanlar: il/ilçe nüfus tabloları (mahallelere dağıtılmaz), hava kalitesi ve
+  gürültü istasyonları (mahalle çözünürlüğü yok), koordinatsız hat–durak listesi.
+- Atıf: "Konya Büyükşehir Belediyesi Açık Veri Portalı (CC BY 4.0)" ve
+  "© OpenStreetMap contributors (ODbL)".
+
+## FAZ 7 / Paket 2 — Güvenli Muhit analizi (19.12.2026)
+
+Ayrıntı ve koşu sırası:
+`../YUVA-FAZ7-PAKET2-GUVENLI-MUHIT-ANALIZ-ALGORITMASI-VE-MAKINE-OGRENMESI-RAPORU.md` §22.
+
+- Git'te: `metadata/faz7-paket2-sources.json` (ham dosyalar), `faz7-paket2-algorithm.json`
+  (eşik, ağırlık, K-Means parametreleri, çıktı SHA-256), `faz7-paket2-data-dictionary.csv`.
+- Git dışında: `processed/neighborhood/` (özellik matrisi, puanlar, model) ve
+  `reports/faz7-paket2/` JSON'ları.
+
+## FAZ 7 / Paket 3 — Backend entegrasyonu (19.12.2026)
+
+Mahalle endeksi artık API içinde, veritabanındaki örnekleme girdisinden hesaplanır; istekte Python çalışmaz.
+Yerleşim verisi, sınır veya hizmet noktası değişirse `apps/api` içinde sıra:
+
+1. `node prisma/analyze-neighborhood-access.mjs --quick --store-inputs --confirm-target=<db>`
+   (örnek noktaları `neighborhood_sampling_inputs` tablosuna yazar; ~30 sn)
+2. `npm run build`, sonra `node scripts/backfill-neighborhood-analyses.cjs` (kuru çalıştırma) ve `--apply`.
+
+K-Means yeniden eğitilmez: kategori puanları değişen mahallenin eski profili silinir.
+## FAZ 7 / Paket 4 — Arayüz (19.12.2026)
+
+Yeni veri eklenmedi. Başka makinede kurulum sırası: `../docs/GUVENLI-MUHIT-KURULUM-VE-ISLETIM.md`.

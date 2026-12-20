@@ -1,0 +1,95 @@
+{
+ "note": "Ham dosyalar Git dışıdır. CC BY 4.0 ve ODbL atıf gerektirir.",
+ "files": [
+  {
+   "path": "raw/konya_acikveri/gtfs_11_2026.zip",
+   "url": "https://acikveri.konya.bel.tr/dataset/toplu-tasima-gtfs-verileri",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı",
+   "license": "CC-BY-4.0",
+   "usedBy": "durak ve hafta içi 07–19 sefer sayısı",
+   "sizeBytes": 7010483,
+   "sha256": "9f6944ce797fac267f38244ca6c795beb14e8cec2d0b31518fcbfd0c129bd79c"
+  },
+  {
+   "path": "raw/konya_acikveri/aile-sagligi-merkezleri-2024.geojson",
+   "url": "https://acikveri.konya.bel.tr/dataset/aile-sagligi-merkezleri",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı",
+   "license": "CC-BY-4.0",
+   "usedBy": "aile sağlığı merkezi",
+   "sizeBytes": 72338,
+   "sha256": "ac14581517e721931078c5d2e2afca9e6d48ce0a8228b2a86bab73a5fa485ef8"
+  },
+  {
+   "path": "raw/konya_acikveri/okullar.geojson",
+   "url": "https://acikveri.konya.bel.tr/dataset/okullar",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı",
+   "license": "CC-BY-4.0",
+   "usedBy": "ilkokul / ortaokul / lise",
+   "sizeBytes": 1039369,
+   "sha256": "a594fdf6112fab1388e9ddb793ce08da344e1f81e7f15f706afecc2cbbb3ec7a"
+  },
+  {
+   "path": "raw/konya_acikveri/pazar_yerleri_konum.csv",
+   "url": "https://acikveri.konya.bel.tr/dataset/pazar-yeri-konumlari",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı",
+   "license": "CC-BY-4.0",
+   "usedBy": "semt pazarı",
+   "sizeBytes": 6170,
+   "sha256": "05a0358e2665697030ac9d9dd65659b28352446d606906f4caf8a15e2107dcd9"
+  },
+  {
+   "path": "raw/konya_acikveri/atm_konumlari.csv",
+   "url": "https://acikveri.konya.bel.tr/dataset/atm-konumlari",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı",
+   "license": "CC-BY-4.0",
+   "usedBy": "banka/ATM (boşluk doldurma)",
+   "sizeBytes": 21836,
+   "sha256": "83746ac7a9be496d83b75f27d8b9e148143b61d2e962bc5a2e8b8a8c7dd8f332"
+  },
+  {
+   "path": "raw/konya_acikveri/konyakart-dolumnoktalari.html",
+   "url": "https://konyakart.konya.bel.tr/sayfa/elkart-dolum-noktalari",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı",
+   "license": "CC-BY-4.0",
+   "usedBy": "market (KonyaKart bayisi); portal veri seti: konyakart-dolum-noktalari",
+   "sizeBytes": 198091,
+   "sha256": "5cbe0d7973b8311b5089f176283729722b4b908c370ec03e1bd9e20fc5741bf2"
+  },
+  {
+   "path": "raw/konya_acikveri/bankalar.geojson",
+   "url": "https://acikveri.konya.bel.tr/dataset/bankalar",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı",
+   "license": "CC-BY-4.0",
+   "usedBy": "yalnız kapsam denetimi",
+   "sizeBytes": 33291,
+   "sha256": "584a6509d40bb01617fbaf00b7f69fdebd3aa70ea088def28928658e15c42fcb"
+  },
+  {
+   "path": "raw/konya_acikveri/salk-tesisleri.csv",
+   "url": "https://acikveri.konya.bel.tr/dataset/saglik-tesisleri",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı",
+   "license": "CC-BY-4.0",
+   "usedBy": "yalnız kapsam denetimi",
+   "sizeBytes": 25633,
+   "sha256": "bd822fd037b177adc90766dbb2b08ca2bb2c95998f29c678a155e3a0fd89c2c1"
+  },
+  {
+   "path": "raw/konya_acikveri/avm_2024.geojson",
+   "url": "https://acikveri.konya.bel.tr/dataset/alisveris-merkezleri",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı",
+   "license": "CC-BY-4.0",
+   "usedBy": "yalnız kapsam denetimi",
+   "sizeBytes": 4419,
+   "sha256": "a966276f5ecb12efb5d7e1dc28a12cfe14529fcf8526d6246755990dfe5402d5"
+  },
+  {
+   "path": "raw/osm_overpass_konya/landuse-residential.json",
+   "url": "https://overpass-api.de/api/interpreter",
+   "source": "OpenStreetMap contributors",
+   "license": "ODbL-1.0",
+   "usedBy": "yerleşim alanı (örnekleme)",
+   "sizeBytes": 1306499,
+   "sha256": "198bd7b224818653b67eef7ba8aa033b120a795dcf2445c4d77cde34c6e2cabd"
+  }
+ ]
+}
