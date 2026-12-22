@@ -42,6 +42,7 @@ const password = 'password123';
 const prefix = 'faz7p3-';
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
 const base = '/api/v1/neighborhood-intelligence';
+const BOX = 'minLat=37.8&maxLat=37.9&minLng=32.45&maxLng=32.6';
 type Point = { latitude: number; longitude: number };
 type Kind = 'property' | 'project';
 
@@ -310,7 +311,7 @@ describe('Neighborhood analysis backend (e2e)', () => {
     expect(analysis).toMatchObject({
       status: 'COMPLETED',
       score: FULL_SCORE,
-      classification: { code: 'MODERATE' },
+      classification: { code: 'GOOD' },
       fresh: true,
       profile: null,
     });
@@ -322,8 +323,8 @@ describe('Neighborhood analysis backend (e2e)', () => {
       ),
     ).toEqual({
       HEALTH_EMERGENCY: 75,
-      TRANSPORT: 50,
-      EDUCATION_SOCIAL: 66.67,
+      TRANSPORT: 66.67,
+      EDUCATION_SOCIAL: 62.5,
       GREEN_ENVIRONMENT: 50,
       DAILY_NEEDS: 50,
     });
@@ -349,8 +350,9 @@ describe('Neighborhood analysis backend (e2e)', () => {
     });
     const categories = arr(analysis.categories).map(obj);
     expect(categories.find((c) => c.key === 'DAILY_NEEDS')?.score).toBeNull();
-    // Komşu mahalledeki hizmetler sayılır; eşikten uzak türde gerçek sıfır.
-    expect(categories.find((c) => c.key === 'TRANSPORT')?.score).toBe(0);
+    // Komşu mahalledeki hizmetler sayılır: duraklar eşikten uzak (gerçek 0),
+    // akaryakıt 3 km içinde → (0+0+100)/3.
+    expect(categories.find((c) => c.key === 'TRANSPORT')?.score).toBe(33.33);
     expect(categories.find((c) => c.key === 'HEALTH_EMERGENCY')?.score).toBe(
       50,
     );
@@ -830,7 +832,7 @@ describe('Neighborhood analysis backend (e2e)', () => {
     const fresh = await body(url('property', id));
     expect(fresh).toMatchObject({
       status: 'COMPLETED',
-      neighborhoodAnalysis: { score: 60.83, profile: null },
+      neighborhoodAnalysis: { score: 63.33, profile: null },
     });
   });
 
@@ -891,6 +893,8 @@ describe('Neighborhood analysis backend (e2e)', () => {
       `${base}/admin/neighborhoods`,
       `${base}/admin/neighborhoods/${fx.fullId}`,
       `${base}/admin/recompute`,
+      `${base}/admin/demographics`,
+      `${base}/admin/service-points?${BOX}&layers=health`,
     ];
     for (const u of urls) {
       expect([u, (await get(u)).status]).toEqual([u, 401]);
@@ -910,6 +914,56 @@ describe('Neighborhood analysis backend (e2e)', () => {
     expect((await recompute({ scope: 'EVERYTHING' })).status).toBe(400);
   });
 
+  it('serves scored service layers and district demographics to ADMIN', async () => {
+    const points = `${base}/admin/service-points`;
+    const read = async (query: string) =>
+      body(`${points}?${BOX}&${query}`, adminToken);
+    const health = await read('layers=health');
+    const names = arr(health.items).map((i) => obj(i).name);
+    expect(names).toContain('E2E eczane');
+    // Tekrar ve kapalı kayıtlar haritada da yer almaz.
+    expect(names).not.toContain('E2E eczane-tekrar');
+    expect(names).not.toContain('E2E eczane-kapali');
+    expect(arr(health.items).every((i) => obj(i).layer === 'health')).toBe(
+      true,
+    );
+    const both = await read('layers=education,green');
+    expect(new Set(arr(both.items).map((i) => obj(i).layer as string))).toEqual(
+      new Set(['education', 'green']),
+    );
+    // Puanlanmayan kütüphane ve karakol hiçbir katmanda yoktur.
+    const all = await read(
+      'layers=health,transport,education,green,daily,fuel,worship',
+    );
+    const every = JSON.stringify(all.items);
+    expect(every).toContain('E2E akaryakit');
+    expect(every).toContain('E2E ibadethane');
+    expect(every).not.toContain('kutuphane');
+    expect(every).not.toContain('karakol');
+    const limited = await read('layers=health&limit=1');
+    expect(arr(limited.items)).toHaveLength(1);
+    expect(limited.limited).toBe(true);
+    for (const bad of [
+      `${points}?${BOX}&layers=ev_charging`,
+      `${points}?${BOX}`,
+      `${points}?layers=health`,
+    ]) {
+      expect([bad, (await get(bad, adminToken)).status]).toEqual([bad, 400]);
+    }
+
+    const demo = await body(`${base}/admin/demographics`, adminToken);
+    const karatay = arr(demo.items)
+      .map(obj)
+      .find((d) => obj(d.district).name === 'Karatay');
+    // Fikstürde demografi yoktur: sayı uydurulmaz.
+    expect(karatay).toMatchObject({
+      status: 'DATA_UNAVAILABLE',
+      usedInScoring: false,
+      geographicLevel: 'DISTRICT',
+      quality: { values: 0, verified: 0, notVerified: 0 },
+    });
+  });
+
   it('computes the admin summary from stored rows', async () => {
     const s = await body(`${base}/admin/summary`, adminToken);
     const n = obj(s.neighborhoods);
@@ -925,7 +979,11 @@ describe('Neighborhood analysis backend (e2e)', () => {
       .find((d) => d.districtName === 'Karatay');
     expect(karatay).toMatchObject({ fullIndex: 1, partialData: 1, stale: 0 });
     expect(arr(s.categories)).toHaveLength(5);
-    expect(arr(s.missingSources)).toHaveLength(2);
+    // Aşama 2: Çevresel Riskler kapsam dışı; yalnız demografi eksik kaynak.
+    expect(arr(s.missingSources)).toHaveLength(1);
+    expect(JSON.stringify(s.missingSources)).not.toContain(
+      'ENVIRONMENTAL_RISKS',
+    );
     expect(obj(s.locationAnalyses).counts).toBeDefined();
   });
 
@@ -955,8 +1013,8 @@ describe('Neighborhood analysis backend (e2e)', () => {
     expect([...arr(paged.matchingIds)].sort()).toEqual(
       [fx.fullId, fx.partialId].sort(),
     );
-    expect(await names('minScore=61')).toEqual([]);
-    expect(await names('maxScore=61')).toEqual([fx.fullId]);
+    expect(await names('minScore=64')).toEqual([]);
+    expect(await names('maxScore=64')).toEqual([fx.fullId]);
     expect(await names('clusterId=1')).toEqual([]);
     expect(await names(`districtId=${fx.districtId}&limit=1&page=2`)).toEqual([
       fx.fullId,

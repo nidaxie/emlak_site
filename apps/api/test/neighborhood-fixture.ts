@@ -10,8 +10,9 @@ import { TEST_CATALOG_SOURCE_ID } from './catalog-fixture';
 //
 // Hizmetler CENTER'ın ~100 m çevresindedir; FAR ~1,2 km uzaktadır. Bu yüzden
 // FULL'da 500/750/1000 m eşikli türler %50, 2500/3000 m eşikliler %100 alır:
-//   sağlık (100+50+50+100)/4 = 75, ulaşım 50, eğitim (50+50+100)/3 = 66,67,
-//   yeşil 50, günlük 50 → endeks 58,33 (Orta düzey).
+//   sağlık (100+50+50+100)/4 = 75, ulaşım (50+50+100)/3 = 66,67,
+//   eğitim (50+50+100+50)/4 = 62,5, yeşil 50, günlük 50
+//   → endeks 60,83 (yuva-nbh-access-v2; akaryakıt 3000 m, ibadethane 400 m).
 export const CENTER = { latitude: 37.86, longitude: 32.51 } as const;
 export const FAR = { latitude: 37.8685, longitude: 32.5185 } as const;
 /** FULL poligonunda, PARTIAL sınırına ~9 m. */
@@ -19,7 +20,7 @@ export const EDGE = { latitude: 37.86, longitude: 32.5199 } as const;
 export const IN_PARTIAL = { latitude: 37.86, longitude: 32.53 } as const;
 /** Hiçbir pilot poligonda değil. */
 export const OUTSIDE = { latitude: 37.95, longitude: 32.3 } as const;
-export const FULL_SCORE = 58.33;
+export const FULL_SCORE = 60.83;
 
 const VERSION = 'e2e-backend-map';
 const PREFIX = 'e2e-p3-';
@@ -30,6 +31,8 @@ const MAPPING: Array<[string, string, string]> = [
   ['pharmacy', 'HEALTH_EMERGENCY', 'pharmacy'],
   ['fire_station', 'HEALTH_EMERGENCY', 'emergency_station'],
   ['bus_stop', 'TRANSPORT', 'bus_stop'],
+  ['fuel', 'TRANSPORT', 'fuel_station'],
+  ['place_of_worship', 'EDUCATION_SOCIAL', 'worship_place'],
   ['school', 'EDUCATION_SOCIAL', 'school'],
   ['library', 'EDUCATION_SOCIAL', 'library'],
   ['park', 'GREEN_ENVIRONMENT', 'park'],
@@ -174,6 +177,8 @@ export async function installNeighborhoodFixture(
     externalId: 'gtfs/e2e',
     attributes: { weekdayDepartures0719: 60 },
   });
+  await addPoi('akaryakit', 'fuel', near(-0.002));
+  await addPoi('ibadethane', 'place_of_worship', near(0, 0.002));
   await addPoi('ilkokul', 'school', near(0, -0.001), { name: 'E2E İlkokulu' });
   await addPoi('ortaokul', 'school', near(0.001, 0.001), {
     name: 'E2E Ortaokulu',

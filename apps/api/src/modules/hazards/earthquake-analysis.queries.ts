@@ -46,7 +46,7 @@ export function tdthValuesSql(lat: number, lon: number) {
  * MTA verisinde boş alanlar '' veya '<Null>' metni olarak gelir; ikisi de
  * "değer yok" sayılır.
  */
-function mtaText(alias: string, key: string) {
+export function mtaText(alias: string, key: string) {
   return Prisma.raw(
     `NULLIF(NULLIF(${alias}.properties->>'${key}', ''), '<Null>')`,
   );
@@ -56,7 +56,7 @@ function mtaText(alias: string, key: string) {
  * Fay kimliği: MTA FAY_NO; yoksa (boş veya '<Null>') fay adı. Aynı fayın
  * segmentleri tek fay sayılır (486 kimlik / 12.965 segment, rapor §12).
  */
-function faultKey(alias: string) {
+export function faultKey(alias: string) {
   return Prisma.raw(
     `COALESCE(NULLIF(NULLIF(${alias}.properties->>'FAY_NO', ''), '<Null>'), 'AD:' || (${alias}.properties->>'FAY_ADI'))`,
   );

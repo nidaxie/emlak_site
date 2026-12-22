@@ -1,0 +1,662 @@
+{
+ "phase": "Mahalle Endeksi — Aşama 1 (veri araştırması, toplama, hazırlama)",
+ "generatedAt": "2026-12-21T19:01:54+00:00",
+ "scope": "Yalnız Konya ili; pilot değerlendirme: Karatay, Meram, Selçuklu (204 mahalle)",
+ "gitPolicy": "raw/ ve processed/ Git dışıdır (yuvaveriler/.gitignore); bu manifest ve betikler Git adayıdır.",
+ "rawFiles": [
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/benzin-istasyonlari-konumlari/benzin-istasyonlari.geojson",
+   "bytes": 174123,
+   "sha256": "d9c1cb7061dff8e3a260dd18e5f7a19d576e9a0346c3f887cb19e8d949d65095",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "benzin-istasyonlari-konumlari",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/benzin-istasyonlari-konumlari",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/572969c1-2d7e-4073-9af6-565bc2868c28/resource/3c194433-cdf7-43be-b624-b8878f31a7c1/download/benzin-istasyonlari.geojson",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2023-11-02T09:15:30.936598",
+   "resourceCreated": "2023-11-02T09:15:30.955211",
+   "datasetModified": "2023-11-02T09:15:31.102954",
+   "downloadedAt": "2026-12-21T17:34:18+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/camiler/11_202103_cami.geojson",
+   "bytes": 1535790,
+   "sha256": "05c34bfe90ea821e107f99689961a7a2d961231c3ed07c49d92faaed0e398702",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "camiler",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/camiler",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/69268026-33d0-4ee4-bb35-05c21ab7d144/resource/ecf45ac1-7e27-4094-b130-29290d7c1636/download/11_202103_cami.geojson",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2026-08-21T11:43:29.600052",
+   "resourceCreated": "2022-06-28T08:41:45.219445",
+   "datasetModified": "2023-07-31T09:02:58",
+   "downloadedAt": "2026-12-21T17:34:20+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/camiler/camiler.csv",
+   "bytes": 155298,
+   "sha256": "2a63a7360f724c1846fe0ea272509b5a77fd0b52187b593861064f9e7e41563b",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "camiler",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/camiler",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/69268026-33d0-4ee4-bb35-05c21ab7d144/resource/ea1c1f29-0391-45a9-9ed2-2f411b59d48e/download/camiler.csv",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2023-07-31T09:02:58.272397",
+   "resourceCreated": "2023-07-31T09:02:58.372114",
+   "datasetModified": "2023-07-31T09:02:58",
+   "downloadedAt": "2026-12-21T17:34:21+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/cinsiyete-gore-nufus-verileri/cinsiyete-gore-nufus.xlsx",
+   "bytes": 10188,
+   "sha256": "a6e4180904b8ce20fa2f273f4db887d4e09fe6c86c3ccf84de9b1827f557f9ae",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "cinsiyete-gore-nufus-verileri",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/cinsiyete-gore-nufus-verileri",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/337579d5-1c08-4913-973d-4a0fe82c133b/resource/872af38d-15a5-4e7e-8784-7578c38fc3a0/download/cinsiyete-gore-nufus.xlsx",
+   "organization": "Bilgi İşlem Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2026-11-24T06:22:05.415915",
+   "resourceCreated": "2026-11-24T06:22:05.454497",
+   "datasetModified": "2026-11-24T06:22:34.215904",
+   "downloadedAt": "2026-12-21T17:34:24+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/elektrikli-arac-sarj-istasyonlari/sarj_istasyonlari.xlsx",
+   "bytes": 74005,
+   "sha256": "a9f9e18ab78de30e29f8f846311259171071bd2f5165a936e64125c7f731884e",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "elektrikli-arac-sarj-istasyonlari",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/elektrikli-arac-sarj-istasyonlari",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/44a3b28a-736a-4a24-ad71-860216e0c1f9/resource/fe313f01-9fce-46d7-9a59-bbf511e88de2/download/sarj_istasyonlari.xlsx",
+   "organization": "T.C. Enerji Piyasası Denetleme Kurumu",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2024-06-28T11:37:40.001830",
+   "resourceCreated": "2024-06-28T11:37:40.026867",
+   "datasetModified": "2026-02-24T10:59:36.788055",
+   "downloadedAt": "2026-12-21T17:34:19+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/elektrikli-arac-sarj-istasyonlari/sarj_istasyonlari_2025.xlsx",
+   "bytes": 108167,
+   "sha256": "d80df9afc63e8830c9f5c477a9b94f9b18f8b29221c38d801b49e06e675cd6d5",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "elektrikli-arac-sarj-istasyonlari",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/elektrikli-arac-sarj-istasyonlari",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/44a3b28a-736a-4a24-ad71-860216e0c1f9/resource/4aaabff0-4a5b-4c58-8447-bfca96a25ef0/download/sarj_istasyonlari_2025.xlsx",
+   "organization": "T.C. Enerji Piyasası Denetleme Kurumu",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2026-02-24T10:59:22.744922",
+   "resourceCreated": "2026-02-24T10:59:22.801310",
+   "datasetModified": "2026-02-24T10:59:36.788055",
+   "downloadedAt": "2026-12-21T17:34:19+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/ilce-ve-mahallelere-ait-yol-sayilari/ilce-ve-mahallelere-ait-yol-sayisi-2024.csv",
+   "bytes": 24058,
+   "sha256": "18280efbd99c920d4d72749b890cc6fdb777fd8c44d86999d64c04c56b20b18b",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "ilce-ve-mahallelere-ait-yol-sayilari",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/ilce-ve-mahallelere-ait-yol-sayilari",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/33755a24-0c72-4803-b793-7e8ddaf14387/resource/a1b5be83-8e4a-4301-b59c-6e75dddffaaa/download/ilce-ve-mahallelere-ait-yol-sayisi-2024.csv",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2025-05-16T05:48:38.257741",
+   "resourceCreated": "2025-05-16T05:47:14.124102",
+   "datasetModified": "2025-05-16T05:48:57.385661",
+   "downloadedAt": "2026-12-21T18:08:34+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/ilce-ve-mahallelere-ait-yol-sayilari/ilce-ve-mahallelere-ait-yol-sayisi.csv",
+   "bytes": 25711,
+   "sha256": "ce27c02f24950c62fadb0ea85aa94fb76b99a79a214ed4ce1be7f7ceb2f47982",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "ilce-ve-mahallelere-ait-yol-sayilari",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/ilce-ve-mahallelere-ait-yol-sayilari",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/33755a24-0c72-4803-b793-7e8ddaf14387/resource/8fa136df-497e-4643-a997-1ce3cb5b1767/download/ilce-ve-mahallelere-ait-yol-sayisi.csv",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2023-11-01T12:25:22.370805",
+   "resourceCreated": "2023-11-01T12:25:22.411846",
+   "datasetModified": "2025-05-16T05:48:57.385661",
+   "downloadedAt": "2026-12-21T18:08:34+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/ilcelere-gore-nufus-verileri/ilcelere-gore-nufus_2024.xlsx",
+   "bytes": 9534,
+   "sha256": "39bf1794736ab1bde271435b1fa2263a3f038ff8c501558f6d707079a49765ca",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "ilcelere-gore-nufus-verileri",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/ilcelere-gore-nufus-verileri",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/4277cb94-1a3f-44da-9275-88b359c40ed4/resource/a77c14fe-b943-4336-acfb-e1c351460710/download/ilcelere-gore-nufus_2024.xlsx",
+   "organization": "Bilgi İşlem Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2026-11-24T06:18:34.756909",
+   "resourceCreated": "2026-11-24T06:18:34.805813",
+   "datasetModified": "2026-11-24T06:18:57.731086",
+   "downloadedAt": "2026-12-21T17:34:23+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/ilcelere-gore-nufus-verileri/ilcelere-gore-nufus_2025.xlsx",
+   "bytes": 9565,
+   "sha256": "fbe50c90f1a868b8ad9c7101e7460953f27f9cf93339343545c4d32776cf01ae",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "ilcelere-gore-nufus-verileri",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/ilcelere-gore-nufus-verileri",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/4277cb94-1a3f-44da-9275-88b359c40ed4/resource/54e0c2fb-22d9-4558-a1cd-b486a5969d84/download/ilcelere-gore-nufus_2025.xlsx",
+   "organization": "Bilgi İşlem Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2026-11-24T06:18:53.440762",
+   "resourceCreated": "2026-11-24T06:18:53.488201",
+   "datasetModified": "2026-11-24T06:18:57.731086",
+   "downloadedAt": "2026-12-21T17:34:23+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/kirsal-ve-kirsal-olmayan-tum-mahalleler/kirsal-ve-kirsal-olmayan-tum-mahalleler-2024.csv",
+   "bytes": 36158,
+   "sha256": "6c8043c2cb6ffeaa61afc34d647527c6383f7fe57c0a922cd2602b8957d5657a",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "kirsal-ve-kirsal-olmayan-tum-mahalleler",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/kirsal-ve-kirsal-olmayan-tum-mahalleler",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/8b09e73f-9fd9-4be3-96a3-4f56ded49b7a/resource/d927261d-4c4f-40da-9186-8b32875ea096/download/kirsal-ve-kirsal-olmayan-tum-mahalleler-2024.csv",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2024-10-15T11:49:30.174856",
+   "resourceCreated": "2024-10-15T11:49:30.216258",
+   "datasetModified": "2024-10-15T11:49:30.521438",
+   "downloadedAt": "2026-12-21T18:08:28+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/kirsal-ve-kirsal-olmayan-tum-mahalleler/kirsal-ve-kirsal-olmayan-tum-mahalleler.csv",
+   "bytes": 45201,
+   "sha256": "ba532e7a07eb80b06ec934bb2dc11d2c81053c3ffa5f4a7359ce10943223637c",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "kirsal-ve-kirsal-olmayan-tum-mahalleler",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/kirsal-ve-kirsal-olmayan-tum-mahalleler",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/8b09e73f-9fd9-4be3-96a3-4f56ded49b7a/resource/18fad3a3-cdd0-419e-bf6e-52e9202d4868/download/kirsal-ve-kirsal-olmayan-tum-mahalleler.csv",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2023-08-10T12:28:24.639867",
+   "resourceCreated": "2022-07-27T08:56:56.161855",
+   "datasetModified": "2024-10-15T11:49:30.521438",
+   "downloadedAt": "2026-12-21T18:08:29+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/konya-ilce-mahalle-bazli-yapi-sayisi/14_202103_ilce_mahalle_istatistik.csv",
+   "bytes": 65316,
+   "sha256": "fc2c99bd4a50471269ed803d1fb00fc986eecbcea8bbfca788d964b56d5e9c32",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "konya-ilce-mahalle-bazli-yapi-sayisi",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/konya-ilce-mahalle-bazli-yapi-sayisi",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/c296310d-4fe1-49b8-a1da-51a1f72f991e/resource/17b17479-d471-40be-a9e4-98e28b22e00e/download/14_202103_ilce_mahalle_istatistik.csv",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2022-06-21T12:43:49.922562",
+   "resourceCreated": "2022-06-21T12:43:49.951861",
+   "datasetModified": "2025-05-16T05:53:20.373830",
+   "downloadedAt": "2026-12-21T18:08:33+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/konya-ilce-mahalle-bazli-yapi-sayisi/2023_ilce_mahalle_istatistik.xlsx",
+   "bytes": 96198,
+   "sha256": "bc83b9de527a100e7f84705348149eb4943ae24f4f9316403371721eab079da7",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "konya-ilce-mahalle-bazli-yapi-sayisi",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/konya-ilce-mahalle-bazli-yapi-sayisi",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/c296310d-4fe1-49b8-a1da-51a1f72f991e/resource/57e4c1c4-9487-4561-b164-c9b8fb922a94/download/2023_ilce_mahalle_istatistik.xlsx",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2024-05-27T12:53:41.735906",
+   "resourceCreated": "2024-05-27T12:53:41.768996",
+   "datasetModified": "2025-05-16T05:53:20.373830",
+   "downloadedAt": "2026-12-21T18:08:33+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/konya-ilce-mahalle-bazli-yapi-sayisi/2024_ilce_mahalle_istatistik.xlsx",
+   "bytes": 97770,
+   "sha256": "2fea0b0dfff177c107fd1350f639600b24e0f99e8a09ffc44ff942a7da644fc6",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "konya-ilce-mahalle-bazli-yapi-sayisi",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/konya-ilce-mahalle-bazli-yapi-sayisi",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/c296310d-4fe1-49b8-a1da-51a1f72f991e/resource/8ed40261-67ed-4298-9d19-525fec7ed899/download/2024_ilce_mahalle_istatistik.xlsx",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2025-05-16T05:52:51.290120",
+   "resourceCreated": "2025-05-16T05:52:51.419159",
+   "datasetModified": "2025-05-16T05:53:20.373830",
+   "downloadedAt": "2026-12-21T18:08:32+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/konya-ili-demografik-gostergeleri/konya-ili-demografik-gostergeler_2025.xlsx",
+   "bytes": 11114,
+   "sha256": "09d7f9ba875e0622f9f46f32abc0045f33ee37423c533fa56fb66b385181efff",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "konya-ili-demografik-gostergeleri",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/konya-ili-demografik-gostergeleri",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/fafb3ff8-70d2-470b-8ea9-3ceffdf3c65d/resource/e72ae913-f559-474b-9674-5f09b4a428eb/download/konya-ili-demografik-gostergeler_2025.xlsx",
+   "organization": "Bilgi İşlem Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2026-11-24T06:44:30.769100",
+   "resourceCreated": "2026-11-24T06:44:30.813185",
+   "datasetModified": "2026-11-24T06:44:33.586690",
+   "downloadedAt": "2026-12-21T17:34:22+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/konya-ili-kentsel-ve-kirsal-nufus-bilgileri/kentsel-ve-krsal-nufus-2024.xlsx",
+   "bytes": 9198,
+   "sha256": "7ba7b55d49a6d06b178b97dbb1452e6b8d17a5380d956205266e01fa9b3f46ac",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "konya-ili-kentsel-ve-kirsal-nufus-bilgileri",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/konya-ili-kentsel-ve-kirsal-nufus-bilgileri",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/b203bdfa-53b5-4276-8c62-f7f2ccc120a0/resource/5f9d144a-3fa4-4a20-ba56-1f2932b35673/download/kentsel-ve-krsal-nufus-2024.xlsx",
+   "organization": "Bilgi İşlem Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2026-11-17T11:22:23.411642",
+   "resourceCreated": "2026-11-17T11:22:23.477676",
+   "datasetModified": "2026-11-18T06:17:59.755748",
+   "downloadedAt": "2026-12-21T17:34:25+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/konya-ili-kentsel-ve-kirsal-nufus-bilgileri/kentsel-ve-krsal-nufus-2025.xlsx",
+   "bytes": 9233,
+   "sha256": "9d4de251739562fc61008f89f9fb368ec66e9b56608aa5a85fbef1373c7b0c2f",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "konya-ili-kentsel-ve-kirsal-nufus-bilgileri",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/konya-ili-kentsel-ve-kirsal-nufus-bilgileri",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/b203bdfa-53b5-4276-8c62-f7f2ccc120a0/resource/b52297ec-ee56-40fd-aea9-8c6bcb8a3929/download/kentsel-ve-krsal-nufus-2025.xlsx",
+   "organization": "Bilgi İşlem Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2026-11-17T11:22:49.299721",
+   "resourceCreated": "2026-11-17T11:22:49.392482",
+   "datasetModified": "2026-11-18T06:17:59.755748",
+   "downloadedAt": "2026-12-21T17:34:25+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/konya-mahalleler/15_202103_mahalleler.geojson",
+   "bytes": 31070792,
+   "sha256": "7488dfece5aa83bf3cd0de30158f21a9b85baf6a997a3cfc4392cb51b25d4d1f",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "konya-mahalleler",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/konya-mahalleler",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/6c6b99b9-3a54-413f-9053-e354db0a47e1/resource/acd3e2e3-f28b-4caf-b108-1953a9cb35bb/download/15_202103_mahalleler.geojson",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2026-08-21T11:43:34.634250",
+   "resourceCreated": "2022-06-28T11:14:25.151228",
+   "datasetModified": "2024-10-15T11:58:48",
+   "downloadedAt": "2026-12-21T18:08:27+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/konya-mahalleler/mahalleler-2024.geojson",
+   "bytes": 27450903,
+   "sha256": "12d6fa00bc66058b84c17a1927c833d9273da2b2578af421f0d3d452d9faf723",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "konya-mahalleler",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/konya-mahalleler",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/6c6b99b9-3a54-413f-9053-e354db0a47e1/resource/789b5ee0-ee73-4ddc-8f4d-5b637ecfc5d7/download/mahalleler-2024.geojson",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2024-10-15T11:58:47.926657",
+   "resourceCreated": "2024-10-15T11:58:47.954867",
+   "datasetModified": "2024-10-15T11:58:48",
+   "downloadedAt": "2026-12-21T18:08:22+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/mahalle-cadde-sokak-isim-listesi/mahalle-cadde-sokak-isim-listesi-2024.csv",
+   "bytes": 1878525,
+   "sha256": "33d2ccc506161127d9d32ddced3f26d2133c878525f56308035fb27e72fb9211",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "mahalle-cadde-sokak-isim-listesi",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/mahalle-cadde-sokak-isim-listesi",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/8a0c9271-14e3-4134-9793-86039838a456/resource/f9c82758-31c8-4503-ac28-62761fd3cb12/download/mahalle-cadde-sokak-isim-listesi-2024.csv",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2024-10-15T11:56:47.644331",
+   "resourceCreated": "2024-10-15T11:56:47.683443",
+   "datasetModified": "2025-05-28T08:37:55.436882",
+   "downloadedAt": "2026-12-21T18:08:31+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/mahalle-cadde-sokak-isim-listesi/mahalle-cadde-sokak-isim-listesi-2025.csv",
+   "bytes": 1737561,
+   "sha256": "1cd07725a151d4073d75cc7aadc07e8cbe900e7d1103e6c5e86425d46e9297cd",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "mahalle-cadde-sokak-isim-listesi",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/mahalle-cadde-sokak-isim-listesi",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/8a0c9271-14e3-4134-9793-86039838a456/resource/21ca997b-3d5d-4b53-83db-db43f0e6d8c0/download/mahalle-cadde-sokak-isim-listesi-2025.csv",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2025-05-28T08:37:55.184847",
+   "resourceCreated": "2025-05-28T08:37:55.212609",
+   "datasetModified": "2025-05-28T08:37:55.436882",
+   "downloadedAt": "2026-12-21T18:08:30+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/mahalle-cadde-sokak-isim-listesi/mahalle-cadde-sokak-isim-listesi.csv",
+   "bytes": 1799403,
+   "sha256": "c1502cbe4fc424a57af0ef6da4c5345823333f0ca24c6daeeae4fe68425f87f7",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "mahalle-cadde-sokak-isim-listesi",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/mahalle-cadde-sokak-isim-listesi",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/8a0c9271-14e3-4134-9793-86039838a456/resource/9e09b596-ea2f-4977-a890-c958a59b04f4/download/mahalle-cadde-sokak-isim-listesi.csv",
+   "organization": "İmar ve Şehircilik Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2023-11-01T12:31:54.858842",
+   "resourceCreated": "2023-11-01T12:31:54.892332",
+   "datasetModified": "2025-05-28T08:37:55.436882",
+   "downloadedAt": "2026-12-21T18:08:31+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/selcuklu-belediyesi-engelli-arac-sarj-istasyonlari/engelli-arac-sarj-sitasyonlari.csv",
+   "bytes": 1611,
+   "sha256": "643a25c47e1bf60ec4bf036c12e0d42a593c55a6b98acfcf272b66eb7ac8fdab",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "selcuklu-belediyesi-engelli-arac-sarj-istasyonlari",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/selcuklu-belediyesi-engelli-arac-sarj-istasyonlari",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/7201e399-26e8-4f4f-9fc8-3dc0c8c8c926/resource/50d9a2d4-45b7-47b5-86ee-89b88f4c4082/download/engelli-arac-sarj-sitasyonlari.csv",
+   "organization": "Selçuklu Belediyesi",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2024-04-26T11:51:11.909395",
+   "resourceCreated": "2024-04-26T11:51:11.927876",
+   "datasetModified": "2024-05-03T13:13:19.994536",
+   "downloadedAt": "2026-12-21T17:34:26+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/selcuklu-belediyesi-engelli-arac-sarj-istasyonlari/engelli-arac-sarj-sitasyonlari.xlsx",
+   "bytes": 6435,
+   "sha256": "b979b1ee3922454c659624236d6b493c150acc6cac1f32b564b45b328d5501d2",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "selcuklu-belediyesi-engelli-arac-sarj-istasyonlari",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/selcuklu-belediyesi-engelli-arac-sarj-istasyonlari",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/7201e399-26e8-4f4f-9fc8-3dc0c8c8c926/resource/01be8a8a-03e4-4351-83b2-385cb0e690d6/download/engelli-arac-sarj-sitasyonlari.xlsx",
+   "organization": "Selçuklu Belediyesi",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2024-04-26T11:51:01.157958",
+   "resourceCreated": "2024-04-26T11:51:01.174054",
+   "datasetModified": "2024-05-03T13:13:19.994536",
+   "downloadedAt": "2026-12-21T17:34:27+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/selcuklu-belediyesi-muhtarlik-ofisleri/muhtarlk-ofisleri.csv",
+   "bytes": 6007,
+   "sha256": "e7e9df39f15a47462fd4c0304b45b4ee1324cacea45859240f8be384fc673ebc",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "selcuklu-belediyesi-muhtarlik-ofisleri",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/selcuklu-belediyesi-muhtarlik-ofisleri",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/4652e438-6581-4efc-bba9-7612cd037271/resource/d2c75a5f-ef54-48bb-94cb-250b55e48b70/download/muhtarlk-ofisleri.csv",
+   "organization": "Selçuklu Belediyesi",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2024-04-26T11:56:56.438463",
+   "resourceCreated": "2024-04-26T11:56:56.461149",
+   "datasetModified": "2024-04-26T11:57:05.290709",
+   "downloadedAt": "2026-12-21T18:08:35+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/selcuklu-belediyesi-muhtarlik-ofisleri/muhtarlk-ofisleri.xlsx",
+   "bytes": 10091,
+   "sha256": "c282950c8d452cbcea6370ac31c95b9cb1f3b05b45802391576e4c201800c168",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "selcuklu-belediyesi-muhtarlik-ofisleri",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/selcuklu-belediyesi-muhtarlik-ofisleri",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/4652e438-6581-4efc-bba9-7612cd037271/resource/f70c64cd-6a7f-4eed-9fe1-8212113883cf/download/muhtarlk-ofisleri.xlsx",
+   "organization": "Selçuklu Belediyesi",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2024-04-26T11:56:45.593045",
+   "resourceCreated": "2024-04-26T11:56:45.608712",
+   "datasetModified": "2024-04-26T11:57:05.290709",
+   "downloadedAt": "2026-12-21T18:08:35+00:00"
+  },
+  {
+   "path": "raw/konya_acikveri/mahalle-endeksi-a1/tarihi-camiler/tarihi_camiler.xlsx",
+   "bytes": 17301,
+   "sha256": "32806bf438a9d3361d7aedf7c0d378d2201ff8ab7ae1c77081197df40bb0f315",
+   "source": "Konya Büyükşehir Belediyesi Açık Veri Portalı (CKAN)",
+   "dataset": "tarihi-camiler",
+   "datasetUrl": "https://acikveri.konya.bel.tr/dataset/tarihi-camiler",
+   "resourceUrl": "https://acikveri.konya.bel.tr/dataset/bee46fd0-6972-45ef-84c2-6491748f6dc5/resource/0203e286-4c38-4ec2-ad11-bfabe8b12908/download/tarihi_camiler.xlsx",
+   "organization": "Basın Yayın ve Halkla İlişkiler Dairesi Başkanlığı",
+   "license": "Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0)",
+   "resourceLastModified": "2024-07-24T07:43:28.892242",
+   "resourceCreated": "2024-07-24T07:43:28.920982",
+   "datasetModified": "2024-07-24T07:43:29.421008",
+   "downloadedAt": "2026-12-21T17:34:21+00:00"
+  },
+  {
+   "path": "raw/osm_overpass_konya/mahalle-endeksi-a1/konya-charging.json",
+   "bytes": 7148,
+   "sha256": "6003448fdc21109f4589eeeace6beddaa9b264f819108ae1e0f762c5b460dad0",
+   "source": "OpenStreetMap / Overpass API",
+   "resourceUrl": "https://overpass-api.de/api/interpreter (sorgu: scripts/mahalle_endeksi_fetch.py)",
+   "license": "ODbL-1.0 (© OpenStreetMap contributors)",
+   "osmBase": "2026-12-21T17:38:18Z",
+   "elements": 24,
+   "downloadedAt": "2026-12-21T17:40:12+00:00"
+  },
+  {
+   "path": "raw/osm_overpass_konya/mahalle-endeksi-a1/konya-fuel.json",
+   "bytes": 122883,
+   "sha256": "2f9b66781c65946653d6c6393e6748e18fd9f9b6d6df9fbf76e33c8070581d3a",
+   "source": "OpenStreetMap / Overpass API",
+   "resourceUrl": "https://overpass-api.de/api/interpreter (sorgu: scripts/mahalle_endeksi_fetch.py)",
+   "license": "ODbL-1.0 (© OpenStreetMap contributors)",
+   "osmBase": "2026-12-21T17:38:18Z",
+   "elements": 504,
+   "downloadedAt": "2026-12-21T17:39:20+00:00"
+  },
+  {
+   "path": "raw/osm_overpass_konya/mahalle-endeksi-a1/konya-worship.json",
+   "bytes": 2299172,
+   "sha256": "3eee389d6e1f79d6fa0f2491e3fc1595e4ffe90d41458af56453292809c2cb6c",
+   "source": "OpenStreetMap / Overpass API",
+   "resourceUrl": "https://overpass-api.de/api/interpreter (sorgu: scripts/mahalle_endeksi_fetch.py)",
+   "license": "ODbL-1.0 (© OpenStreetMap contributors)",
+   "osmBase": "2026-12-21T17:34:08Z",
+   "elements": 3209,
+   "downloadedAt": "2026-12-21T17:36:57+00:00"
+  },
+  {
+   "path": "raw/demographics/tuik/medas-adnks-2025-konya-ilce-yas-cinsiyet.json",
+   "bytes": 16623,
+   "sha256": "108a4a378f40d19cd3122d9c2b24b0f57365aea64c1f39ae3e3b5162956d0289",
+   "source": "TÜİK Merkezi Dağıtım Sistemi (MEDAS), Adrese Dayalı Nüfus Kayıt Sistemi Sonuçları",
+   "resourceUrl": "https://biruni.tuik.gov.tr/medas/?kn=95&locale=tr",
+   "period": "2025 (ADNKS referans tarihi 31.12.2025)",
+   "level": "İlçe Düzeyi, il=KONYA (31 ilçe)",
+   "license": "TÜİK yayımı — kaynak gösterilerek kullanılabilir (TÜİK kullanım koşulları); dağıtım koşulu ayrıca teyit edilmeli",
+   "accessMethod": "MEDAS etkileşimli sorgu raporu; değerler rapor tablosundan değiştirilmeden kopyalandı (sayfa 1: 30 satır, sayfa 2: 1 satır). Binlik ayırıcı ',' olduğu gibi saklandı.",
+   "downloadedAt": "2026-12-21"
+  },
+  {
+   "path": "raw/demographics/tuik/medas-ulusal-egitim-2025-konya-ilce-egitim-yas.json",
+   "bytes": 74654,
+   "sha256": "f46b14b115474fc757d7b5858ab209a5e6ef39d47026ddfbc5040a65952bf7b9",
+   "source": "TÜİK Merkezi Dağıtım Sistemi (MEDAS), Ulusal Eğitim İstatistikleri (ADNKS tabanlı)",
+   "resourceUrl": "https://biruni.tuik.gov.tr/medas/?kn=130&locale=tr",
+   "period": "2025",
+   "level": "İlçe Düzeyi, il=KONYA (31 ilçe)",
+   "license": "TÜİK yayımı — kaynak gösterilerek kullanılabilir (TÜİK kullanım koşulları); dağıtım koşulu ayrıca teyit edilmeli",
+   "accessMethod": "MEDAS etkileşimli sorgu raporu (122 gösterge seçildi; TÜİK raporu 118 dolu satır döndürdü, tamamen boş kombinasyonlar raporda yer almıyor). 4 sayfa, değerler rapor tablosundan değiştirilmeden alındı; boş hücre = null (sıfır VARSAYILMADI).",
+   "downloadedAt": "2026-12-21"
+  },
+  {
+   "path": "raw/demographics/tuik/nip-il-gosterge-karti-konya.json",
+   "bytes": 1207,
+   "sha256": "0defa69ab4cfd57f97994107097bc2e871d30e56e77ff5e47adcb3ba8992b031",
+   "source": "TÜİK Nüfus İstatistikleri Portalı — İl Gösterge Kartları (Demografik Göstergeler İl Bilgi Kartı)",
+   "resourceUrl": "https://nip.tuik.gov.tr/?value=IlGostergeKartlari",
+   "period": null,
+   "level": null,
+   "license": "TÜİK yayımı — kaynak gösterilerek kullanılabilir (TÜİK kullanım koşulları); dağıtım koşulu ayrıca teyit edilmeli",
+   "accessMethod": null,
+   "downloadedAt": "2026-12-21"
+  },
+  {
+   "path": "raw/epdk_api/kilavuz-sarj-istasyonlari-rest.docx",
+   "bytes": 194744,
+   "sha256": "f48f3a3d59cee7fb1faa3385df3d5be91a8ec84f3126183fb564c2654a60c729",
+   "source": "EPDK Şarj İstasyonları REST web servisi",
+   "license": "Açık lisans metni bulunamadı (EPDK sayfası, kılavuz ve Swagger'da yok); yeniden yayım koşulu EPDK'dan teyit edilmeli",
+   "downloadedAt": "2026-12-21",
+   "resourceUrl": "https://epdk.gov.tr/Detay/DownloadDocument?id=mqXhIJuluA8="
+  },
+  {
+   "path": "raw/epdk_api/sarj-istasyonlari-tum-2026-12-21.json",
+   "bytes": 16402438,
+   "sha256": "bb5d0c3f26ec1875c1c63432d9a774f7cebd724f76cca27478a023585c572921",
+   "source": "EPDK Şarj İstasyonları REST web servisi",
+   "license": "Açık lisans metni bulunamadı (EPDK sayfası, kılavuz ve Swagger'da yok); yeniden yayım koşulu EPDK'dan teyit edilmeli",
+   "downloadedAt": "2026-12-21",
+   "resourceUrl": "https://apigateway.epdk.gov.tr/sarjIstasyonlari/",
+   "accessMethod": "GET, Content-Type application/json, gövde \"{}\" (tüm Türkiye)"
+  },
+  {
+   "path": "raw/epdk_api/swagger.json",
+   "bytes": 1362,
+   "sha256": "6dd3efe6fe85f4ed8b637736ffdbd5fd28691b572f8d00b8a4ea9d0fa866c839",
+   "source": "EPDK Şarj İstasyonları REST web servisi",
+   "license": "Açık lisans metni bulunamadı (EPDK sayfası, kılavuz ve Swagger'da yok); yeniden yayım koşulu EPDK'dan teyit edilmeli",
+   "downloadedAt": "2026-12-21",
+   "resourceUrl": "https://apigateway.epdk.gov.tr/sarjIstasyonlari?swagger="
+  }
+ ],
+ "processedFiles": [
+  {
+   "path": "processed/mahalle-endeksi-a1/boundaries/gaps-current-db.geojson",
+   "bytes": 182397,
+   "sha256": "0110b69373f4899d4fa97454494a861880af59e1cee2e7905b271954d1aded85"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/boundaries/kbb-mahalle-istatistik-2024.csv",
+   "bytes": 65595,
+   "sha256": "3e21b78c08bd4fc2b2e87b02cdbc0373315eb89d06301d06f80dedcd814316ee"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/boundaries/listing-project-neighborhood-check.csv",
+   "bytes": 4983,
+   "sha256": "2a29098dc9236c63e9c3cd2280dadef5a656bb5eb41e1a770bd0bfbaf7ff288b"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/boundaries/overlaps-current-db.geojson",
+   "bytes": 98188,
+   "sha256": "ff0463a0e79d06593a0b95518ffa7133c5e8785c2b7ccb0a2086baf410a4d7aa"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/boundaries/overlaps-kbb2024-candidate.geojson",
+   "bytes": 2641,
+   "sha256": "8975752b5d06b754ed4a79c14aa2835fd0f82bb3f00f3e585a39327bbf6c4c89"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/boundaries/partial-neighborhoods.csv",
+   "bytes": 32355,
+   "sha256": "991bd82b04d8bb7b7d6f1fbe8617593b011bb7612ad88f440bf2a305c0c0eeca"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/boundaries/pilot-boundaries-current-db.geojson",
+   "bytes": 1588811,
+   "sha256": "da499aabbfaf367a8e6b48427676a3af73e8355b10ce601148f341a6d1b07098"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/boundaries/pilot-boundaries-kbb2024-candidate.geojson",
+   "bytes": 2060569,
+   "sha256": "5015e2d9a8260af47bb8d395695e3d28ba92505ada0a7207982df4b5352fb6f1"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/boundaries/pilot-source-comparison.csv",
+   "bytes": 26450,
+   "sha256": "e11cbddaa5e1bd39a7ea3fa95f24374692e19eabf55c733685ca0805b2b00db5"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/demographics/konya-ilce-demografi-2025.json",
+   "bytes": 78308,
+   "sha256": "3946d51e26730c7fc0e23b09cf737292a088357cebacc1ee898b182d233ccf87"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/epdk-api/konya-sarj-istasyonlari.geojson",
+   "bytes": 366029,
+   "sha256": "bcca4ab19a41e86df7fa5e700bd7d1e4ab0bf67229c5ba11f9aec3f311205ba4"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/epdk-api/konya-sarj-soketleri.csv",
+   "bytes": 34489,
+   "sha256": "6a84056564bc00425548c930fb1eb0eec33b79609fd844bf49e9b48b9ad76f1c"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/final/ambiguous-matches.json",
+   "bytes": 10135,
+   "sha256": "eca349381f7b5dabd3c6ff2ccfa42a4229f7f4246294ad4f3743fef8a48bc101"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/final/charging.geojson",
+   "bytes": 27749,
+   "sha256": "be9298473151c78d5c850c622d7710b46be309fd0a5be939ae586de21d9aadf5"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/final/epdk-charging-stations-2025.json",
+   "bytes": 327716,
+   "sha256": "d0d79cae3e4668a28d497fb23ba4b2cac8d3a8ec9d7646dc8cc69d0af36d1150"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/final/fuel.geojson",
+   "bytes": 1097017,
+   "sha256": "254947e91a132e780947f3e554f7f468bbe4780597f3aa9e931426cffa469287"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/final/pilot-mahalle-coverage.csv",
+   "bytes": 25984,
+   "sha256": "5b84857cc98c02c8f7018ac6808def9403135f015c1330084d3b7880839cc96c"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/final/worship.geojson",
+   "bytes": 7892454,
+   "sha256": "dc9170bfddd15939a7fcdee2bca7573d1b71d65f4254451fe784e5633d95a93c"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/staged/epdk-charging-2024.json",
+   "bytes": 179420,
+   "sha256": "047637f185c5645255eff3fffcf05df624c405543ba8238da0b1727fd5d53479"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/staged/epdk-charging-2025.json",
+   "bytes": 265572,
+   "sha256": "4e334de3274ddeac0757945c0d5b6aa1e478a74bd0f022d1de3fa449d5893bc7"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/staged/excluded.json",
+   "bytes": 7293,
+   "sha256": "0e69f4d6f67482019dec98eaa46cade2b5229c763bd8b524161003cd65e56f27"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/staged/kbb-fuel.geojson",
+   "bytes": 352933,
+   "sha256": "6c7786c572258409ae86de05718e1187da6dff6ebf1a8e8af025cdeab5e70aba"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/staged/kbb-worship-csv-points.json",
+   "bytes": 242150,
+   "sha256": "a49ed638c5e7c898fa3fcf6f2926d433e2023875066f04faea2ec466afbb0934"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/staged/kbb-worship.geojson",
+   "bytes": 2693219,
+   "sha256": "92ca089a8fe18037833b20d5d2d9dd97a92e7c64a8b07aaac389e458fc01ac88"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/staged/osm-charging.geojson",
+   "bytes": 17717,
+   "sha256": "6291a86fa9b767908939e48aaf7d5efd8c98a6c3273cce6a2be7584a50d130f8"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/staged/osm-fuel.geojson",
+   "bytes": 298487,
+   "sha256": "9c5d21320566ba78036efd26400a698e5c251ecb4c5360a47cfdd8715cc98e75"
+  },
+  {
+   "path": "processed/mahalle-endeksi-a1/staged/osm-worship.geojson",
+   "bytes": 2824495,
+   "sha256": "1650085276cf061d8973db024777e0171d8fb5a604bd37c9f45e174f823f614a"
+  }
+ ]
+}

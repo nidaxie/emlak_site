@@ -7,7 +7,7 @@ import { neighborhoodIntelligenceService } from '@/services/neighborhood-intelli
 import type { NeighborhoodCategoryKey, NeighborhoodRadius } from '@/types/api';
 
 /**
- * Güvenli Muhit sorguları. Fiyat kartındaki etiket ile sekme AYNI sorguyu
+ * Mahalle Endeksi sorguları. Fiyat kartındaki etiket ile sekme AYNI sorguyu
  * (aynı anahtarı) kullanır; ikinci analiz isteği ve farklı sürüm oluşmaz.
  * Anahtar görüntüleyeni ve konumu içerir. Yarıçap ve kategori yalnız yakın
  * hizmet sorgusunu değiştirir, endeks yeniden istenmez.
@@ -62,5 +62,16 @@ export function useNearbyServices(subject: AnalysisSubject, scope: NearbyScope, 
     retry,
     staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** İlçe düzeyi demografi: mahalle kimliğine bağlıdır, puanı etkilemez. */
+export function useDistrictDemographics(neighborhoodId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [...neighborhoodKeys.all, 'district-demographics', neighborhoodId],
+    queryFn: () => neighborhoodIntelligenceService.districtDemographics(neighborhoodId!),
+    enabled: enabled && !!neighborhoodId && !isMockDataEnabled,
+    retry,
+    staleTime: 30 * 60_000,
   });
 }

@@ -99,7 +99,7 @@ FAZ 5.2A: Uçlar yalnız güvenilir katalogdaki kayıtları döner (`sourceId` d
 | PATCH  | `/properties/:id/images/:imageId/cover` | Bearer    | `AGENT` | —                             | `PropertyCoverResponse`             | Kapak                   |
 | DELETE | `/properties/:id/images/:imageId`       | Bearer    | `AGENT` | —                             | `DeletedPropertyImageResponse`      | Fotoğraf siler          |
 | GET    | `/properties`                           | Opsiyonel | —       | `PublicPropertyListQuery`     | `PaginatedResponse<PropertyCard>`   | Public liste            |
-| GET    | `/properties/:id`                       | Opsiyonel | —       | —                             | `PropertyDetail`                    | Public detay. Müteahhit/firma ilanında `project` yalnız bağlı proje yayında ise dolu, değilse `null` (proje engeli ilanı gizlemez) |
+| GET    | `/properties/:id`                       | Opsiyonel | —       | —                             | `PropertyDetail`                    | Public detay. Müteahhit/firma ilanında `project` (`id`, `name`, `city`, `district`, `coverImageUrl`) yalnız bağlı proje yayında ise dolu, değilse `null` (proje engeli ilanı gizlemez). Liste yanıtlarında `project` yalnız `id` ve `name` taşır |
 
 ## User Properties
 

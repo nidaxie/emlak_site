@@ -33,6 +33,7 @@ const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
 describe('Earthquake analysis engine (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let eventIds: Record<string, string> = {};
   let engine: EarthquakeAnalysisService;
   let origin = '';
   let sequence = 0;
@@ -53,7 +54,7 @@ describe('Earthquake analysis engine (e2e)', () => {
       .split(',')[0]
       .trim();
     await cleanupUsers();
-    await installHazardFixture(prisma);
+    eventIds = (await installHazardFixture(prisma)).eventIds;
     app.get(HazardDataVersionService).invalidate();
   });
 
@@ -864,6 +865,79 @@ describe('Earthquake analysis engine (e2e)', () => {
       .get('/api/v1/hazards/admin/earthquake-analysis/stats')
       .set(auth(admin.token));
     expect(stats.status).toBe(200);
+  });
+
+  it('serves the bounded admin earthquake map to ADMIN only', async () => {
+    const user = await account();
+    const agent = await account(Role.AGENT);
+    const admin = await account(Role.ADMIN);
+    const id = await listing('/api/v1/user-properties', user.token);
+    await engine.drain();
+    const map = '/api/v1/hazards/admin/earthquake-map';
+    // Fikstür noktası çevresi; e6 (60 km) kutunun dışındadır.
+    const box = 'minLat=37.6&maxLat=38.3&minLng=32.2&maxLng=32.8';
+    for (const url of [
+      `${map}/events?${box}`,
+      `${map}/faults?${box}&zoom=6`,
+      `${map}/subjects`,
+    ]) {
+      expect([url, (await http().get(url)).status]).toEqual([url, 401]);
+      for (const token of [user.token, agent.token]) {
+        const res = await http().get(url).set(auth(token));
+        expect([url, res.status]).toEqual([url, 403]);
+      }
+    }
+    const read = (url: string) => http().get(url).set(auth(admin.token));
+    const ids = (body: unknown) => arr(obj(body).items).map((i) => obj(i).id);
+
+    const events = await read(`${map}/events?${box}&minMagnitude=3`);
+    expect(events.status).toBe(200);
+    // Büyükten küçüğe; kanonik olmayan e7 (M4,1) hiç dönmez.
+    expect(ids(events.body)).toEqual(
+      ['e4', 'e1', 'e3', 'e5'].map((k) => eventIds[k]),
+    );
+    expect(obj(events.body)).toMatchObject({ total: 4, limited: false });
+    const first = await read(`${map}/events?${box}&minMagnitude=0&limit=2`);
+    expect(obj(first.body)).toMatchObject({ total: 5, limited: true });
+    expect(ids(first.body)).toHaveLength(2);
+    const usgs = await read(
+      `${map}/events?${box}&minMagnitude=0&provider=USGS`,
+    );
+    expect(ids(usgs.body)).toEqual([eventIds.e3]);
+    const recent = await read(`${map}/events?${box}&minMagnitude=0&years=5`);
+    expect(ids(recent.body)).toEqual(['e1', 'e2'].map((k) => eventIds[k]));
+
+    // Uzak ölçekte fay, yakın ölçekte segment bazında.
+    const far = obj((await read(`${map}/faults?${box}&zoom=6`)).body);
+    const near = obj((await read(`${map}/faults?${box}&zoom=12`)).body);
+    expect(far.grouping).toBe('FAULT');
+    expect(near.grouping).toBe('SEGMENT');
+    const names = arr(far.features).map((f) => obj(obj(f).properties).name);
+    expect(names.sort()).toEqual(['E2E A FAYI', 'E2E B FAYI', 'E2E C FAYI']);
+    expect(arr(near.features)).toHaveLength(5);
+    // Çizilebilir çizgi geometrisi: boş GeometryCollection dönmemeli.
+    for (const f of [...arr(far.features), ...arr(near.features)]) {
+      const geometry = obj(obj(f).geometry);
+      expect(geometry.type).toMatch(/^(Multi)?LineString$/);
+      expect(arr(geometry.coordinates).length).toBeGreaterThan(0);
+    }
+
+    const subjects = await read(`${map}/subjects`);
+    expect(
+      arr(obj(subjects.body).items)
+        .map(obj)
+        .find((s) => s.subjectId === id),
+    ).toMatchObject({ kind: 'property', status: 'COMPLETED', score: 31 });
+
+    for (const bad of [
+      `${map}/events`,
+      `${map}/events?minLat=38&maxLat=37&minLng=32&maxLng=33`,
+      `${map}/events?${box}&limit=5000`,
+      `${map}/events?${box}&minMagnitude=abc`,
+      `${map}/faults?${box}`,
+    ]) {
+      expect([bad, (await read(bad)).status]).toEqual([bad, 400]);
+    }
   });
 
   it('removes analyses when the listing is deleted (cascade)', async () => {

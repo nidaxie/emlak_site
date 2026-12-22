@@ -51,6 +51,23 @@ export const formatDateTime = (iso: string | null | undefined) =>
     : '—';
 
 /** "Çok düşük" → "Göreli olarak çok düşük" */
+/** "%90'ından", "%11'inden", "%50'sinden": sayının okunuşuna göre iyelik + ayrılma eki. */
+export function percentAblative(n: number) {
+  const ones = ['ından', 'inden', 'sinden', 'ünden', 'ünden', 'inden', 'sından', 'sinden', 'inden', 'undan'];
+  const tens = ['', 'undan', 'sinden', 'undan', 'ından', 'sinden', 'ından', 'inden', 'inden', 'ından'];
+  const v = Math.round(Math.min(100, Math.max(0, n)));
+  const suffix = v === 100 ? 'ünden' : v % 10 !== 0 ? ones[v % 10] : v === 0 ? 'ından' : tens[v / 10];
+  return `%${v}'${suffix}`;
+}
+
+/** Skor = tehlikesi bu konumdan düşük olan Türkiye kara alanı yüzdesi. */
+export function hazardSentence(score: number) {
+  const v = Math.round(score);
+  if (v <= 0) return "Bu konumun deprem tehlikesi, Türkiye kara alanının büyük bölümüyle aynı düzeyde veya daha düşüktür.";
+  if (v >= 100) return "Bu konumun deprem tehlikesi, Türkiye kara alanının neredeyse tamamından daha yüksektir.";
+  return `Bu konumun deprem tehlikesi, Türkiye kara alanının yaklaşık ${percentAblative(v)} daha yüksektir.`;
+}
+
 export const relativeLabel = (label: string) => `Göreli olarak ${label.toLocaleLowerCase('tr-TR')}`;
 
 export type EarthquakeView =

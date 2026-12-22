@@ -1,0 +1,15 @@
+flowchart TB
+  a["ADMIN girişi (JWT, rol ADMIN)"] --> b{"Menü"}
+  b --> c["/admin/deprem-analizi"]
+  b --> d["/admin/guvenli-muhit"]
+  c --> c1["GET /hazards/sources · /admin/earthquake-analysis/stats"]
+  c --> c2["GET /admin/earthquake-analysis/analyses?kind&status&page"]
+  c --> c3["POST /admin/earthquake-analysis/recompute {dryRun, force, kind, ids}"]
+  c3 --> c4["EarthquakeAnalysisService.backfill (idempotent, sıralı)"]
+  d --> d1["GET /admin/summary (+ ilan/proje durumları)"]
+  d --> d2["GET /boundaries (204 poligon) + /admin/neighborhoods?filtreler"]
+  d --> d3["GET /admin/neighborhoods/:id (poligon, örnekleme, kaynaklar)"]
+  d --> d4["POST /admin/recompute {scope, dryRun, force, ids}"]
+  d4 --> d5["NeighborhoodRecomputeService: tek iş, 25'lik partiler,<br/>veri değişirse geri alma, audit_logs kaydı"]
+  c4 & d5 --> e["location_analyses / neighborhood_analyses güncellenir"]
+  e --> f["Kamu sekmeleri bir sonraki okumada yeni sonucu gösterir"]

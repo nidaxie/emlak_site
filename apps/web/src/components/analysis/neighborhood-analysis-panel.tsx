@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Info, Loader2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ChartColumn, Gauge, Info, List, Loader2, MapPin, RefreshCw, Users } from 'lucide-react';
 import { useLocation, useSearch } from 'wouter';
 import type { AnalysisSubject } from '@/hooks/use-earthquake-analysis';
 import { NEARBY_LIMIT, useNearbyServices, useNeighborhoodAnalysis, type NearbyScope } from '@/hooks/use-neighborhood-analysis';
@@ -7,7 +7,10 @@ import { tilesConfigured } from '@/components/location/map-config';
 import type { TileState } from '@/components/location/leaflet-maps';
 import type { ServiceMarker, ServiceSelection } from '@/components/location/neighborhood-services-map';
 import type { LocationNeighborhoodResponse, NearbyServiceItem, NeighborhoodCategoryKey, NeighborhoodLocationAccess, NeighborhoodRadius } from '@/types/api';
-import { TONE_CLASSES, formatCount, formatDate, formatDateTime } from './earthquake-presentation';
+import { TONE_CLASSES, formatCount, formatDate } from './earthquake-presentation';
+import { AnalysisSubtabs, type AnalysisSection } from './analysis-subtabs';
+import { useDetailTab } from './detail-tabs';
+import { DistrictDemographics } from './district-demographics';
 import { AccessScale, CategoryScores } from './neighborhood-categories';
 import {
   CATEGORY_META,
@@ -17,8 +20,9 @@ import {
   neighborhoodName,
   neighborhoodView,
   radiusLabel,
-  serviceName,
+  knownName, serviceName,
 } from './neighborhood-presentation';
+import { ServiceIcon } from './service-icons';
 
 const NeighborhoodServicesMap = lazy(() =>
   import('@/components/location/neighborhood-services-map').then((m) => ({ default: m.NeighborhoodServicesMap })),
@@ -55,24 +59,31 @@ function useNearbyScope() {
   return [scope, setScope] as const;
 }
 
+/** Alt sekmeler; etkin olan URL'de tutulur, varsayılan ilkidir. */
+const SECTIONS: AnalysisSection[] = [
+  { value: 'genel', label: 'Genel Değerlendirme', icon: Gauge },
+  { value: 'hizmetler', label: 'Çevredeki Hizmetler', icon: MapPin },
+  { value: 'demografi', label: 'Demografik Yapı', icon: Users },
+];
+const SECTION_VALUES = SECTIONS.map((s) => s.value);
+
 export function NeighborhoodAnalysisPanel({ subject, subjectName }: { subject: AnalysisSubject; subjectName: SubjectName }) {
   const query = useNeighborhoodAnalysis(subject);
   const view = neighborhoodView(query.data, query.error, query.isLoading);
   const data = view.kind === 'loading' ? undefined : view.data;
   const scored = view.kind === 'result' || view.kind === 'partial';
+  const access = data?.locationAccessibility ?? null;
+  const [section, setSection] = useDetailTab(SECTION_VALUES, 'genel', 'muhit-bolum');
+  // Sorgu alt sekmenin üstünde durur: sekmeye dönüldüğünde yeni yanıt gelene
+  // kadar önceki harita korunur. İstek yalnız alt sekme açıkken yapılır.
+  const [scope, setScope] = useNearbyScope();
+  const services = useNearbyServices(subject, scope, data?.metadata.dataVersion ?? '', !!access && section === 'hizmetler');
 
-  return (
-    <section className="min-w-0" aria-labelledby="neighborhood-analysis-title" data-testid="panel-neighborhood-analysis">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="neighborhood-analysis-title" className="font-display text-2xl font-bold">Güvenli Muhit</h2>
-        {scored && data && <p className="text-xs text-muted-foreground" data-testid="text-neighborhood-computed-at">Veri tarihi: {formatDate(data.neighborhoodAnalysis.calculatedAt)}</p>}
-      </div>
-
-      {view.kind === 'loading' && (
-        <div className="mt-4 grid gap-3" aria-busy="true" aria-label="Güvenli Muhit analizi yükleniyor">
-          <div className="skeleton h-44" /><div className="skeleton h-24" />
-        </div>
-      )}
+  const attributions = data && (scored || access) && (
+    <p className="mt-4 text-xs text-muted-foreground" data-testid="text-neighborhood-attributions">Kaynaklar: {data.metadata.attributions.join(' · ')}</p>
+  );
+  const overview = (
+    <>
       {view.kind === 'message' && (
         <Notice pending={view.tone === 'pending'} title={view.title} text={view.text} onRetry={view.retry ? () => void query.refetch() : undefined} retrying={query.isFetching} />
       )}
@@ -82,18 +93,55 @@ export function NeighborhoodAnalysisPanel({ subject, subjectName }: { subject: A
           <Methodology data={view.data} />
         </>
       )}
-      {data?.locationAccessibility && (
-        <NearbyServices subject={subject} subjectName={subjectName} data={data} access={data.locationAccessibility} />
-      )}
-
       {data && (
-        <p className="mt-6 flex gap-2 rounded-xl bg-muted/70 p-4 text-sm leading-6 text-muted-foreground" data-testid="text-neighborhood-disclaimer">
+        <p className="mt-4 flex gap-2 rounded-xl bg-muted/70 p-4 text-sm leading-6 text-muted-foreground" data-testid="text-neighborhood-disclaimer">
           <Info size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
           <span>{data.disclaimer}</span>
         </p>
       )}
-      {data && (scored || data.locationAccessibility) && (
-        <p className="mt-3 text-xs text-muted-foreground" data-testid="text-neighborhood-attributions">Kaynaklar: {data.metadata.attributions.join(' · ')}</p>
+      {scored && attributions}
+    </>
+  );
+
+  return (
+    <section className="min-w-0" aria-labelledby="neighborhood-analysis-title" data-testid="panel-neighborhood-analysis">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="neighborhood-analysis-title" className="font-display text-2xl font-bold">Mahalle Endeksi</h2>
+        {scored && data && <p className="text-xs text-muted-foreground" data-testid="text-neighborhood-computed-at">Veri tarihi: {formatDate(data.neighborhoodAnalysis.calculatedAt)}</p>}
+      </div>
+
+      {view.kind === 'loading' && (
+        <div className="mt-4 grid gap-3" aria-busy="true" aria-label="Mahalle Endeksi yükleniyor">
+          <div className="skeleton h-44" /><div className="skeleton h-24" />
+        </div>
+      )}
+      {view.kind !== 'loading' && !(data && (scored || access)) && overview}
+      {data && (scored || access) && (
+        <AnalysisSubtabs
+          sections={SECTIONS}
+          value={section}
+          onChange={setSection}
+          label="Mahalle Endeksi bölümleri"
+          idPrefix="neighborhood"
+          content={{
+            genel: overview,
+            hizmetler: (
+              <>
+                {access ? (
+                  <NearbyServices subjectName={subjectName} data={data} access={access} scope={scope} setScope={setScope} query={services} />
+                ) : (
+                  <Notice pending={false} title="Yakın hizmetler görüntülenemiyor" text="Bu konum için çevredeki hizmetler şu anda hesaplanmış değil." />
+                )}
+                {attributions}
+              </>
+            ),
+            demografi: scored ? (
+              <DistrictDemographics neighborhoodId={data.neighborhood.id} />
+            ) : (
+              <Notice pending={false} title="İlçe nüfus bilgileri gösterilmiyor" text="Bu kayıt için mahalle değerlendirmesi bulunmadığından ilçe nüfus bilgileri gösterilmiyor." />
+            ),
+          }}
+        />
       )}
     </section>
   );
@@ -118,12 +166,26 @@ function Notice({ pending, title, text, onRetry, retrying }: { pending: boolean;
   );
 }
 
+/** Doğal özet: yalnız hesaplanan kategorilerden; eksik kategori için olumlu iddia yok. */
+function overviewSentence(view: Extract<ReturnType<typeof neighborhoodView>, { kind: 'result' | 'partial' }>) {
+  const scored = view.data.neighborhoodAnalysis.categories.filter((c) => c.score !== null).sort((a, b) => b.score! - a.score!);
+  const name = view.data.neighborhood.name ? neighborhoodName(view.data.neighborhood.name) : 'Bu mahalle';
+  const lower = (text: string) => text.toLocaleLowerCase('tr-TR');
+  const parts: string[] = [];
+  if (view.kind === 'result') parts.push(`${name}, günlük hizmetlere erişimde genel olarak “${lower(view.label)}” düzeyinde.`);
+  else parts.push(`${name} için ${scored.length} başlık hesaplanabildi; eksik başlıklar için değerlendirme yapılmadı.`);
+  if (scored.length >= 2 && scored[0].score! - scored[scored.length - 1].score! >= 5) {
+    parts.push(`Erişimin en güçlü olduğu başlık ${lower(scored[0].label)}, en sınırlı olduğu başlık ${lower(scored[scored.length - 1].label)}.`);
+  }
+  return parts.join(' ');
+}
+
 function NeighborhoodOverview({ view }: { view: Extract<ReturnType<typeof neighborhoodView>, { kind: 'result' | 'partial' }> }) {
   const { data } = view;
   const index = data.neighborhoodAnalysis;
   const reasons = index.dataCoverage?.missingReasons ?? [];
   return (
-    <div className="mt-4 rounded-2xl border border-border bg-card p-5 sm:p-6" data-testid="card-neighborhood-score">
+    <div className="rounded-2xl border border-border bg-card p-5 sm:p-6" data-testid="card-neighborhood-score">
       <h3 className="font-display text-xl font-bold">Mahalle genel değerlendirmesi</h3>
       <p className="mt-1 text-sm text-muted-foreground" data-testid="text-neighborhood-name">
         {data.neighborhood.name ? neighborhoodName(data.neighborhood.name) : '—'}{data.neighborhood.district ? `, ${data.neighborhood.district}` : ''}
@@ -147,27 +209,29 @@ function NeighborhoodOverview({ view }: { view: Extract<ReturnType<typeof neighb
           {reasons.length > 0 && <ul className="mt-2 grid list-disc gap-1 pl-5 text-xs leading-5 text-muted-foreground">{reasons.map((reason) => <li key={reason.code}>{reason.label}</li>)}</ul>}
         </div>
       )}
-      <p className="mt-4 text-sm leading-6">Bu endeks, mahallenin temel hizmetlere konumsal erişimini değerlendirir. Aynı mahalledeki tüm ilan ve projelerde aynıdır.</p>
+      <p className="mt-4 text-sm leading-6" data-testid="text-neighborhood-summary">{overviewSentence(view)}</p>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">Mahalle Endeksi, mahallenin günlük hizmetlere yakınlığını gösterir. Suç, güvenlik veya bina sağlamlığı ölçümü değildir; aynı mahalledeki tüm ilan ve projelerde aynıdır.</p>
       <div className="mt-3 border-t border-border pt-1">
-        <CategoryScores categories={index.categories} demographics={data.demographics} environmentalRisks={data.environmentalRisks} />
+        <CategoryScores categories={index.categories} />
       </div>
     </div>
   );
 }
 
 function Methodology({ data }: { data: LocationNeighborhoodResponse }) {
-  const { dataCoverage: coverage, categories, algorithmVersion, dataVersion, calculatedAt } = data.neighborhoodAnalysis;
-  const weights = new Set(categories.map((c) => c.weight));
+  const coverage = data.neighborhoodAnalysis.dataCoverage;
   return (
     <details className="mt-3 rounded-2xl border border-border bg-card p-4 text-sm" data-testid="details-neighborhood-methodology">
       <summary className="cursor-pointer font-semibold text-primary">Bu skor nasıl hesaplanıyor?</summary>
-      <ul className="mt-3 grid list-disc gap-2 pl-5 leading-6 text-muted-foreground">
-        <li>Mahallenin yerleşim alanlarına {coverage ? <b>{coverage.gridM} m</b> : 'eşit'} aralıklı örnek noktalar yerleştirilir{coverage ? <> (bu mahallede <b>{formatCount(coverage.samplePoints)}</b> nokta)</> : null}. Her noktadan en yakın hizmete kuş uçuşu uzaklık ölçülür; yürüme süresi değildir.</li>
-        <li><code className="rounded bg-muted px-1 [overflow-wrap:anywhere]">Hizmet erişim puanı = 100 × eşik içindeki örnek nokta / geçerli örnek nokta</code>. Her türün eşik uzaklığı kategori ayrıntısında yazar.</li>
-        <li>{coverage ? formatCount(coverage.totalServiceTypes) : ''} hizmet türü {formatCount(categories.length)} kategoride toplanır; {weights.size === 1 ? 'kategoriler eşit ağırlıklıdır' : 'kategori ağırlıkları farklıdır'}. Komşu mahalledeki hizmetler de sayılır.</li>
-        <li>Bir hizmet türünün kaydı yeterli değilse puan uydurulmaz ve genel endeks verilmez. Demografi ve çevresel risk verisi olmadığı için endekse katılmaz; deprem analizi ayrı sekmededir.</li>
-        <li>Yarıçap ve kategori filtreleri yalnız yakın hizmetleri değiştirir, endeksi değiştirmez. Çalışma Konya’nın Karatay, Meram ve Selçuklu ilçelerini kapsayan bir pilottur.</li>
-        <li>Hesaplama {formatDateTime(calculatedAt)} · Yöntem sürümü {algorithmVersion ?? '—'} · Veri sürümü {dataVersion ?? '—'}</li>
+      <p className="mt-3 leading-6 text-muted-foreground">Mahallenin yerleşim alanlarında hastane, okul, park, toplu taşıma, market ve diğer günlük hizmetlere erişim incelenir. Bu bilgiler bir araya getirilerek Mahalle Endeksi oluşturulur.</p>
+      <ul className="mt-2 grid list-disc gap-1.5 pl-5 leading-6 text-muted-foreground">
+        <li>Mahallenin yerleşim alanına eşit aralıklarla yerleştirilen noktalardan en yakın hizmete olan kuş uçuşu uzaklık ölçülür.</li>
+        <li>Hizmetler beş başlıkta toplanır: sağlık, ulaşım, eğitim ve sosyal yaşam, yeşil alanlar ve günlük ihtiyaçlar. Her başlık genel puana eşit katkı yapar.</li>
+        <li>Bir hizmetin kayıtları doğrulanamazsa puan tahmin edilmez ve genel puan verilmez.</li>
+        <li>Komşu mahallelerdeki hizmetler de hesaba katılır. Haritadaki filtreler puanı değiştirmez.</li>
+        <li>Şu anda yalnızca Konya’nın Karatay, Meram ve Selçuklu ilçelerinde sunulur.</li>
+        {coverage && coverage.samplingBasis === 'AREA_FALLBACK' && <li>Bu mahallede yerleşim alanı verisi yeterli olmadığı için noktalar tüm mahalle alanına yayıldı; bu nedenle genel puan verilmedi.</li>}
+        {coverage && !coverage.coreUrban && <li>Bu mahalle kent merkezinin dışında kaldığı için market kayıtlarının eksiksizliği doğrulanamadı.</li>}
       </ul>
       <h4 className="mt-4 font-semibold">Veri kaynakları</h4>
       <ul className="mt-2 grid list-disc gap-1 pl-5 text-xs leading-5 text-muted-foreground">
@@ -177,40 +241,53 @@ function Methodology({ data }: { data: LocationNeighborhoodResponse }) {
   );
 }
 
-/** Özet: en yakın hastane, eczane, durak, okul, park ve market. */
-const NEAREST: Array<{ label: string; types: string[] }> = [
-  { label: 'Hastane', types: ['hospital'] },
-  { label: 'Eczane', types: ['pharmacy'] },
-  { label: 'Toplu taşıma durağı', types: ['transit_stop', 'frequent_transit_stop'] },
-  { label: 'Okul', types: ['primary_school', 'middle_school', 'high_school'] },
-  { label: 'Park', types: ['park'] },
-  { label: 'Market', types: ['grocery'] },
+/** En yakın sekiz hizmet; simge türden, renk kategoriden gelir. */
+const NEAREST: Array<{ label: string; category: NeighborhoodCategoryKey; icon: string; types: string[] }> = [
+  { label: 'Hastane', category: 'HEALTH_EMERGENCY', icon: 'hospital', types: ['hospital'] },
+  { label: 'Eczane', category: 'HEALTH_EMERGENCY', icon: 'pharmacy', types: ['pharmacy'] },
+  { label: 'Toplu taşıma', category: 'TRANSPORT', icon: 'bus_stop', types: ['transit_stop', 'frequent_transit_stop'] },
+  { label: 'Okul', category: 'EDUCATION_SOCIAL', icon: 'school', types: ['primary_school', 'middle_school', 'high_school'] },
+  { label: 'Park', category: 'GREEN_ENVIRONMENT', icon: 'park', types: ['park'] },
+  { label: 'Market', category: 'DAILY_NEEDS', icon: 'grocery', types: ['grocery'] },
+  { label: 'Akaryakıt', category: 'TRANSPORT', icon: 'fuel_station', types: ['fuel_station'] },
+  { label: 'İbadethane', category: 'EDUCATION_SOCIAL', icon: 'worship_place', types: ['worship_place'] },
 ];
 
 function NearestSummary({ access }: { access: NeighborhoodLocationAccess }) {
+  const cards = NEAREST.map((card) => {
+    const rows = access.nearestServices.filter((s) => card.types.includes(s.serviceType));
+    const best = rows
+      .filter((s) => s.nearest?.distanceM != null)
+      .sort((a, b) => a.nearest!.distanceM! - b.nearest!.distanceM!)[0];
+    return { ...card, distanceM: best?.nearest?.distanceM ?? null, name: knownName(best?.nearest?.name), verified: rows.some((s) => s.coverageVerified) };
+  });
+  const unverified = cards.filter((card) => !card.verified).map((card) => card.label);
   return (
-    <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="list-neighborhood-nearest">
-      {NEAREST.map(({ label, types }) => {
-        const rows = access.nearestServices.filter((s) => types.includes(s.serviceType));
-        const best = rows
-          .filter((s) => s.nearest?.distanceM != null)
-          .sort((a, b) => a.nearest!.distanceM! - b.nearest!.distanceM!)[0];
-        const verified = rows.some((s) => s.coverageVerified);
-        return (
-          <div key={label} className="min-w-0 rounded-xl border border-border bg-card p-4">
-            <dt className="text-xs text-muted-foreground">En yakın {label.toLocaleLowerCase('tr-TR')}</dt>
-            <dd>
-              <span className="mt-1 block text-xl font-bold">{best ? formatDistance(best.nearest!.distanceM!) : 'Kayıt yok'}</span>
-              {best && <span className="mt-0.5 block text-xs text-muted-foreground [overflow-wrap:anywhere]">{serviceName(best.nearest!.name, best.label)}</span>}
-              {!verified && <span className="mt-0.5 block text-xs text-muted-foreground">Kayıtların eksiksizliği doğrulanmadı</span>}
+    <div className="mt-4">
+      <dl className="grid auto-rows-fr grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-4" data-testid="list-neighborhood-nearest">
+        {cards.map(({ label, category, icon, distanceM, name }) => (
+          <div key={label} className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-3.5">
+            <dt className="flex min-w-0 items-center gap-2.5 text-sm font-semibold leading-tight">
+              <ServiceIcon category={category} type={icon} /><span className="min-w-0">{label}</span>
+            </dt>
+            <dd className="mt-2.5">
+              <span className={`block font-display font-extrabold leading-8 ${distanceM === null ? 'text-base text-muted-foreground' : 'text-2xl'}`}>{distanceM === null ? 'Kayıt yok' : formatDistance(distanceM)}</span>
+              {name && <span className="mt-0.5 line-clamp-2 text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]" title={name}>{name}</span>}
             </dd>
           </div>
-        );
-      })}
-    </dl>
+        ))}
+      </dl>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground" data-testid="text-neighborhood-nearest-note">
+        En yakın hizmetler · Kuş uçuşu mesafe
+        {unverified.length > 0 && <span className="block">Kayıtlarının eksiksizliği doğrulanmayan: {unverified.join(', ')}</span>}
+      </p>
+    </div>
   );
 }
 
+const lowerTr = (text: string) => text.toLocaleLowerCase('tr-TR');
+const segment = (active: boolean) =>
+  `min-h-9 rounded-lg px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${active ? 'bg-primary text-white shadow-sm' : 'text-foreground hover:bg-card'}`;
 const chip = (active: boolean) =>
   `inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${active ? 'border-primary bg-primary text-white' : 'border-border bg-card text-foreground hover:border-primary/60'}`;
 
@@ -221,9 +298,14 @@ function CategoryLetter({ category }: { category: NeighborhoodCategoryKey }) {
 
 const isCategory = (value: string): value is NeighborhoodCategoryKey => value in CATEGORY_META;
 
-function NearbyServices({ subject, subjectName, data, access }: { subject: AnalysisSubject; subjectName: SubjectName; data: LocationNeighborhoodResponse; access: NeighborhoodLocationAccess }) {
-  const [scope, setScope] = useNearbyScope();
-  const query = useNearbyServices(subject, scope, data.metadata.dataVersion, true);
+function NearbyServices({ subjectName, data, access, scope, setScope, query }: {
+  subjectName: SubjectName;
+  data: LocationNeighborhoodResponse;
+  access: NeighborhoodLocationAccess;
+  scope: NearbyScope;
+  setScope: (next: NearbyScope) => void;
+  query: ReturnType<typeof useNearbyServices>;
+}) {
   const [selection, setSelection] = useState<ServiceSelection | null>(null);
   const [visible, setVisible] = useState(PAGE);
   const [tiles, setTiles] = useState<TileState>('loading');
@@ -264,34 +346,35 @@ function NearbyServices({ subject, subjectName, data, access }: { subject: Analy
   const scopeLabel = `${radiusLabel(shown.radiusM)} içinde${shown.category ? ` · ${categoryLabels.get(shown.category) ?? CATEGORY_META[shown.category].short}` : ''}`;
 
   return (
-    <div className="mt-8" data-testid="section-neighborhood-nearby">
-      <h3 className="font-display text-xl font-bold">Bu {subjectName === 'ilan' ? 'ilan' : 'proje'} çevresindeki hizmetler</h3>
+    <div data-testid="section-neighborhood-nearby">
+      <h3 className="flex items-center gap-2 font-display text-xl font-bold"><MapPin size={20} className="shrink-0 text-primary" aria-hidden="true" />Bu {subjectName === 'ilan' ? 'ilan' : 'proje'} çevresindeki hizmetler</h3>
       <p className="mt-1 text-sm leading-6 text-muted-foreground">
-        Bu bölüm {subjectName === 'ilan' ? 'ilanın' : 'projenin'} haritada onaylanan noktasına göre hesaplanır; mahalle puanından bağımsızdır. Uzaklıklar kuş uçuşudur.
+        Bu bölüm {subjectName === 'ilan' ? 'ilanın' : 'projenin'} haritada onaylanan noktasına göre hesaplanır; mahalle puanından bağımsızdır.
         {subjectName === 'proje' && ' Proje Olanakları sekmesindeki bilgiler ise proje sahibinin beyanıdır.'}
       </p>
       <NearestSummary access={access} />
 
       <div className="mt-4 grid gap-4 rounded-2xl border border-border bg-card p-4" role="group" aria-label="Yakın hizmet filtreleri">
         <fieldset className="min-w-0">
-          <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">Yarıçap</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {RADII.map((radiusM) => <button key={radiusM} type="button" aria-pressed={scope.radiusM === radiusM} onClick={() => change({ ...scope, radiusM })} className={chip(scope.radiusM === radiusM)} data-testid={`filter-neighborhood-radius-${radiusM}`}>{radiusLabel(radiusM)}</button>)}
+          <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">{subjectName === 'ilan' ? 'İlanın' : 'Projenin'} çevresinde bakılacak uzaklık</legend>
+          <div className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-muted/50 p-1">
+            {RADII.map((radiusM) => <button key={radiusM} type="button" aria-pressed={scope.radiusM === radiusM} onClick={() => change({ ...scope, radiusM })} className={segment(scope.radiusM === radiusM)} data-testid={`filter-neighborhood-radius-${radiusM}`}>{radiusLabel(radiusM)}</button>)}
           </div>
         </fieldset>
         <fieldset className="min-w-0">
-          <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">Kategori</legend>
+          <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">Haritada gösterilecek hizmetler</legend>
           <div className="flex flex-wrap gap-1.5">
-            <button type="button" aria-pressed={scope.category === null} onClick={() => change({ ...scope, category: null })} className={chip(scope.category === null)} data-testid="filter-neighborhood-category-all">Tümü</button>
+            <button type="button" aria-pressed={scope.category === null} onClick={() => change({ ...scope, category: null })} className={chip(scope.category === null)} data-testid="filter-neighborhood-category-all">Tüm hizmetler</button>
             {CATEGORY_ORDER.map((key) => <button key={key} type="button" aria-pressed={scope.category === key} onClick={() => change({ ...scope, category: key })} className={chip(scope.category === key)} data-testid={`filter-neighborhood-category-${key}`}><CategoryLetter category={key} />{CATEGORY_META[key].short}</button>)}
           </div>
+          <p className="mt-2 text-xs text-muted-foreground">Ulaşım akaryakıt istasyonlarını, eğitim ve sosyal yaşam ibadethaneleri de içerir.</p>
         </fieldset>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground" aria-live="polite" data-testid="text-neighborhood-scope">
+      <p className="mt-2 text-sm text-muted-foreground" aria-live="polite" data-testid="text-neighborhood-scope">
         {switching || (query.isLoading && !result)
-          ? 'Seçilen kapsam yükleniyor…'
+          ? 'Seçilen hizmetler yükleniyor…'
           : result
-            ? `${scopeLabel}: ${formatCount(result.total)} hizmet.${result.truncated ? ` Haritada ve listede en yakın ${formatCount(result.returned)} tanesi var.` : ''}`
+            ? `${subjectName === 'ilan' ? 'İlanın' : 'Projenin'} ${radiusLabel(shown.radiusM)} çevresindeki ${shown.category ? lowerTr(CATEGORY_META[shown.category].short) + ' hizmetleri' : 'seçili hizmetler'} gösteriliyor (${formatCount(result.total)} kayıt).${result.truncated ? ` Haritada ve listede en yakın ${formatCount(result.returned)} tanesi var.` : ''}`
             : ''}
       </p>
 
@@ -319,7 +402,7 @@ function NearbyServices({ subject, subjectName, data, access }: { subject: Analy
         {tilesConfigured && tiles === 'error' && <p role="status" className="absolute inset-x-3 bottom-3 z-[500] rounded-lg bg-card/95 p-2 text-center text-xs font-semibold">Harita görüntüsü yüklenemedi. Hizmetler aşağıdaki listededir.</p>}
       </div>
       <p className="mt-2 text-xs leading-5 text-muted-foreground">
-        Kesikli daire {radiusLabel(shown.radiusM)} yarıçapı gösterir. Sayılı yeşil daireler birden çok hizmeti toplar; yakınlaştırmak için seçin.
+        Kesikli daire seçilen {radiusLabel(shown.radiusM)} uzaklığı gösterir. Sayılı yeşil daireler yakın noktaları bir arada gösterir; yakınlaştırmak için seçin. Uzaklıklar kuş uçuşudur.
       </p>
 
       {result && (
@@ -338,7 +421,7 @@ function ServiceList({ items, total, visible, onMore, selectedIds, onSelect, sco
   const extra = items.slice(count).filter((item) => selectedIds.includes(item.id));
   return (
     <div>
-      <h4 className="font-semibold">Yakın hizmetler</h4>
+      <h4 className="flex items-center gap-2 font-semibold"><List size={17} className="shrink-0 text-primary" aria-hidden="true" />Çevredeki hizmetler</h4>
       {items.length === 0 ? (
         <p className="mt-2 rounded-xl bg-muted p-4 text-sm text-muted-foreground" data-testid="text-neighborhood-no-services">{scopeLabel} kayıtlı hizmet bulunamadı. Bu, çevrede hizmet olmadığı anlamına gelmeyebilir.</p>
       ) : (
@@ -349,8 +432,8 @@ function ServiceList({ items, total, visible, onMore, selectedIds, onSelect, sco
               return (
                 <li key={item.id}>
                   <button type="button" onClick={() => onSelect(item.id)} aria-pressed={active} className={`flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-primary ${active ? 'bg-secondary' : ''}`} data-testid={`item-service-${item.id}`}>
-                    {isCategory(item.category) && <CategoryLetter category={item.category} />}
-                    <span className="min-w-0 flex-1"><span className="block font-semibold [overflow-wrap:anywhere]">{item.name?.trim() || 'Adı kayıtlı değil'}</span><span className="block text-xs text-muted-foreground">{item.label}</span></span>
+                    {isCategory(item.category) && <ServiceIcon size="sm" category={item.category} type={item.serviceType} />}
+                    <span className="min-w-0 flex-1"><span className="block font-semibold [overflow-wrap:anywhere]">{knownName(item.name) ?? 'Adı kayıtlı değil'}</span><span className="block text-xs text-muted-foreground">{item.label}</span></span>
                     <span className="shrink-0 font-semibold">{formatDistance(item.distanceM)}</span>
                   </button>
                 </li>
@@ -374,13 +457,16 @@ function CategoryCounts({ counts, total, labels, only, scopeLabel }: { counts: P
   const max = Math.max(1, ...rows.map((row) => row.count));
   return (
     <div data-testid="chart-neighborhood-counts">
-      <h4 className="font-semibold">Kategorilere göre hizmet sayısı</h4>
+      <h4 className="flex items-center gap-2 font-semibold"><ChartColumn size={17} className="shrink-0 text-primary" aria-hidden="true" />Kategorilere göre hizmet sayısı</h4>
       <p className="mt-0.5 text-xs text-muted-foreground">{scopeLabel}, toplam {formatCount(total)}. Kayıt sayısıdır, kalite puanı değildir.</p>
       <ul className="mt-3 grid gap-3 text-sm">
         {rows.map(({ key, count }) => (
-          <li key={key}>
-            <div className="flex items-baseline justify-between gap-3"><span>{labels.get(key) ?? CATEGORY_META[key].short}</span><span className="font-semibold" data-testid={`count-neighborhood-${key}`}>{formatCount(count)}</span></div>
-            <span className="mt-1 block h-2 rounded-full bg-muted" aria-hidden="true"><span className="block h-full rounded-full bg-primary/70" style={{ width: `${(count / max) * 100}%` }} /></span>
+          <li key={key} className="flex items-center gap-3">
+            <ServiceIcon size="sm" category={key} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-3"><span>{labels.get(key) ?? CATEGORY_META[key].short}</span><span className="font-semibold" data-testid={`count-neighborhood-${key}`}>{formatCount(count)}</span></div>
+              <span className="mt-1 block h-2 rounded-full bg-muted" aria-hidden="true"><span className="block h-full rounded-full bg-primary/70" style={{ width: `${(count / max) * 100}%` }} /></span>
+            </div>
           </li>
         ))}
       </ul>

@@ -1,0 +1,19 @@
+flowchart TB
+  s(["İlan/proje yayımlandı, ACTIVE oldu veya konumu onaylandı<br/>ya da okuma anında kayıt yok/bayat"]) --> v{"Kamuya açık ve<br/>konum onaylı mı?"}
+  v -- Hayır --> nd["NO_DATA / LOCATION_NOT_CONFIRMED<br/>(arka plan hesaplaması yapılmaz)"]
+  v -- Evet --> lk["LocationAnalysisService.ensure<br/>single-flight + pg_advisory_xact_lock"]
+  lk --> par["Paralel sorgular"]
+  par --> q1["tdthValuesSql: 4 parametre × 4 düzey<br/>hazard_tdth_value (bilinear)"]
+  par --> q2["nearestFaults: KNN aday 64→512→4096→100000<br/>+ derece kutusu + jeodezik mesafe → en yakın 3 fay"]
+  par --> q3["historySql: 50 km içinde tekil olaylar<br/>10/25/50 km × 1/5/10/30 yıl, M≥3 karşılaştırma"]
+  par --> q4["SpatialQueryService.neighborhoodMatch<br/>(katalog mahallesi ↔ poligon)"]
+  q1 --> pga{"DD-2 PGA var mı?"}
+  pga -- Hayır --> pr["score = null, scoreReason = PGA_NOT_AVAILABLE"]
+  pga -- Evet --> rk["hazard_percentile_rank(PGA, referans)<br/>below / equal / total"]
+  rk --> sc["S = round2(100 × below / N)"]
+  sc --> cl["classifyScore: 0–20–40–60–80–100"]
+  cl & pr & q2 & q3 & q4 --> st{"Durum"}
+  st --> c1["COMPLETED: skor + fay + geçmiş"]
+  st --> c2["PARTIAL: bir kısmı eksik"]
+  st --> c3["NO_DATA: hiçbiri yok"]
+  c1 & c2 & c3 --> save["location_analyses (EARTHQUAKE)<br/>algorithmVersion yuva-eq-2.0.1, dataVersion dv-…, locationFingerprint"]

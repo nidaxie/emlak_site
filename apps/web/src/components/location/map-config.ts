@@ -17,9 +17,18 @@ const TILE_URL_OVERRIDE = (import.meta.env.VITE_MAP_TILE_URL_TEMPLATE ?? '').tri
 
 export const tilesConfigured = TILE_KEY.length > 0 || TILE_URL_OVERRIDE.length > 0;
 
-export function tileUrl() {
+/**
+ * Analiz haritaları (Deprem Analizi, Mahalle Endeksi, yönetim analiz haritaları)
+ * için renkli altlık: Geoapify `osm-bright`; karo yüklenemezse `osm-carto`.
+ * Aynı sağlayıcı ve anahtar; diğer sayfalar `positron` kullanmaya devam eder.
+ * https://apidocs.geoapify.com/docs/maps/map-tiles
+ */
+export const ANALYSIS_TILE_STYLE = 'osm-bright';
+export const ANALYSIS_TILE_FALLBACK = 'osm-carto';
+
+export function tileUrl(style: string = TILE_STYLE) {
   if (TILE_URL_OVERRIDE) return TILE_URL_OVERRIDE;
-  return `https://maps.geoapify.com/v1/tile/${TILE_STYLE}/{z}/{x}/{y}{r}.png?apiKey=${encodeURIComponent(TILE_KEY)}`;
+  return `https://maps.geoapify.com/v1/tile/${style}/{z}/{x}/{y}{r}.png?apiKey=${encodeURIComponent(TILE_KEY)}`;
 }
 
 export const TILE_ATTRIBUTION =

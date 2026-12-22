@@ -43,7 +43,7 @@ const items: Array<{
   { href: '/admin/muteahhitler', label: 'Müteahhitler/İnşaat Firmaları', icon: HardHat, testId: 'nav-admin-developers', match: (path) => path.startsWith('/admin/muteahhitler') },
   { href: '/admin/projeler', label: 'Konut Projeleri', icon: Landmark, testId: 'nav-admin-projects', match: (path) => path.startsWith('/admin/projeler') },
   { href: '/admin/deprem-analizi', label: 'Deprem Analizi', icon: Activity, testId: 'nav-admin-earthquake', match: (path) => path.startsWith('/admin/deprem-analizi') },
-  { href: '/admin/guvenli-muhit', label: 'Güvenli Muhit', icon: ShieldCheck, testId: 'nav-admin-safe-neighborhood', match: (path) => path.startsWith('/admin/guvenli-muhit') },
+  { href: '/admin/guvenli-muhit', label: 'Mahalle Endeksi', icon: ShieldCheck, testId: 'nav-admin-safe-neighborhood', match: (path) => path.startsWith('/admin/guvenli-muhit') },
   { href: '/admin/ilanlar', label: 'İlanlar', icon: Home, testId: 'nav-admin-properties', match: (path) => path.startsWith('/admin/ilanlar') },
   { href: '/admin/audit-logs', label: 'İşlem Kayıtları', icon: ScrollText, testId: 'nav-admin-audit', match: (path) => path.startsWith('/admin/audit-logs') },
 ];

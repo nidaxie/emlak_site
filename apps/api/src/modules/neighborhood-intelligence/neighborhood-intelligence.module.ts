@@ -5,6 +5,7 @@ import { AuthModule } from '../auth/auth.module';
 
 import { AuditModule } from '../audit/audit.module';
 import { LocationNeighborhoodService } from './location-neighborhood.service';
+import { NeighborhoodAdminMapService } from './neighborhood-admin-map.service';
 import { NeighborhoodDataVersionService } from './neighborhood-data-version.service';
 import { NeighborhoodIndexService } from './neighborhood-index.service';
 import { NeighborhoodIntelligenceController } from './neighborhood-intelligence.controller';
@@ -14,6 +15,7 @@ import { PublicNeighborhoodController } from './public-neighborhood.controller';
 import { PoiService } from './poi/poi.service';
 import { DemographicsService } from './demographics/demographics.service';
 import { AnalysisService } from './analysis/analysis.service';
+import { EvChargingSyncService } from './ev-charging/ev-charging-sync.service';
 
 @Module({
   imports: [PrismaModule, AuthModule, AuditModule],
@@ -22,6 +24,7 @@ import { AnalysisService } from './analysis/analysis.service';
     PublicNeighborhoodController,
   ],
   providers: [
+    NeighborhoodAdminMapService,
     NeighborhoodIntelligenceService,
     PoiService,
     DemographicsService,
@@ -30,6 +33,8 @@ import { AnalysisService } from './analysis/analysis.service';
     NeighborhoodIndexService,
     LocationNeighborhoodService,
     NeighborhoodRecomputeService,
+    // Aşama 2: varsayılan kapalı (EV_CHARGING_SYNC_ENABLED).
+    EvChargingSyncService,
   ],
   exports: [
     NeighborhoodIntelligenceService,

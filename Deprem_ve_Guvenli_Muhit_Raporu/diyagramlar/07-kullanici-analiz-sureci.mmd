@@ -1,0 +1,13 @@
+flowchart LR
+  a["İlan sahibi ilanı oluşturur"] --> b["Adres + haritada konum onayı<br/>(PUT …/:id/location, il/ilçe poligon denetimi)"]
+  b --> c["Yayın / ACTIVE"]
+  c --> d["LocationAnalysisEvents.requested"]
+  d --> e1["Deprem analizi arka planda"]
+  d --> e2["Güvenli Muhit analizi arka planda"]
+  e1 & e2 --> f["location_analyses"]
+  g["Ziyaretçi /ilan/:id açar"] --> h["Sağ kartta iki etiket<br/>(Deprem tehlikesi, Güvenli Muhit)"]
+  f --> h
+  h --> i["Etikete tıklama → ?sekme=deprem veya ?sekme=guvenli-muhit"]
+  i --> j1["Skor çubuğu, yöntem, filtreler, grafikler, harita, teknik tablo"]
+  i --> j2["Mahalle endeksi + 5 kategori, en yakın hizmetler, yarıçap/kategori filtreli harita"]
+  k["Konum değişir"] --> l["DB tetikleyicisi STALE yapar"] --> d

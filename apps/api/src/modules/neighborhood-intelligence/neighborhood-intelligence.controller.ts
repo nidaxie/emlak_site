@@ -16,9 +16,12 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../generated/prisma/client';
 
+import { DemographicsService } from './demographics/demographics.service';
+import { AdminServicePointsDto } from './dto/admin-service-points.dto';
 import { ListNeighborhoodAnalysesDto } from './dto/list-neighborhood-analyses.dto';
 import { RecomputeNeighborhoodDto } from './dto/recompute-neighborhood.dto';
 import { LocationNeighborhoodService } from './location-neighborhood.service';
+import { NeighborhoodAdminMapService } from './neighborhood-admin-map.service';
 import { NeighborhoodIndexService } from './neighborhood-index.service';
 import { NeighborhoodIntelligenceService } from './neighborhood-intelligence.service';
 import { NeighborhoodRecomputeService } from './neighborhood-recompute.service';
@@ -34,6 +37,8 @@ export class NeighborhoodIntelligenceController {
     private readonly index: NeighborhoodIndexService,
     private readonly locations: LocationNeighborhoodService,
     private readonly recomputation: NeighborhoodRecomputeService,
+    private readonly adminMap: NeighborhoodAdminMapService,
+    private readonly demographics: DemographicsService,
   ) {}
 
   @Get('admin/summary')
@@ -53,6 +58,16 @@ export class NeighborhoodIntelligenceController {
   @Get('admin/neighborhoods/:id')
   neighborhoodDetail(@Param('id', ParseUUIDPipe) id: string) {
     return this.index.adminDetail(id);
+  }
+
+  @Get('admin/service-points')
+  servicePoints(@Query() query: AdminServicePointsDto) {
+    return this.adminMap.servicePoints(query);
+  }
+
+  @Get('admin/demographics')
+  districtDemographics() {
+    return this.demographics.adminOverview();
   }
 
   @Get('admin/recompute')

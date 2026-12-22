@@ -1,0 +1,25 @@
+flowchart TB
+  subgraph Mahalle["A) Mahalle endeksi (toplu, analyze-neighborhood-access.mjs / NeighborhoodRecomputeService)"]
+    m1["Pilot mahalle poligonu (204)"] --> m2{"Yerleşim alanı ≥ 10.000 m² ve (hizmet noktası < 5 veya<br/>noktaların ≥ %50si yerleşime ≤100 m) mi?"}
+    m2 -- Evet --> m3["SETTLEMENT: yerleşim ∩ mahalle"]
+    m2 -- Hayır --> m4["AREA_FALLBACK: tüm alan<br/>(endeks üretilmez)"]
+    m3 & m4 --> m5["EPSG:3035 250 m ızgara; 20 noktadan az ise adım<br/>125 → 62,5 → 31,25 m (en çok 3 kez) yarıya"]
+    m5 --> m6["Her nokta × 14 tür: en yakın kanonik tesise jeodezik mesafe<br/>(sınır dışındaki tesisler dahil)"]
+    m6 --> m7["Hizmet puanı = 100 × (d ≤ T) / n"]
+    m7 --> m8["Kategori puanı = tür ortalaması"]
+    m8 --> m9{"Eksik tür var mı?<br/>(market yalnız ana kent dokusunda doğrulandı)"}
+    m9 -- Hayır --> m10["Endeks = 0,20 × Σ kategori → sınıf (20/40/60/80)"]
+    m9 -- Evet --> m11["Endeks = null; PARTIAL_DATA / INSUFFICIENT_DATA<br/>bounds {min, max}"]
+    m10 & m11 --> m12["neighborhood_analyses.indicators (neighborhood-access/1)"]
+    m12 -. "yardımcı, puana girmez" .-> km["K-Means k=2 profil (yuva-nbh-kmeans-v1)"]
+  end
+  subgraph Konum["B) İlan/proje erişimi (çevrim içi, LocationNeighborhoodService)"]
+    l1["Onaylı koordinat"] --> l2["Noktayı kapsayan pilot poligon + katalog mahallesi"]
+    l2 --> l3{"matchNeighborhood"}
+    l3 -- "OUTSIDE_PILOT_AREA" --> l4["NO_DATA, hizmet listesi boş"]
+    l3 -- "MATCH / GEOMETRIC_ONLY" --> l5["neighborhood_service_access(lon, lat, 500/1000/2000)"]
+    l3 -- "MISMATCH / BOUNDARY_AMBIGUOUS (>25 m)" --> l6["Mesafeler hesaplanır, mahalle endeksi gösterilmez"]
+    l5 & l6 --> l7["buildLocationAccess: 14 tür için en yakın tesis, eşik içi mi,<br/>thresholdsMet {met, evaluated} (0–100 puana çevrilmez)"]
+    l7 --> l8["location_analyses (NEIGHBORHOOD), yuva-loc-access-v1"]
+  end
+  m12 --> l8

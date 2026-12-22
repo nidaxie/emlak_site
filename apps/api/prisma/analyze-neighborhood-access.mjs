@@ -32,8 +32,9 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   return [k, v.length ? v.join('=') : true];
 }));
 const ROOT = resolve(import.meta.dirname, '../../..');
-const OUT = resolve(ROOT, 'yuvaveriler/processed/neighborhood');
-const REP = resolve(ROOT, 'yuvaveriler/reports/faz7-paket2');
+// Aşama 2: --out-dir / --report-dir ile FAZ 7 çıktılarının üzerine yazılmaz (varsayılan değişmedi).
+const OUT = resolve(ROOT, args['out-dir'] ?? 'yuvaveriler/processed/neighborhood');
+const REP = resolve(ROOT, args['report-dir'] ?? 'yuvaveriler/reports/faz7-paket2');
 mkdirSync(OUT, { recursive: true });
 mkdirSync(REP, { recursive: true });
 const MIN_POINTS = 20;

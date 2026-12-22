@@ -1,11 +1,9 @@
 import { ChevronDown } from 'lucide-react';
-import type { NeighborhoodCategoryScore, NeighborhoodServiceScore, NeighborhoodUnavailableCategory } from '@/types/api';
+import type { NeighborhoodCategoryScore, NeighborhoodServiceScore } from '@/types/api';
 import { TONE_CLASSES } from './earthquake-presentation';
-import { ACCESS_COLOR, ACCESS_ORDER, ACCESS_TONE, CATEGORY_META, UNAVAILABLE_META, formatDistance, formatIndex } from './neighborhood-presentation';
+import { ACCESS_COLOR, ACCESS_ORDER, ACCESS_TONE, CATEGORY_META, formatIndex, serviceSentence } from './neighborhood-presentation';
 
 // Kamu sekmesi ile yönetim ayrıntı panelinin ortak parçaları.
-
-const percent = (value: number) => `%${Math.round(value).toLocaleString('tr-TR')}`;
 
 /** 0–100 erişim ölçeği (düşük → yüksek) ve puanın yeri. */
 export function AccessScale({ score, label }: { score: number; label: string }) {
@@ -19,34 +17,14 @@ export function AccessScale({ score, label }: { score: number; label: string }) 
   );
 }
 
-/** Yedi değerlendirme başlığı: beş puanlı kategori ve verisi olmayan iki başlık. */
-export function CategoryScores({
-  categories,
-  demographics,
-  environmentalRisks,
-}: {
-  categories: NeighborhoodCategoryScore[];
-  demographics: NeighborhoodUnavailableCategory;
-  environmentalRisks: NeighborhoodUnavailableCategory;
-}) {
+/**
+ * Beş puanlı kategori. Aşama 3: Çevresel riskler kapsamdan çıkarıldı;
+ * demografi ayrı "İlçenin Demografik Yapısı" bölümündedir (puana girmez).
+ */
+export function CategoryScores({ categories }: { categories: NeighborhoodCategoryScore[] }) {
   return (
     <ul className="divide-y divide-border" data-testid="list-neighborhood-categories">
       {categories.map((category) => <CategoryRow key={category.key} category={category} />)}
-      {([['demographics', demographics], ['environmentalRisks', environmentalRisks]] as const).map(([key, value]) => {
-        const { icon: Icon, label } = UNAVAILABLE_META[key];
-        return (
-          <li key={key} className="flex items-start gap-3 py-3 text-sm" data-testid={`category-${key}`}>
-            <Icon size={18} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span className="font-semibold">{label}</span>
-                <span className="text-xs font-semibold text-muted-foreground">Veri mevcut değil</span>
-              </div>
-              <p className="mt-0.5 text-xs text-muted-foreground">{value.reason} Endekse katılmaz.</p>
-            </div>
-          </li>
-        );
-      })}
     </ul>
   );
 }
@@ -98,12 +76,8 @@ function ServiceRow({ service }: { service: NeighborhoodServiceScore }) {
       </div>
       <p className="mt-0.5 text-muted-foreground">
         {service.score === null
-          ? 'Kaydın bu mahallede eksiksiz olduğu doğrulanamadı; düşük erişim anlamına gelmez.'
-          : [
-              `Yerleşim noktalarının ${percent(service.score)} kadarı ${formatDistance(service.thresholdM)} içinde`,
-              service.medianDistanceM !== null ? `ortanca uzaklık ${formatDistance(service.medianDistanceM)}` : null,
-              service.countInside !== null ? `mahallede ${service.countInside.toLocaleString('tr-TR')} kayıt` : null,
-            ].filter(Boolean).join(' · ')}
+          ? 'Bu hizmetin kayıtlarının bu mahallede eksiksiz olduğu doğrulanamadı; bu, hizmetin olmadığı anlamına gelmez.'
+          : serviceSentence(service.type, service.label, service.score, service.thresholdM)}
       </p>
     </li>
   );

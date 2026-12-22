@@ -434,11 +434,20 @@ export interface PropertyProjectSummary {
   name: string | null;
 }
 
-export interface PropertyDetail extends Omit<PropertyCard, 'agent' | 'developer'> {
+/** GET /properties/:id only: linked-project card fields. */
+export interface PropertyDetailProject extends PropertyProjectSummary {
+  city?: string | null;
+  district?: string | null;
+  coverImageUrl?: string | null;
+}
+
+export interface PropertyDetail extends Omit<PropertyCard, 'agent' | 'developer' | 'project'> {
   images: PropertyImage[];
   sellerDisplayName: string;
   agent: AgentDetailSummary | null;
   developer?: DeveloperDetailSummary;
+  /** DEVELOPER listings only; null unless the linked project is public. */
+  project?: PropertyDetailProject | null;
 }
 
 export interface PublicPropertyListQuery extends PageQuery {
@@ -2384,7 +2393,7 @@ export type NeighborhoodCategoryKey =
   | 'EDUCATION_SOCIAL'
   | 'GREEN_ENVIRONMENT'
   | 'DAILY_NEEDS';
-/** Endekste puanlanan 14 tur (?scoringType=). */
+/** Endekste puanlanan 16 tur (yuva-nbh-access-v2; ?scoringType=). */
 export type NeighborhoodScoringType =
   | 'hospital'
   | 'family_health_center'
@@ -2399,7 +2408,9 @@ export type NeighborhoodScoringType =
   | 'playground'
   | 'grocery'
   | 'street_market'
-  | 'banking';
+  | 'banking'
+  | 'fuel_station'
+  | 'worship_place';
 export type NeighborhoodMissingReasonCode =
   | 'SERVICE_COVERAGE_NOT_VERIFIED'
   | 'SETTLEMENT_DATA_INSUFFICIENT'
@@ -2576,6 +2587,49 @@ export interface NeighborhoodLocationAccess {
     serviceTypes: Partial<Record<NeighborhoodCategoryKey, number>>;
     outsideNeighborhood: number | null;
   }>;
+}
+
+/** Aşama 3: GET /neighborhood-intelligence/neighborhoods/:id/district-demographics */
+export interface DistrictDemographicMetric {
+  value: number | null;
+  unit: string;
+  denominator: string | null;
+  validationStatus: 'VERIFIED' | 'UNEXPLAINED_DIFFERENCE' | 'NOT_VERIFIED';
+}
+export interface DistrictDemographicsResponse {
+  neighborhoodId: string;
+  geographicLevel: 'DISTRICT';
+  levelLabel: string;
+  district: { id: string; name: string };
+  periodYear: number | null;
+  source: { sourceKey: string; name: string; license: string | null } | null;
+  informationalOnly: true;
+  usedInScoring: false;
+  status: 'AVAILABLE' | 'DATA_UNAVAILABLE';
+  population: {
+    total: DistrictDemographicMetric | null;
+    male: DistrictDemographicMetric | null;
+    female: DistrictDemographicMetric | null;
+    maleShare: DistrictDemographicMetric | null;
+    femaleShare: DistrictDemographicMetric | null;
+    byAge5: Array<{ key: string; value: number | null }>;
+  };
+  ageBands: Array<{ key: string; label: string; value: number | null; share: number | null }>;
+  education: {
+    universe: string;
+    source: string;
+    validationStatus: DistrictDemographicMetric['validationStatus'] | null;
+    /** Kaynaktaki boş hücre resmî toplamdan türetildiyse dolu. */
+    qualityFlag: 'DERIVED_ZERO_FROM_VERIFIED_TOTAL' | null;
+    published: boolean;
+    validationNote: string | null;
+    population6plus: DistrictDemographicMetric | null;
+    knownPopulation6plus: number | null;
+    unknownPopulation6plus: number | null;
+    byLevel: Array<{ key: string; label: string; value: number | null; share: number | null }>;
+    literacyRateKnown: DistrictDemographicMetric | null;
+  };
+  foreignPopulation: { status: 'NOT_ACTIVATED' };
 }
 
 /** GET /neighborhood-intelligence/properties/:propertyId ve /projects/:projectId */
@@ -2877,4 +2931,82 @@ export interface NeighborhoodRecomputeResponse {
 /** GET /neighborhood-intelligence/admin/recompute (son is; API yeniden baslarsa null) */
 export interface NeighborhoodRecomputeStatusResponse {
   job: NeighborhoodRecomputeJob | null;
+}
+
+// ---- Yönetim haritaları (yalnız ADMIN, salt okunur) ----
+
+export interface MapBounds {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+}
+
+/** GET /hazards/admin/earthquake-map/events */
+export interface EarthquakeAdminMapEventsQuery extends MapBounds {
+  minMagnitude?: number;
+  years?: number;
+  provider?: 'AFAD' | 'USGS';
+}
+export interface EarthquakeAdminMapEvent {
+  id: string;
+  provider: string;
+  occurredAt: string;
+  magnitude: number | null;
+  magnitudeType: string | null;
+  depthKm: number | null;
+  locationText: string | null;
+  latitude: number;
+  longitude: number;
+}
+export interface EarthquakeAdminMapEvents {
+  items: EarthquakeAdminMapEvent[];
+  total: number;
+  limit: number;
+  limited: boolean;
+  catalogEnd: string | null;
+}
+
+/** GET /hazards/admin/earthquake-map/faults */
+export interface EarthquakeAdminMapFaults {
+  type: 'FeatureCollection';
+  /** Uzak ölçekte fay, yakın ölçekte segment bazında. */
+  grouping: 'FAULT' | 'SEGMENT';
+  limited: boolean;
+  features: Array<{
+    type: 'Feature';
+    geometry: { type: string; coordinates: unknown };
+    properties: { id: string; name: string | null; segmentName: string | null; segmentCount: number; source: string };
+  }>;
+}
+
+/** GET /hazards/admin/earthquake-map/subjects */
+export interface EarthquakeAdminMapSubject {
+  kind: 'property' | 'project';
+  subjectId: string;
+  title: string | null;
+  city: string | null;
+  district: string | null;
+  latitude: number;
+  longitude: number;
+  score: number | null;
+  scoreClass: EarthquakeHazardClassCode | null;
+  computedAt: string | null;
+  status: LocationAnalysisStatus;
+}
+
+/** GET /neighborhood-intelligence/admin/service-points */
+export type NeighborhoodServiceLayer = 'health' | 'transport' | 'education' | 'green' | 'daily' | 'fuel' | 'worship';
+export interface NeighborhoodServicePoints {
+  items: Array<{ id: string; name: string | null; layer: NeighborhoodServiceLayer; typeLabel: string; latitude: number; longitude: number; source: string }>;
+  total: number;
+  limit: number;
+  limited: boolean;
+}
+
+/** GET /neighborhood-intelligence/admin/demographics */
+export interface NeighborhoodAdminDemographics {
+  items: Array<Omit<DistrictDemographicsResponse, 'neighborhoodId'> & {
+    quality: { values: number; verified: number; unexplainedDifference: number; notVerified: number; derived: number; notes: string[] };
+  }>;
 }

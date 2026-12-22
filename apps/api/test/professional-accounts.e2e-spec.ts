@@ -1262,6 +1262,97 @@ describe('Professional accounts, developers, and projects (e2e)', () => {
     ).toBe(1);
   });
 
+  it('shows the linked project card fields on the public listing detail only while the project is public', async () => {
+    const developer = await createDeveloper();
+    const other = await createDeveloper();
+    const first = await publishedProject(developer.token);
+    const second = await publishedProject(developer.token, {
+      name: 'Ikinci Etap Evleri',
+      cityName: 'Ankara',
+    });
+    const foreign = await publishedProject(other.token);
+
+    const created = await developerListing(developer.token, {
+      projectId: first,
+    });
+    expect(created.status).toBe(201);
+    const listingId = text(data(created).id);
+    expect((await publishListing(developer.token, listingId)).status).toBe(201);
+
+    const linked = async () => {
+      const response = await http().get(`/api/v1/properties/${listingId}`);
+      expect(response.status).toBe(200);
+      return data(response).project;
+    };
+    const patchLink = (projectId: string | null) =>
+      http()
+        .patch(`/api/v1/developer-properties/${listingId}`)
+        .set(auth(developer.token))
+        .send({ projectId });
+
+    // Linked: exactly the public card fields, and the cover file opens.
+    const card = nested(await linked());
+    expect(card).toEqual({
+      id: first,
+      name: 'Yazir Park Evleri',
+      city: 'Konya',
+      district: 'Selcuklu',
+      coverImageUrl: expect.stringMatching(/^\/api\/v1\/files\//) as unknown,
+    });
+    expect((await http().get(text(card.coverImageUrl))).status).toBe(200);
+    expect((await http().get(`/api/v1/projects/${first}`)).status).toBe(200);
+
+    // The list response keeps its previous shape.
+    const listed = await http().get(
+      `/api/v1/developers/${developer.slug}/properties`,
+    );
+    expect(listItems(listed)[0].project).toEqual({
+      id: first,
+      name: 'Yazir Park Evleri',
+    });
+
+    // Changed link; another profile's project is still refused.
+    expect((await patchLink(second)).status).toBe(200);
+    expect(await linked()).toMatchObject({
+      id: second,
+      name: 'Ikinci Etap Evleri',
+      city: 'Ankara',
+    });
+    expect((await patchLink(foreign)).status).toBe(404);
+    expect(nested(await linked()).id).toBe(second);
+
+    // No usable image: the card stays, without a cover.
+    await prisma.projectImage.updateMany({
+      where: { projectId: second },
+      data: { deletedAt: new Date() },
+    });
+    expect(await linked()).toMatchObject({ id: second, coverImageUrl: null });
+
+    // Unpublished, blocked, and deleted projects leak nothing.
+    for (const hidden of [
+      { status: 'INACTIVE' },
+      { status: 'DRAFT' },
+      { moderationStatus: 'BLOCKED' },
+      { deletedAt: new Date() },
+    ] as const) {
+      await prisma.project.update({ where: { id: second }, data: hidden });
+      expect(await linked()).toBeNull();
+      await prisma.project.update({
+        where: { id: second },
+        data: {
+          status: 'ACTIVE',
+          moderationStatus: 'ALLOWED',
+          deletedAt: null,
+        },
+      });
+      expect(nested(await linked()).id).toBe(second);
+    }
+
+    // Removed link.
+    expect((await patchLink(null)).status).toBe(200);
+    expect(await linked()).toBeNull();
+  });
+
   it('keeps developer listings on the Property flows with a same-profile project link', async () => {
     const developer = await createDeveloper();
     const other = await createDeveloper();

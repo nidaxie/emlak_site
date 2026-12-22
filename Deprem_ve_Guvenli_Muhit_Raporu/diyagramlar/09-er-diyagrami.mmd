@@ -1,0 +1,107 @@
+erDiagram
+  hazard_data_sources ||--o{ earthquake_events : sourceId
+  hazard_data_sources ||--o{ fault_segments : sourceId
+  hazard_data_sources ||--o{ hazard_location_values : sourceId
+  hazard_data_sources ||--o{ hazard_reference_distributions : valueSourceId
+  hazard_reference_distributions ||--o{ hazard_reference_samples : distributionId
+  earthquake_events ||--o{ earthquake_events : canonicalEventId
+  earthquake_events ||--o{ earthquake_event_matches : afadEventId
+  earthquake_events ||--o{ earthquake_event_matches : usgsEventId
+  properties ||--o{ location_analyses : propertyId
+  projects ||--o{ location_analyses : projectId
+  districts ||--o{ neighborhoods : districtId
+  neighborhoods ||--o{ neighborhood_boundaries : neighborhoodId
+  neighborhoods ||--o| neighborhood_analyses : neighborhoodId
+  neighborhoods ||--o| neighborhood_sampling_inputs : neighborhoodId
+  neighborhoods ||--o{ neighborhood_pois : neighborhoodId
+  neighborhood_data_sources ||--o{ neighborhood_pois : sourceId
+  neighborhood_pois ||--o{ neighborhood_pois : canonicalPoiId
+  poi_category_mapping_versions ||--o{ poi_category_mappings : version
+  earthquake_events {
+    uuid id PK
+    enum provider "AFAD | USGS"
+    timestamp occurredAt "UTC"
+    timestamp occurredAtOriginal
+    numeric magnitude
+    numeric depthKm
+    geography location
+    text_arr qualityFlags
+    bool isCanonical
+    uuid canonicalEventId FK
+  }
+  earthquake_event_matches {
+    uuid afadEventId FK
+    uuid usgsEventId FK
+    enum matchClass "CERTAIN|PROBABLE|AMBIGUOUS"
+    float8 timeDiffSeconds
+    float8 distanceKm
+  }
+  fault_segments {
+    uuid id PK
+    jsonb properties "FAY_NO, FAY_ADI, SEGMENT_ADI…"
+    geometry geometry
+  }
+  hazard_location_values {
+    enum parameter "PGA|PGV|SS|S1"
+    int returnPeriodYears "2475|475|72|43"
+    numeric value
+    geography location
+  }
+  hazard_reference_distributions {
+    text code
+    int sampleCount
+    int gridSpacingM
+    text valuesChecksum
+    bool isActive
+  }
+  hazard_reference_samples {
+    uuid distributionId FK
+    int sampleNo
+    numeric value
+  }
+  location_analyses {
+    uuid id PK
+    enum analysisType "EARTHQUAKE|NEIGHBORHOOD"
+    uuid propertyId FK
+    uuid projectId FK
+    enum status
+    text algorithmVersion
+    text dataVersion
+    text locationFingerprint
+    numeric score
+    text scoreClass
+    jsonb result
+  }
+  neighborhood_pois {
+    uuid id PK
+    text category
+    text normalizedName
+    geography location
+    geometry geometry
+    jsonb sourceAttributes
+    text_arr qualityFlags
+    bool isCanonical
+    uuid canonicalPoiId FK
+  }
+  neighborhood_analyses {
+    uuid neighborhoodId FK
+    numeric overallScore
+    numeric dataCoverage
+    text methodologyVersion
+    jsonb indicators
+  }
+  neighborhood_sampling_inputs {
+    uuid neighborhoodId FK
+    text basis
+    int usedStepM
+    int pointCount
+    bool coreUrban
+    geometry points
+  }
+  poi_category_mappings {
+    text version FK
+    text rawCategory
+    text analysisCategory
+    text serviceType
+    bool includeInIndex
+  }

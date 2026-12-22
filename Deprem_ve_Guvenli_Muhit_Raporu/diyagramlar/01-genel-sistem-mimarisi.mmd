@@ -1,0 +1,39 @@
+flowchart LR
+  subgraph WEB["apps/web — React 19 + Vite (Docker: web, port 3002)"]
+    P1["/ilan/:id ve /konut-projesi/:id<br/>DetailTabs: Deprem Analizi / Güvenli Muhit"]
+    P2["/admin/deprem-analizi<br/>/admin/guvenli-muhit"]
+    H["TanStack Query kancaları<br/>use-earthquake-analysis.ts<br/>use-neighborhood-analysis.ts"]
+    L["Leaflet haritaları (tembel yükleme)"]
+  end
+  subgraph API["apps/api — NestJS 11 (Docker: api, /api/v1)"]
+    HC["HazardsController<br/>/hazards/*"]
+    NC["PublicNeighborhoodController +<br/>NeighborhoodIntelligenceController"]
+    EQ["EarthquakeAnalysisService<br/>earthquake-score.ts / queries.ts"]
+    NB["LocationNeighborhoodService<br/>NeighborhoodIndexService<br/>NeighborhoodRecomputeService"]
+    SP["Spatial modülü (Global)<br/>LocationSubjectService · SpatialQueryService<br/>LocationAnalysisService · LocationAnalysisEvents"]
+    G["Yayın korumaları (451)<br/>EarthquakePublicationGuard<br/>NeighborhoodPublicationGuard"]
+  end
+  subgraph DB["PostgreSQL 16 + PostGIS 3.5 (Docker: postgres, 5433)"]
+    T1["Deprem tabloları<br/>earthquake_events · fault_segments<br/>hazard_location_values · hazard_reference_*"]
+    T2["Mahalle tabloları<br/>neighborhood_pois · neighborhood_boundaries<br/>neighborhood_analyses · neighborhood_sampling_inputs"]
+    T3["location_analyses (ortak)"]
+    F["SQL fonksiyonları<br/>hazard_tdth_value · hazard_percentile_rank<br/>neighborhood_service_access"]
+  end
+  subgraph OFF["Çevrim dışı betikler (apps/api/prisma, yuvaveriler/scripts)"]
+    S1["preprocess-hazard-data.mjs<br/>build-hazard-reference.mjs"]
+    S2["preprocess-neighborhood-data.mjs<br/>supplement-neighborhood-services.mjs<br/>analyze-neighborhood-access.mjs"]
+    S3["kmeans_access_profiles.py<br/>verify_access_scores.py"]
+  end
+  P1 --> H --> HC & NC
+  P2 --> H
+  L --> H
+  HC --> G --> EQ
+  NC --> G --> NB
+  EQ --> SP
+  NB --> SP
+  EQ --> T1 & F
+  NB --> T2 & F
+  SP --> T3
+  S1 --> T1
+  S2 --> T2
+  S3 --> T2

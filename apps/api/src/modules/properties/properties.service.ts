@@ -279,6 +279,21 @@ const gallerySelect = {
   select: { id: true, sortOrder: true, isCover: true, fileId: true },
 } as const;
 
+// Listing detail only: the linked-project card also shows place and cover.
+// Lists keep the smaller publicSelect.project (id and name).
+const publicDetailSelect = {
+  ...publicSelect,
+  images: gallerySelect,
+  project: {
+    select: {
+      ...publicSelect.project.select,
+      city: { select: { name: true } },
+      district: { select: { name: true } },
+      images: listCoverSelect,
+    },
+  },
+} as const;
+
 const visibilitySelect = {
   id: true,
   status: true,
@@ -1022,7 +1037,7 @@ export class PropertiesService {
   async getPublic(id: string, userId?: string) {
     const property = await this.prisma.property.findFirst({
       where: { id, ...publicPropertyWhere },
-      select: { ...publicSelect, images: gallerySelect },
+      select: publicDetailSelect,
     });
 
     if (!property) {
@@ -2561,6 +2576,9 @@ function presentPublic(
           isActive: boolean;
           user: { isActive: boolean };
         };
+        city?: { name: string } | null;
+        district?: { name: string } | null;
+        images?: Array<{ fileId: string }>;
       } | null;
     },
   detail: boolean,
@@ -2604,7 +2622,7 @@ function presentPublic(
             displayName: developer.displayName,
             profileType: developer.profileType,
           },
-      project: publicProjectSummary(row.project ?? null),
+      project: publicProjectSummary(row.project ?? null, detail),
     };
   }
 
@@ -2841,7 +2859,11 @@ function publicProjectSummary(
     moderationStatus: string;
     deletedAt: Date | null;
     developerProfile: { isActive: boolean; user: { isActive: boolean } };
+    city?: { name: string } | null;
+    district?: { name: string } | null;
+    images?: Array<{ fileId: string }>;
   } | null,
+  detail: boolean,
 ) {
   if (
     !project ||
@@ -2854,7 +2876,17 @@ function publicProjectSummary(
     return null;
   }
 
-  return { id: project.id, name: project.name };
+  return {
+    id: project.id,
+    name: project.name,
+    ...(detail
+      ? {
+          city: project.city?.name ?? null,
+          district: project.district?.name ?? null,
+          coverImageUrl: publicFileUrl(project.images?.[0]?.fileId),
+        }
+      : {}),
+  };
 }
 
 function presentFields(

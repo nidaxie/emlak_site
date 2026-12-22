@@ -8,7 +8,7 @@ import { TONE_CLASSES, earthquakeView, formatScore, type AnalysisTone } from './
 /**
  * Sağ bilgi kartındaki kompakt analiz etiketi. Renk yalnız eşlikçi
  * işarettir; durum her zaman metinle de yazılır. Tıklanınca ilgili sekme
- * açılır. Deprem ve Güvenli Muhit etiketleri aynı bileşeni kullanır.
+ * açılır. Deprem ve Mahalle Endeksi etiketleri aynı bileşeni kullanır.
  */
 export function AnalysisSummaryLabel({
   icon,
@@ -72,13 +72,13 @@ export function EarthquakeSummaryLabel({ subject, onOpen }: { subject: AnalysisS
 }
 
 /**
- * Güvenli Muhit etiketi: sekmeyle aynı sorgudan üretilir. Sayısal puan
+ * Mahalle Endeksi etiketi: sekmeyle aynı sorgudan üretilir. Sayısal puan
  * yalnız güncel ve tam endekste yazılır; diğer durumlar nötr metindir.
  */
 export function NeighborhoodSummaryLabel({ subject, onOpen }: { subject: AnalysisSubject; onOpen: () => void }) {
   const query = useNeighborhoodAnalysis(subject);
   const view = neighborhoodView(query.data, query.error, query.isLoading);
-  const common = { icon: <ShieldCheck size={18} />, title: 'Güvenli Muhit', onOpen, testId: 'label-neighborhood-analysis' };
+  const common = { icon: <ShieldCheck size={18} />, title: 'Mahalle Endeksi', onOpen, testId: 'label-neighborhood-analysis' };
   if (view.kind === 'loading') return <AnalysisSummaryLabel {...common} status="Analiz yükleniyor…" tone="pending" busy />;
   if (view.kind === 'result') {
     return <AnalysisSummaryLabel {...common} status={`${formatIndex(view.score)}/100 · ${view.label}`} detail="Mahallenin hizmetlere erişimi" tone={view.tone} />;

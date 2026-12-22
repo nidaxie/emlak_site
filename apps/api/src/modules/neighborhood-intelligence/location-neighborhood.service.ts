@@ -50,6 +50,12 @@ import {
 } from './analysis/service-access-scoring';
 import type { NearbyServicesDto } from './dto/nearby-services.dto';
 import {
+  INFORMATIONAL_DISCLAIMER,
+  INFORMATIONAL_MAX_M,
+  type InformationalRow,
+  presentInformationalServices,
+} from './analysis/informational-services';
+import {
   type NeighborhoodDataSnapshot,
   NeighborhoodDataVersionService,
 } from './neighborhood-data-version.service';
@@ -300,6 +306,8 @@ export class LocationNeighborhoodService
       'market',
       'banking',
       'bus_stop',
+      'fuel_station',
+      'worship_place',
     ];
     const rows = await this.prisma.$queryRaw<
       Array<{
@@ -514,6 +522,53 @@ export class LocationNeighborhoodService
         ...item,
         label: SERVICE_LABELS[item.serviceType] ?? item.serviceType,
       })),
+    };
+  }
+
+  /**
+   * Aşama 2: endekse katılmayan bilgi amaçlı yakın hizmetler (akaryakıt,
+   * halka açık şarj, ibadet yeri). Mahalle eşleşmesi ve 25 m toleransı
+   * getServices ile aynıdır; puan ve kayıtlı analiz değişmez.
+   */
+  async getInformationalServices(
+    kind: SubjectKind,
+    id: string,
+    viewer: AuthUser | undefined,
+  ) {
+    const subject = await this.subjects.loadForViewer(kind, id, viewer);
+    const base = {
+      subject: { kind, id },
+      includedInIndex: false,
+      distanceMethod: DISTANCE_METHOD,
+      radiiM: [...RADII_M],
+      disclaimer: INFORMATIONAL_DISCLAIMER,
+    };
+    if (!subject.locationConfirmed) {
+      return { ...base, ...statusOf('LOCATION_NOT_CONFIRMED'), services: [] };
+    }
+    const point = {
+      latitude: subject.latitude as number,
+      longitude: subject.longitude as number,
+    };
+    const match = matchNeighborhood(
+      await this.spatial.neighborhoodContext(
+        point,
+        subject.catalogNeighborhoodId,
+      ),
+    );
+    if (match === 'OUTSIDE_PILOT_AREA' || match === 'NO_GEOMETRY') {
+      return { ...base, ...statusOf(match), services: [] };
+    }
+    const rows = await this.prisma.$queryRaw<InformationalRow[]>`
+      SELECT * FROM neighborhood_informational_access(
+        ${point.longitude}::float8, ${point.latitude}::float8,
+        ${[...RADII_M]}::int[], ${INFORMATIONAL_MAX_M}::float8)`;
+    return {
+      ...base,
+      ...statusOf('COMPLETED'),
+      matchStatus: match,
+      center: point,
+      services: presentInformationalServices(rows, RADII_M),
     };
   }
 

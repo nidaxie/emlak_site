@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 318" width="760" height="318" font-family="system-ui, Segoe UI, sans-serif">
+<rect width="760" height="318" fill="#ffffff"/><text x="24" y="30" font-size="16" font-weight="600" fill="#191919">Sınır kalitesi: A2 öncesi karma set ↔ KBB 2024</text>
+<text x="24" y="50" font-size="12" fill="#666666">204 pilot mahalle; çubuk sonu: sayı</text><rect x="220" y="71" width="10" height="10" rx="2" fill="#257de0"/>
+<text x="236" y="80" font-size="12" fill="#191919">A2 öncesi (karma OSM/KBB)</text><rect x="440" y="71" width="10" height="10" rx="2" fill="#f47230"/>
+<text x="456" y="80" font-size="12" fill="#191919">KBB 2024 (aktif)</text><text x="210" y="124" font-size="13" fill="#191919" text-anchor="end">Örtüşen çift ≥ 100 m²</text><rect x="220" y="100" width="96.01941747572816" height="18" rx="4" fill="#257de0"/>
+<text x="322.0194174757282" y="113" font-size="12" fill="#191919">43</text><rect x="220" y="122" width="0" height="18" rx="0" fill="#f47230"/>
+<text x="226" y="135" font-size="12" fill="#191919">0</text><text x="210" y="188" font-size="13" fill="#191919" text-anchor="end">Boşluk ≥ 100 m²</text><rect x="220" y="164" width="460" height="18" rx="4" fill="#257de0"/>
+<text x="686" y="177" font-size="12" fill="#191919">206</text><rect x="220" y="186" width="0" height="18" rx="0" fill="#f47230"/>
+<text x="226" y="199" font-size="12" fill="#191919">0</text><text x="210" y="252" font-size="13" fill="#191919" text-anchor="end">KBB dışı kaynaklı sınır</text><rect x="220" y="228" width="332.71844660194176" height="18" rx="4" fill="#257de0"/>
+<text x="558.7184466019418" y="241" font-size="12" fill="#191919">149</text><rect x="220" y="250" width="0" height="18" rx="0" fill="#f47230"/>
+<text x="226" y="263" font-size="12" fill="#191919">0</text><text x="24" y="302" font-size="11" fill="#666666">Ölçüm: import-mahalle-endeksi-a2.mjs boundaryQa (ST_Intersection alanı; birleşim iç halkaları = boşluk).</text></svg>

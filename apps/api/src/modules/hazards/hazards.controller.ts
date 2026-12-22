@@ -17,9 +17,14 @@ import { Role } from '../../generated/prisma/enums';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { AfadService } from './afad.service';
+import {
+  AdminMapEventsDto,
+  AdminMapFaultsDto,
+} from './dto/admin-earthquake-map.dto';
 import { EarthquakeHistoryQueryDto } from './dto/earthquake-history-query.dto';
 import { ListEarthquakeAnalysesDto } from './dto/list-earthquake-analyses.dto';
 import { RecomputeEarthquakeAnalysisDto } from './dto/recompute-earthquake-analysis.dto';
+import { EarthquakeAdminMapService } from './earthquake-admin-map.service';
 import { EarthquakePublicationGuard } from './earthquake-publication.guard';
 import { EarthquakeAnalysisService } from './earthquake-analysis.service';
 import { HazardsService } from './hazards.service';
@@ -35,6 +40,7 @@ export class HazardsController {
     private readonly earthquake: EarthquakeAnalysisService,
     private readonly afadService: AfadService,
     private readonly usgsService: UsgsService,
+    private readonly adminMap: EarthquakeAdminMapService,
   ) {}
 
   @Get('sources')
@@ -156,6 +162,27 @@ export class HazardsController {
   @Roles(Role.ADMIN)
   adminAnalyses(@Query() query: ListEarthquakeAnalysesDto) {
     return this.earthquake.adminList(query);
+  }
+
+  @Get('admin/earthquake-map/events')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  adminMapEvents(@Query() query: AdminMapEventsDto) {
+    return this.adminMap.events(query);
+  }
+
+  @Get('admin/earthquake-map/faults')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  adminMapFaults(@Query() query: AdminMapFaultsDto) {
+    return this.adminMap.faults(query);
+  }
+
+  @Get('admin/earthquake-map/subjects')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  adminMapSubjects() {
+    return this.adminMap.subjects();
   }
 
   @Post('admin/earthquake-analysis/recompute')

@@ -54,6 +54,8 @@ export const SERVICE_LABELS: Record<string, string> = {
   grocery: 'Market ve bakkal',
   street_market: 'Semt pazarı',
   banking: 'Banka ve ATM',
+  fuel_station: 'Akaryakıt istasyonu',
+  worship_place: 'İbadethane',
   // Endekste puanlanmayan, harita ve yakın hizmet listesinde gösterilen türler
   primary_care: 'Poliklinik ve muayenehane',
   dental: 'Diş sağlığı',
@@ -203,6 +205,11 @@ export type AccessIndicators = {
     clusterId: number;
     silhouette: number;
   } | null;
+  /** v2: K-Means v1 uyumlu girdi (v1 tür kümesiyle kategori puanları). */
+  kmeansV1Inputs?: {
+    algorithmVersion: string;
+    categoryScores: Record<CategoryKey, number | null>;
+  };
 };
 
 export type StoredNeighborhoodAnalysis = {
@@ -232,12 +239,26 @@ export function isCurrentAnalysis(
 const UNAVAILABLE = {
   demographics: {
     status: 'DATA_UNAVAILABLE' as const,
-    reason: 'Mahalle düzeyinde açık lisanslı demografi verisi bulunmuyor.',
+    reason:
+      'Mahalle düzeyinde demografi yayımlanmıyor; ilçe düzeyi bilgi ayrıca sunulur.',
+    /** Aşama 2: ilçe düzeyi (TÜİK MEDAS 2025) bilgi; puana girmez. */
+    districtLevel: {
+      available: true,
+      geographicLevel: 'DISTRICT' as const,
+      usedInScoring: false,
+    },
   },
+  /**
+   * Aşama 2: Çevresel Riskler Mahalle Endeksi kapsamından çıkarıldı. Alan,
+   * istemciler bozulmasın diye aynı biçimde korunur (status değişmedi);
+   * eksik veri gerekçesi (missingSources) sayılmaz. Deprem modülü ayrıdır.
+   */
   environmentalRisks: {
     status: 'DATA_UNAVAILABLE' as const,
     reason:
-      'Mahalle düzeyinde doğrulanmış çevresel risk verisi bulunmuyor. Deprem analizi ayrı sunulur.',
+      'Çevresel riskler Mahalle Endeksi kapsamından çıkarıldı. Deprem analizi ayrı sunulur.',
+    inScope: false,
+    deprecated: true,
   },
 };
 export const unavailableCategories = () => structuredClone(UNAVAILABLE);

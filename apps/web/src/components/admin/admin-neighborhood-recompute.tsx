@@ -9,7 +9,7 @@ import { ApiRequestError } from '@/lib/api-client';
 import { neighborhoodIntelligenceService as api } from '@/services/neighborhood-intelligence';
 import type { NeighborhoodRecomputeRequest, NeighborhoodRecomputeResponse } from '@/types/api';
 
-// Güvenli Muhit yönetim ekranının ortak sorgu anahtarları ve yeniden
+// Mahalle Endeksi yönetim ekranının ortak sorgu anahtarları ve yeniden
 // hesaplama bölümü. İş API'de arka planda çalışır; yalnız sürerken yoklanır.
 
 export const adminNeighborhoodKeys = {

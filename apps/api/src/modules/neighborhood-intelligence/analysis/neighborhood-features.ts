@@ -6,6 +6,8 @@ import {
   scoreNeighborhood,
   SERVICE_TYPES,
   serviceScore,
+  V1_ALGORITHM_VERSION,
+  V1_SERVICE_TYPES,
 } from './service-access-scoring';
 
 // Örnek nokta mesafelerinden neighborhood-access/1 kaydı. Paket 2 toplu
@@ -54,14 +56,19 @@ export function buildNeighborhoodRecord(
   services: Readonly<Record<string, ServiceDistances>>,
   dataVersion: string,
 ) {
-  const result = scoreNeighborhood(
-    Object.fromEntries(
-      SERVICE_TYPES.map((s) => [
-        s.type,
-        serviceScore(services[s.type]?.distances ?? [], s.thresholdM),
-      ]),
-    ),
+  const raw = Object.fromEntries(
+    SERVICE_TYPES.map((s) => [
+      s.type,
+      serviceScore(services[s.type]?.distances ?? [], s.thresholdM),
+    ]),
+  );
+  const result = scoreNeighborhood(raw, input.coreUrban);
+  // K-Means v1 girdisi: v1'in 14 türüyle kategori puanları (v2 puanı değildir).
+  const v1 = scoreNeighborhood(
+    raw,
     input.coreUrban,
+    CATEGORY_WEIGHTS,
+    V1_SERVICE_TYPES,
   );
   // Yerleşim geometrisi yoksa puan alan ağırlıklıdır: endeks üretilmez.
   const fallback = input.basis === 'AREA_FALLBACK';
@@ -128,8 +135,16 @@ export function buildNeighborhoodRecord(
           : round(input.settlementAreaM2 / 1e6, 4),
     },
     clusterProfile: null,
-    demographics: { status: 'DATA_UNAVAILABLE' },
-    environmentalRisk: { status: 'DATA_UNAVAILABLE' },
+    kmeansV1Inputs: {
+      algorithmVersion: V1_ALGORITHM_VERSION,
+      categoryScores: Object.fromEntries(
+        CATEGORIES.map((c) => [c, round(v1.categoryScores[c])]),
+      ) as AccessIndicators['categoryScores'],
+    },
+    // Aşama 2: demografi yalnız ilçe düzeyinde ayrı uçtan sunulur; puana girmez.
+    demographics: { status: 'DATA_UNAVAILABLE', districtLevelAvailable: true },
+    // Aşama 2: Çevresel Riskler Mahalle Endeksi kapsamından çıkarıldı (deprem modülü ayrıdır).
+    environmentalRisk: { status: 'OUT_OF_SCOPE' },
     disclaimer:
       'Kuş uçuşu hizmet erişimi; suç, bina veya yaşam güvenliği ölçümü değildir.',
   };
@@ -142,17 +157,26 @@ export function buildNeighborhoodRecord(
 }
 
 /**
- * Kayıtlı K-Means profili yalnız girdisi (beş kategori puanı) birebir aynıysa
- * taşınır. Puanlar değiştiyse profil düşer; API içinde yeni eğitim yapılmaz.
+ * K-Means v1 profili yalnız modelin girdisi (v1 tür kümesiyle beş kategori
+ * puanı) birebir aynıysa taşınır; değiştiyse profil düşer, API içinde yeni
+ * eğitim yapılmaz. v1 kaydında girdi `categoryScores`, v2 kaydında
+ * `kmeansV1Inputs.categoryScores` alanıdır.
  */
 export function carryProfile(
-  previous: Pick<AccessIndicators, 'categoryScores' | 'clusterProfile'> | null,
-  next: Pick<AccessIndicators, 'categoryScores'>,
+  previous:
+    | (Pick<AccessIndicators, 'categoryScores' | 'clusterProfile'> & {
+        kmeansV1Inputs?: AccessIndicators['kmeansV1Inputs'];
+      })
+    | null,
+  next: Pick<AccessIndicators, 'categoryScores'> & {
+    kmeansV1Inputs?: AccessIndicators['kmeansV1Inputs'];
+  },
 ) {
   if (!previous?.clusterProfile) return null;
-  return CATEGORIES.every(
-    (c) => previous.categoryScores[c] === next.categoryScores[c],
-  )
+  const before =
+    previous.kmeansV1Inputs?.categoryScores ?? previous.categoryScores;
+  const after = next.kmeansV1Inputs?.categoryScores ?? next.categoryScores;
+  return CATEGORIES.every((c) => before[c] === after[c])
     ? previous.clusterProfile
     : null;
 }

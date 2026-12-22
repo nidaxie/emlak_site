@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400" font-family="system-ui, Segoe UI, sans-serif">
+<rect width="760" height="400" fill="#ffffff"/><text x="24" y="30" font-size="16" font-weight="600" fill="#191919">EPDK şarj istasyonları — ilçe dağılımı (ilk 10)</text>
+<text x="24" y="50" font-size="12" fill="#666666">341 istasyon, 851 soket (AC 481, DC 370); halka açık 303, özel 38</text><text x="120" y="94" font-size="12" fill="#191919" text-anchor="end">Selçuklu</text>
+<path d="M130 80 H646 Q650 80 650 84 V94 Q650 98 646 98 H130 Z" fill="#257de0"/>
+<text x="656" y="94" font-size="12" fill="#191919">132</text><text x="120" y="120" font-size="12" fill="#191919" text-anchor="end">Karatay</text>
+<path d="M130 106 H421.45454545454544 Q425.45454545454544 106 425.45454545454544 110 V120 Q425.45454545454544 124 421.45454545454544 124 H130 Z" fill="#257de0"/>
+<text x="431.45454545454544" y="120" font-size="12" fill="#191919">75</text><text x="120" y="146" font-size="12" fill="#191919" text-anchor="end">Meram</text>
+<path d="M130 132 H322.969696969697 Q326.969696969697 132 326.969696969697 136 V146 Q326.969696969697 150 322.969696969697 150 H130 Z" fill="#257de0"/>
+<text x="332.969696969697" y="146" font-size="12" fill="#191919">50</text><text x="120" y="172" font-size="12" fill="#191919" text-anchor="end">Ereğli</text>
+<path d="M130 158 H204.78787878787878 Q208.78787878787878 158 208.78787878787878 162 V172 Q208.78787878787878 176 204.78787878787878 176 H130 Z" fill="#257de0"/>
+<text x="214.78787878787878" y="172" font-size="12" fill="#191919">20</text><text x="120" y="198" font-size="12" fill="#191919" text-anchor="end">Beyşehir</text>
+<path d="M130 184 H173.27272727272728 Q177.27272727272728 184 177.27272727272728 188 V198 Q177.27272727272728 202 173.27272727272728 202 H130 Z" fill="#257de0"/>
+<text x="183.27272727272728" y="198" font-size="12" fill="#191919">12</text><text x="120" y="224" font-size="12" fill="#191919" text-anchor="end">Seydişehir</text>
+<path d="M130 210 H161.45454545454544 Q165.45454545454544 210 165.45454545454544 214 V224 Q165.45454545454544 228 161.45454545454544 228 H130 Z" fill="#257de0"/>
+<text x="171.45454545454544" y="224" font-size="12" fill="#191919">9</text><text x="120" y="250" font-size="12" fill="#191919" text-anchor="end">Karapınar</text>
+<path d="M130 236 H149.63636363636363 Q153.63636363636363 236 153.63636363636363 240 V250 Q153.63636363636363 254 149.63636363636363 254 H130 Z" fill="#257de0"/>
+<text x="159.63636363636363" y="250" font-size="12" fill="#191919">6</text><text x="120" y="276" font-size="12" fill="#191919" text-anchor="end">Akşehir</text>
+<path d="M130 262 H145.6969696969697 Q149.6969696969697 262 149.6969696969697 266 V276 Q149.6969696969697 280 145.6969696969697 280 H130 Z" fill="#257de0"/>
+<text x="155.6969696969697" y="276" font-size="12" fill="#191919">5</text><text x="120" y="302" font-size="12" fill="#191919" text-anchor="end">Kulu</text>
+<path d="M130 288 H145.6969696969697 Q149.6969696969697 288 149.6969696969697 292 V302 Q149.6969696969697 306 145.6969696969697 306 H130 Z" fill="#257de0"/>
+<text x="155.6969696969697" y="302" font-size="12" fill="#191919">5</text><text x="120" y="328" font-size="12" fill="#191919" text-anchor="end">Ilgın</text>
+<path d="M130 314 H145.6969696969697 Q149.6969696969697 314 149.6969696969697 318 V328 Q149.6969696969697 332 145.6969696969697 332 H130 Z" fill="#257de0"/>
+<text x="155.6969696969697" y="328" font-size="12" fill="#191919">5</text><text x="24" y="386" font-size="11" fill="#666666">Kaynak: EPDK listesi (KBB açık veri, 2025 kaynağı, CC BY 4.0). Liste koordinat içermez; ilçe adres metninden okunmuştur.</text></svg>

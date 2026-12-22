@@ -1,0 +1,20 @@
+flowchart TB
+  subgraph D["Deprem verisi — preprocess-hazard-data.mjs (yuva-eq-preprocess)"]
+    d1["Ham satırı koru (rawPayload)"] --> d2["AFAD CSV zamanını Europe/Istanbul → UTC çevir<br/>eski değer occurredAtOriginal"]
+    d2 --> d3["Büyüklük türü standardizasyonu<br/>(ML=Ml, magnitudeFamily)"]
+    d3 --> d4["Kalite bayrakları (qualityFlags)<br/>silme yok, doldurma yok"]
+    d4 --> d5["Kaynak içi birebir tekrar → canonicalEventId"]
+    d5 --> d6["AFAD–USGS eşleme ±60 sn / 100 km aday,<br/>karşılıklı en iyi çift, CERTAIN / PROBABLE / AMBIGUOUS"]
+    d6 --> d7["USGS eşi AFAD'a bağlanır → isCanonical=false"]
+    t1["parametre.xlsx başlık doğrulama"] --> t2["14.036 düğüm × 16 değer"] --> t3["hazard_tdth_value(): çift doğrusal enterpolasyon"]
+    t3 --> t4["build-hazard-reference.mjs: ADM0 → LAEA 2 km ızgara → 195.039 PGA örneği, SHA-256 mühür"]
+  end
+  subgraph N["Mahalle verisi — preprocess-neighborhood-data.mjs + supplement-neighborhood-services.mjs"]
+    n1["Eksik 55 pilot sınırı Konya BB katmanından ekle"] --> n2["poi_normalize_name(): Türkçe harf katlama, noktalama"]
+    n2 --> n3["Kalite bayrakları (NAME_PLACEHOLDER, SHARED_COORDINATE…)"]
+    n3 --> n4["Tekrar adayları: area/2N=way/N kimlik kuralı, ad+mesafe,<br/>kaynaklar arası nokta-alan; union-find ile kanonik seçim"]
+    n4 --> n5["poi_category_mappings yuva-poi-map-v1 (44 ham kategori → 5 kategori + NOT_IN_INDEX)"]
+    n5 --> n6["Resmî kayıtlarla tamamlama: 4.256 durak, 479 okul, 225 market,<br/>120 ATM, 86 ASM, 60 pazar (5.226)"]
+    n6 --> n7["neighborhood_scoring_services görünümü: 14 puanlanan tür"]
+    n7 --> n8["Yerleşim alanı ∩ mahalle → EPSG:3035 250 m örnek noktaları"]
+  end

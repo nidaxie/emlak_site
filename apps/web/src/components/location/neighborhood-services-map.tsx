@@ -6,7 +6,7 @@ import { FitRadius, SizeWatcher, Tiles, pinIcon, type MapPoint, type TileState }
 import { MAX_ZOOM } from './map-config';
 import { clusterIcon, groupMarkers, keyActivates } from './map-search-canvas';
 
-// Güvenli Muhit hizmet haritası. Karo katmanı, konum işaretçisi ve kümeleme
+// Mahalle Endeksi hizmet haritası. Karo katmanı, konum işaretçisi ve kümeleme
 // mevcut haritalardan gelir; ek paket yoktur. Yalnız sekme açılınca yüklenir.
 
 export type ServiceMarker = {
@@ -25,7 +25,7 @@ export type ServiceMarker = {
 /** Aynı noktadaki kayıtların tümü seçilebilir; seq her seçimde artar. */
 export type ServiceSelection = { ids: string[]; seq: number; focusMap: boolean };
 
-function serviceIcon(color: string, letter: string, active: boolean, count: number) {
+export function serviceIcon(color: string, letter: string, active: boolean, count: number) {
   const size = active ? 32 : 26;
   // Renk ve harf sabit tablodan gelir; dış veri HTML olarak yazılmaz.
   const extra = count > 1 ? `<span class="yuva-service-count">${count}</span>` : '';
@@ -125,7 +125,7 @@ export function NeighborhoodServicesMap({
       className="h-full w-full"
       aria-label={`${subjectLabel} çevresindeki hizmetler haritası`}
     >
-      <Tiles onState={onTileState} />
+      <Tiles onState={onTileState} variant="analysis" />
       <SizeWatcher />
       <FitRadius center={center} radiusKm={radiusM / 1000} />
       <Circle

@@ -22,6 +22,7 @@ import {
 import {
   ACCESS_CLASSES,
   ALGORITHM_VERSION,
+  V1_ALGORITHM_VERSION,
   CATEGORIES,
   SERVICE_TYPES,
 } from './analysis/service-access-scoring';
@@ -356,8 +357,12 @@ export class NeighborhoodIndexService {
         };
       }),
       missingSources: [
-        { category: 'DEMOGRAPHICS', ...unavailable.demographics },
-        { category: 'ENVIRONMENTAL_RISKS', ...unavailable.environmentalRisks },
+        // Aşama 2: Çevresel Riskler kapsam dışı; eksik kaynak olarak sayılmaz.
+        {
+          category: 'DEMOGRAPHICS',
+          status: unavailable.demographics.status,
+          reason: unavailable.demographics.reason,
+        },
       ],
       firstCalculatedAt: dates.at(0) ?? null,
       lastCalculatedAt: dates.at(-1) ?? null,
@@ -445,10 +450,13 @@ export class NeighborhoodIndexService {
           WHERE s."neighborhoodId" = ANY(${ids}::uuid[])
         `;
         const services = await this.distances(tx, inputs);
+        // K-Means v1 profili v1 veya v2 kaydından (en yenisi) taşınabilir.
         const previous = await tx.neighborhoodAnalysis.findMany({
           where: {
             neighborhoodId: { in: ids },
-            methodologyVersion: ALGORITHM_VERSION,
+            methodologyVersion: {
+              in: [ALGORITHM_VERSION, V1_ALGORITHM_VERSION],
+            },
           },
           orderBy: { calculatedAt: 'desc' },
           select: { neighborhoodId: true, indicators: true },

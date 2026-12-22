@@ -8,7 +8,17 @@
  * ve Paket 3 servisleri aynı kodu kullanır. Eşik, tür listesi veya ağırlık
  * değişirse ALGORITHM_VERSION artırılmalıdır.
  */
-export const ALGORITHM_VERSION = 'yuva-nbh-access-v1';
+export const ALGORITHM_VERSION = 'yuva-nbh-access-v2';
+
+/**
+ * Aşama 3: v2, v1'in 14 türüne akaryakıt (Ulaşım, 3 km) ve ibadet yeri (Eğitim ve
+ * sosyal yaşam, 400 m) ekler. Eşikler YUVA yöntem varsayımıdır, resmî standart
+ * değildir (duyarlılık: yuvaveriler/reports/mahalle-endeksi-a3/sensitivity.json).
+ * K-Means v1 modeli v1 kategori puanlarıyla eğitildi; profil uyumu için v1 tür
+ * kümesiyle hesaplanan kategori puanları ayrıca saklanır (kmeansV1Inputs).
+ */
+export const V1_ALGORITHM_VERSION = 'yuva-nbh-access-v1';
+export const V2_ADDED_TYPES = ['fuel_station', 'worship_place'] as const;
 
 export type CategoryKey =
   | 'HEALTH_EMERGENCY'
@@ -43,15 +53,23 @@ export const SERVICE_TYPES: readonly ServiceTypeConfig[] = [
   svc('emergency_station', 'HEALTH_EMERGENCY', 3000, 'YUVA'),
   svc('transit_stop', 'TRANSPORT', 500, 'LITERATURE'),
   svc('frequent_transit_stop', 'TRANSPORT', 500, 'LITERATURE'),
+  svc('fuel_station', 'TRANSPORT', 3000, 'YUVA'),
   svc('primary_school', 'EDUCATION_SOCIAL', 500, 'OFFICIAL'),
   svc('middle_school', 'EDUCATION_SOCIAL', 1000, 'OFFICIAL'),
   svc('high_school', 'EDUCATION_SOCIAL', 2500, 'OFFICIAL'),
+  svc('worship_place', 'EDUCATION_SOCIAL', 400, 'YUVA'),
   svc('park', 'GREEN_ENVIRONMENT', 500, 'OFFICIAL'),
   svc('playground', 'GREEN_ENVIRONMENT', 500, 'OFFICIAL'),
   svc('grocery', 'DAILY_NEEDS', 1000, 'LITERATURE', 'CORE_URBAN'),
   svc('street_market', 'DAILY_NEEDS', 1000, 'YUVA'),
   svc('banking', 'DAILY_NEEDS', 1000, 'YUVA'),
 ];
+
+/** K-Means v1 girdisi için v1'in 14 türü (değiştirilmez). */
+export const V1_SERVICE_TYPES: readonly ServiceTypeConfig[] =
+  SERVICE_TYPES.filter(
+    (s) => !(V2_ADDED_TYPES as readonly string[]).includes(s.type),
+  );
 
 function svc(
   type: string,
@@ -167,10 +185,11 @@ export function scoreNeighborhood(
   rawServiceScores: Readonly<Record<string, number | null>>,
   inCoreUrban: boolean,
   weights: Readonly<Record<CategoryKey, number>> = CATEGORY_WEIGHTS,
+  types: readonly ServiceTypeConfig[] = SERVICE_TYPES,
 ): NeighborhoodScore {
   const serviceScores: Record<string, number | null> = {};
   const missing: string[] = [];
-  for (const s of SERVICE_TYPES) {
+  for (const s of types) {
     const verified = inCoreUrban || s.coverage === 'ALL';
     const value = verified ? (rawServiceScores[s.type] ?? null) : null;
     serviceScores[s.type] = value;
@@ -181,9 +200,9 @@ export function scoreNeighborhood(
       CATEGORIES.map((key) => [
         key,
         categoryScore(
-          SERVICE_TYPES.filter((s) => s.category === key).map(
-            (s) => serviceScores[s.type] ?? fill,
-          ),
+          types
+            .filter((s) => s.category === key)
+            .map((s) => serviceScores[s.type] ?? fill),
         ),
       ]),
     ) as Record<CategoryKey, number | null>;
@@ -211,8 +230,7 @@ export function scoreNeighborhood(
     categoryScores,
     serviceScores,
     missingServiceTypes: missing,
-    dataCoverage:
-      (100 * (SERVICE_TYPES.length - missing.length)) / SERVICE_TYPES.length,
+    dataCoverage: (100 * (types.length - missing.length)) / types.length,
   };
 }
 

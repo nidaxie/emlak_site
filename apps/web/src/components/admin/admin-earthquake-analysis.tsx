@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, RefreshCw, X } from 'lucide-react';
 import { EarthquakeAnalysisTab } from '@/components/analysis/earthquake-analysis-tab';
@@ -7,6 +7,10 @@ import { earthquakeKeys } from '@/hooks/use-earthquake-analysis';
 import { ApiRequestError } from '@/lib/api-client';
 import { earthquakeAnalysisApi, type AnalysisSubjectKind } from '@/services/earthquake-analysis';
 import type { EarthquakeAdminAnalysisItem, EarthquakeRecomputeResult, LocationAnalysisStatus } from '@/types/api';
+
+// Harita (Leaflet) yalnız bu sayfa açılınca yüklenir.
+const AdminEarthquakeMap = lazy(() => import('./admin-earthquake-map').then((m) => ({ default: m.AdminEarthquakeMap })));
+type Selected = Pick<EarthquakeAdminAnalysisItem, 'kind' | 'subjectId' | 'title' | 'computedAt'>;
 
 // FAZ 6 Paket 3: deprem analizi yönetimi. Önceki (FAZ 5) bileşen eski
 // /hazards/properties/:id cevabını ve DBSCAN kümelerini gösteriyordu ve hiçbir
@@ -37,7 +41,12 @@ export function AdminEarthquakeAnalysis() {
   const [kind, setKind] = useState<AnalysisSubjectKind | ''>('');
   const [status, setStatus] = useState<LocationAnalysisStatus | ''>('');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<EarthquakeAdminAnalysisItem | null>(null);
+  const [selected, setSelected] = useState<Selected | null>(null);
+  const detailRef = useRef<HTMLElement | null>(null);
+  const inspect = (item: Selected) => {
+    setSelected(item);
+    window.requestAnimationFrame(() => detailRef.current?.focus());
+  };
   const [lastRun, setLastRun] = useState<EarthquakeRecomputeResult | null>(null);
   const query = { kind: kind || undefined, status: status || undefined, page, limit: 20 };
 
@@ -65,11 +74,11 @@ export function AdminEarthquakeAnalysis() {
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.limit)) : 1;
 
   return (
-    <div className="grid gap-6" data-testid="admin-earthquake-analysis">
+    <div className="grid gap-6 [&>*]:min-w-0" data-testid="admin-earthquake-analysis">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">FAZ 6 · Deprem</p>
+        <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">YUVA · Deprem</p>
         <h1 className="mt-1 font-display text-3xl font-extrabold">Deprem Analizi</h1>
-        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">İlan ve konut projelerinin göreli deprem tehlikesi analizleri. Skor yalnız AFAD TDTH-2018 DD-2 PGA değerinin Türkiye kara alanındaki yüzdelik sırasıdır.</p>
+        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">İlan ve konut projelerinin göreli deprem tehlikesi analizleri. Puan, AFAD Türkiye Deprem Tehlike Haritası’ndaki yer ivmesi değerinin (DD-2, PGA) Türkiye içindeki sırasını gösterir; bina riski veya deprem tahmini değildir.</p>
       </div>
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Analiz durumu">
@@ -78,6 +87,25 @@ export function AdminEarthquakeAnalysis() {
         <Stat label="Güncelliğini kaybetmiş" value={stats.data ? formatCount(outdated) : '—'} testId="stat-eq-stale" />
         <Stat label="Başarısız" value={stats.data ? formatCount(failed) : '—'} testId="stat-eq-failed" />
       </section>
+
+      <Suspense fallback={<div className="skeleton h-[560px]" aria-busy="true" aria-label="Deprem haritası yükleniyor" />}>
+        <AdminEarthquakeMap selectedId={selected?.subjectId ?? null} onSelect={inspect} />
+      </Suspense>
+
+      {selected && (
+        <section ref={detailRef} tabIndex={-1} className="surface scroll-mt-24 p-5 outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-labelledby="eq-detail-title" data-testid="admin-eq-detail">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Activity size={14} />{selected.kind === 'property' ? 'İlan' : 'Konut projesi'} analizi</p>
+              <h2 id="eq-detail-title" className="font-display text-xl font-bold">{selected.title ?? selected.subjectId}</h2>
+            </div>
+            <button type="button" onClick={() => setSelected(null)} aria-label="Analiz ayrıntısını kapat" className="grid h-10 w-10 place-items-center rounded-full hover:bg-muted"><X size={18} /></button>
+          </div>
+          <div className="mt-4">
+            <EarthquakeAnalysisTab key={`${selected.kind}:${selected.subjectId}`} subject={{ kind: selected.kind, id: selected.subjectId, locationKey: `admin:${selected.computedAt ?? ''}` }} subjectName={selected.kind === 'property' ? 'ilan' : 'proje'} />
+          </div>
+        </section>
+      )}
 
       <section className="surface p-5" aria-labelledby="eq-sources-title" data-testid="admin-eq-sources">
         <h2 id="eq-sources-title" className="font-display text-xl font-bold">Veri kaynakları ve sürümler</h2>
@@ -135,7 +163,7 @@ export function AdminEarthquakeAnalysis() {
           </div>
         </div>
         {list.error ? <p className="mt-3 text-sm text-destructive">{message(list.error)}</p> : (
-          <div className="mt-3 overflow-x-auto">
+          <div className="relative mt-3 overflow-x-auto">
             <table className="data-table" data-testid="table-eq-analyses">
               <thead><tr><th>Kayıt</th><th>Durum</th><th>Skor</th><th>PGA</th><th>Hesaplanma</th><th>Sürüm</th><th><span className="sr-only">İşlemler</span></th></tr></thead>
               <tbody>
@@ -154,7 +182,7 @@ export function AdminEarthquakeAnalysis() {
                     <td className="font-mono text-xs">{item.algorithmVersion ?? '—'}<span className="block text-muted-foreground">{item.dataVersion ?? '—'}</span></td>
                     <td>
                       <div className="flex gap-2">
-                        <button type="button" className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold" onClick={() => setSelected(item)} data-testid={`button-eq-inspect-${item.subjectId}`}>İncele</button>
+                        <button type="button" className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold" onClick={() => inspect(item)} data-testid={`button-eq-inspect-${item.subjectId}`}>İncele</button>
                         <button type="button" disabled={recompute.isPending} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold disabled:opacity-60" onClick={() => recompute.mutate({ kind: item.kind, ids: [item.subjectId], force: true })} data-testid={`button-eq-recompute-${item.subjectId}`}>Yeniden hesapla</button>
                       </div>
                     </td>
@@ -173,20 +201,6 @@ export function AdminEarthquakeAnalysis() {
         )}
       </section>
 
-      {selected && (
-        <section className="surface p-5" aria-labelledby="eq-detail-title" data-testid="admin-eq-detail">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Activity size={14} />{selected.kind === 'property' ? 'İlan' : 'Konut projesi'} analizi</p>
-              <h2 id="eq-detail-title" className="font-display text-xl font-bold">{selected.title ?? selected.subjectId}</h2>
-            </div>
-            <button type="button" onClick={() => setSelected(null)} aria-label="Analiz ayrıntısını kapat" className="grid h-10 w-10 place-items-center rounded-full hover:bg-muted"><X size={18} /></button>
-          </div>
-          <div className="mt-4">
-            <EarthquakeAnalysisTab key={selected.id} subject={{ kind: selected.kind, id: selected.subjectId, locationKey: `admin:${selected.computedAt ?? ''}` }} subjectName={selected.kind === 'property' ? 'ilan' : 'proje'} />
-          </div>
-        </section>
-      )}
     </div>
   );
 }

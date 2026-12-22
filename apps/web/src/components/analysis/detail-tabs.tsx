@@ -14,20 +14,20 @@ export const DETAIL_TAB_PARAM = 'sekme';
 export type DetailTab = { value: string; label: string; content: ReactNode };
 
 /** URL'deki sekme; bilinmeyen değer varsayılana düşer. */
-export function useDetailTab(values: readonly string[], fallback: string) {
+export function useDetailTab(values: readonly string[], fallback: string, param = DETAIL_TAB_PARAM) {
   const search = useSearch();
   const [location, navigate] = useLocation();
-  const requested = new URLSearchParams(search).get(DETAIL_TAB_PARAM);
+  const requested = new URLSearchParams(search).get(param);
   const active = requested && values.includes(requested) ? requested : fallback;
   const setActive = useCallback(
     (value: string) => {
       const params = new URLSearchParams(search);
-      if (value === fallback) params.delete(DETAIL_TAB_PARAM);
-      else params.set(DETAIL_TAB_PARAM, value);
+      if (value === fallback) params.delete(param);
+      else params.set(param, value);
       const text = params.toString();
       navigate(text ? `${location}?${text}` : location, { replace: true });
     },
-    [search, location, navigate, fallback],
+    [search, location, navigate, fallback, param],
   );
   return [active, setActive] as const;
 }

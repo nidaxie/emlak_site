@@ -719,8 +719,9 @@ describe('Admin audit logs (e2e)', () => {
   });
 });
 
-function responseData(response: Response) {
-  return nested(response.body).data ?? nested(response.body);
+function responseData(response: Response): Record<string, unknown> {
+  const body = nested(response.body);
+  return nested(body.data ?? body);
 }
 
 function nested(value: unknown) {

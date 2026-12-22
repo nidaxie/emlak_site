@@ -23,10 +23,13 @@ import random
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CSV = ROOT / "processed/neighborhood/kmeans-input.csv"
-MODEL = ROOT / "processed/neighborhood/kmeans-model.json"
-REPORT = ROOT / "reports/faz7-paket2/kmeans-experiments.json"
-VERSION = "yuva-nbh-kmeans-v1"
+# Aşama 2: --csv= --model= --report= --version= ile FAZ 7 çıktıları korunur (varsayılanlar değişmedi).
+import sys
+_ARGS = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
+CSV = ROOT / _ARGS.get("csv", "processed/neighborhood/kmeans-input.csv")
+MODEL = ROOT / _ARGS.get("model", "processed/neighborhood/kmeans-model.json")
+REPORT = ROOT / _ARGS.get("report", "reports/faz7-paket2/kmeans-experiments.json")
+VERSION = _ARGS.get("version", "yuva-nbh-kmeans-v1")
 SEED = 20261219
 CATS = ["HEALTH_EMERGENCY", "TRANSPORT", "EDUCATION_SOCIAL", "GREEN_ENVIRONMENT", "DAILY_NEEDS"]
 

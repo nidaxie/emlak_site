@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Circle, CircleMarker, GeoJSON, MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import type { GeoJsonObject } from 'geojson';
-import { MAX_ZOOM, TILE_ATTRIBUTION, tileUrl } from './map-config';
+import { ANALYSIS_TILE_FALLBACK, ANALYSIS_TILE_STYLE, MAX_ZOOM, TILE_ATTRIBUTION, tileUrl } from './map-config';
 
 // Leaflet lives in this lazy chunk only (editors and detail pages load it on
 // demand). Both maps use the same tile layer and marker.
@@ -28,11 +28,12 @@ export function pinIcon(variant: 'main' | 'hint' | 'hint-active') {
   });
 }
 
-export function Tiles({ onState }: { onState?: (state: TileState) => void }) {
+export function Tiles({ onState, variant = 'default' }: { onState?: (state: TileState) => void; variant?: 'default' | 'analysis' }) {
   const counts = useRef({ ok: 0, error: 0 });
+  const [style, setStyle] = useState(variant === 'analysis' ? ANALYSIS_TILE_STYLE : undefined);
   return (
     <TileLayer
-      url={tileUrl()}
+      url={tileUrl(style)}
       attribution={TILE_ATTRIBUTION}
       maxZoom={MAX_ZOOM}
       eventHandlers={{
@@ -42,6 +43,12 @@ export function Tiles({ onState }: { onState?: (state: TileState) => void }) {
         },
         tileerror: () => {
           counts.current.error += 1;
+          // Renkli altlık yüklenemezse bir kez osm-carto'ya geçilir.
+          if (counts.current.ok === 0 && counts.current.error >= 2 && style === ANALYSIS_TILE_STYLE) {
+            counts.current.error = 0;
+            setStyle(ANALYSIS_TILE_FALLBACK);
+            return;
+          }
           if (counts.current.ok === 0 && counts.current.error >= 2) onState?.('error');
         },
       }}
@@ -212,11 +219,11 @@ export type EarthquakeMapEvent = {
   distanceKm: number;
 };
 
-const FAULT_COLOR = '#7a2e8f';
-const EVENT_COLOR = '#c2452f';
+export const FAULT_COLOR = '#7a2e8f';
+export const EVENT_COLOR = '#c2452f';
 const RADIUS_COLOR = PRIMARY;
 
-function eventRadius(magnitude: number | null) {
+export function eventRadius(magnitude: number | null) {
   if (magnitude == null) return 3;
   return Math.max(3, Math.min(14, 3 + (magnitude - 2) * 1.8));
 }
@@ -231,6 +238,40 @@ export function FitRadius({ center, radiusKm }: { center: MapPoint; radiusKm: nu
 }
 
 const one = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Deprem balonunun ortak satırları (ilan/proje ve yönetim haritaları). */
+export function EventFacts({ event }: { event: Pick<EarthquakeMapEvent, 'magnitude' | 'magnitudeType' | 'depthKm' | 'occurredAt'> }) {
+  return (
+    <>
+      <p className="font-bold">{event.magnitude == null ? 'Büyüklük bilinmiyor' : `${one.format(event.magnitude)} büyüklüğünde${event.magnitudeType ? ` (${event.magnitudeType})` : ''}`}</p>
+      <p>Tarih: {new Date(event.occurredAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })}</p>
+      <p>Derinlik: {event.depthKm == null ? 'Bilinmiyor' : `${one.format(event.depthKm)} km`}</p>
+    </>
+  );
+}
+
+export type Viewport = { minLat: number; maxLat: number; minLng: number; maxLng: number; zoom: number };
+
+/** Harita durunca görünür alanı bildirir (yönetim haritaları yalnız onu yükler). */
+export function ViewportWatcher({ onChange }: { onChange: (viewport: Viewport) => void }) {
+  const timer = useRef(0);
+  const report = (map: L.Map) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      const b = map.getBounds();
+      const lat = (v: number) => Math.round(Math.max(-90, Math.min(90, v)) * 1000) / 1000;
+      const lng = (v: number) => Math.round(Math.max(-180, Math.min(180, v)) * 1000) / 1000;
+      const next = { minLat: lat(b.getSouth()), maxLat: lat(b.getNorth()), minLng: lng(b.getWest()), maxLng: lng(b.getEast()), zoom: Math.round(map.getZoom()) };
+      if (next.maxLat > next.minLat && next.maxLng > next.minLng) onChange(next);
+    }, 250);
+  };
+  const map = useMapEvents({ moveend: () => report(map), resize: () => report(map) });
+  useEffect(() => {
+    report(map);
+    return () => window.clearTimeout(timer.current);
+  }, [map]);
+  return null;
+}
 
 /**
  * Deprem analizi haritası: kayıt konumu, analiz yarıçapı, en yakın diri
@@ -272,7 +313,7 @@ export function EarthquakeAnalysisMap({
       className="h-full w-full"
       aria-label={`${subjectLabel} çevresindeki diri faylar ve geçmiş depremler haritası`}
     >
-      <Tiles onState={onTileState} />
+      <Tiles onState={onTileState} variant="analysis" />
       <SizeWatcher />
       <FitRadius center={center} radiusKm={radiusKm} />
       <Circle
@@ -299,9 +340,7 @@ export function EarthquakeAnalysisMap({
         >
           <Popup>
             <div className="text-xs leading-5">
-              <p className="font-bold">{event.magnitude == null ? 'Büyüklük bilinmiyor' : `M ${one.format(event.magnitude)}${event.magnitudeType ? ` (${event.magnitudeType})` : ''}`}</p>
-              <p>Tarih: {new Date(event.occurredAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })}</p>
-              <p>Derinlik: {event.depthKm == null ? 'Bilinmiyor' : `${one.format(event.depthKm)} km`}</p>
+              <EventFacts event={event} />
               <p>{distanceLabel}: {one.format(event.distanceKm)} km</p>
               <p>Kaynak: {event.provider}</p>
             </div>

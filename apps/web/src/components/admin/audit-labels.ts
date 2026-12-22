@@ -148,7 +148,7 @@ const actionCopy: Record<
     tone: adminPalette.danger,
   },
   NEIGHBORHOOD_ANALYSIS_RECOMPUTED: {
-    label: 'Güvenli Muhit analizi yeniden hesaplandı',
+    label: 'Mahalle Endeksi analizi yeniden hesaplandı',
     icon: ShieldCheck,
     tone: adminPalette.positive,
   },

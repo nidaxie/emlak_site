@@ -1,0 +1,25 @@
+sequenceDiagram
+  autonumber
+  participant U as Kullanıcı (tarayıcı)
+  participant W as React (DetailTabs + TanStack Query)
+  participant A as NestJS API (/api/v1)
+  participant G as Guard'lar (451, OptionalJwt)
+  participant S as Servis katmanı
+  participant D as PostgreSQL/PostGIS
+  U->>W: /ilan/:id açılır
+  W->>A: GET /hazards/properties/:id/earthquake-analysis (özet)
+  W->>A: GET /neighborhood-intelligence/properties/:id (özet etiket)
+  A->>G: yayın izni + isteğe bağlı JWT
+  G->>S: getAnalysis(kind, id, viewer)
+  S->>D: LocationSubjectService.load (görünürlük, onaylı konum)
+  S->>D: location_analyses oku (taze mi?)
+  alt kayıt yok veya bayat
+    S->>D: advisory lock + hesapla + yaz
+  end
+  S-->>W: JSON (status, score, class, disclaimer…)
+  U->>W: "Deprem Analizi" sekmesi
+  W->>A: GET …/details, …/map, …/history?radiusKm&years&minMagnitude
+  U->>W: "Güvenli Muhit" sekmesi
+  W->>A: GET /neighborhood-intelligence/properties/:id/services?radiusM&category
+  A->>D: neighborhood_service_access / poi sorguları (salt okunur)
+  A-->>W: liste + harita noktaları + sayaçlar

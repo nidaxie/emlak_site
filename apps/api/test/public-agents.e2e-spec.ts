@@ -583,7 +583,7 @@ describe('Public agents (e2e)', () => {
     const agent = await createAgent(label('Vitrin'));
     const other = await createAgent(label('VitrinBaska'));
     const city = label('VitrinSehir');
-    const ids = [];
+    const ids: string[] = [];
     for (let index = 0; index < 5; index += 1) {
       ids.push(
         await publishProperty(agent.token, city, { title: `Vitrin ${index}` }),

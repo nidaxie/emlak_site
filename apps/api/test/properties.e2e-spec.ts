@@ -311,7 +311,7 @@ describe('Properties (e2e)', () => {
       agentProfileId: agent.profileId,
       city,
     });
-    expect(stored.price.toFixed(2)).toBe('4250000.50');
+    expect(stored.price?.toFixed(2)).toBe('4250000.50');
     expect(stored.agentProfileId).toBe(agent.profileId);
     expect(userAttempt.status).toBe(403);
     expect(adminAttempt.status).toBe(403);
